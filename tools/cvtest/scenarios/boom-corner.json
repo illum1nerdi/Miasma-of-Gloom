@@ -1,0 +1,153 @@
+{
+  "name": "boom-corner",
+  "after": "newgame.json",
+  "telemetry": 10,
+  "note": "1.15: the camera on its boom (game/camera.cpp, legacy_camera off, the default) against the north wall of room 5.12, where the game's own camera stops turning. Hector walks in from the door to the wall (by way of a point east of the door's alcove: straight from the door the bot once took him up the alcove and out by its door) (z -500; its door's alcove, x -23440 to -22550, runs back to z 0), the camera following behind him along it. Pushed left, the right stick turns the game's camera only a few degrees there, the wall holding it; on the boom it turns as far as in the open (1.9 degrees a frame at its top), the boom shortening as it swings over the wall and long again past it, the camera never past the wall's plane. The mouse turns it exactly as far as it moved, 36 degrees for 300 counts, whatever the wall. Then legacy_camera=1 gives the game's own back: the same walk and pushes, and the camera held. Two knights attack in this room: Hector is healed in every step, and walked back after each push, as their blows push him about (mouse-lockon.json).",
+  "steps": [
+    {
+      "press": "0:warp=5.12,10f:wait:20f",
+      "note": "the armoured knights' room"
+    },
+    {
+      "until": "room == 12 and player.active and not loading and not cutscene",
+      "timeout": 30,
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ]
+    },
+    {
+      "press": "0:set=mouse_camera=1,0:walk=-23000/-1200/60:3000,0:heal",
+      "note": "by the door"
+    },
+    {
+      "press": "0:walk=-22300/-1000/60:3000,0:heal",
+      "note": "east of the door's alcove, out of the way of its door"
+    },
+    {
+      "press": "0:walk=-22000/-640/40:5000,0:heal",
+      "shot": "at-wall",
+      "note": "to the north wall, the camera behind him along it",
+      "expect": [
+        "boom.on",
+        "boom.wanted >= 150"
+      ]
+    },
+    {
+      "press": "0:heal,0f:rsl:30f,30f:wait:5f",
+      "shot": "stick-into-wall",
+      "note": "the stick pushed left 30 frames: the camera swings over the wall, the boom short",
+      "expect": [
+        "abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) > 45",
+        "boom.hits > prev.boom.hits",
+        "camera.pos[2] <= -500 or (-23440 < camera.pos[0] < -22550 and camera.pos[2] <= 0)"
+      ]
+    },
+    {
+      "press": "0:walk=-22000/-640/40:2000,0:heal",
+      "note": "back to the wall: the knights' blows push Hector about"
+    },
+    {
+      "press": "0:heal,0f:rsl:30f,30f:wait:5f",
+      "shot": "stick-2",
+      "expect": [
+        "abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) > 45",
+        "camera.pos[2] <= -500 or (-23440 < camera.pos[0] < -22550 and camera.pos[2] <= 0)"
+      ]
+    },
+    {
+      "press": "0:walk=-22000/-640/40:2000,0:heal",
+      "note": "back to the wall"
+    },
+    {
+      "press": "0:heal,0f:rsl:30f,30f:wait:20f",
+      "shot": "stick-away",
+      "note": "past the wall, over the room: the boom long again",
+      "expect": [
+        "abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) > 45",
+        "boom.length > 1200",
+        "camera.pos[2] <= -500 or (-23440 < camera.pos[0] < -22550 and camera.pos[2] <= 0)"
+      ]
+    },
+    {
+      "press": "0:walk=-22000/-640/40:2000,0:heal",
+      "note": "back to the wall"
+    },
+    {
+      "press": "0:heal,0f:mouse=10/0:30f,30f:wait:5f",
+      "shot": "mouse-1",
+      "note": "the mouse, 300 counts right: 36 degrees",
+      "expect": [
+        "33 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 39",
+        "camera.pos[2] <= -500 or (-23440 < camera.pos[0] < -22550 and camera.pos[2] <= 0)"
+      ]
+    },
+    {
+      "press": "0:walk=-22000/-640/40:2000,0:heal",
+      "note": "back to the wall"
+    },
+    {
+      "press": "0:heal,0f:mouse=10/0:30f,30f:wait:5f",
+      "shot": "mouse-2",
+      "expect": [
+        "33 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 39",
+        "camera.pos[2] <= -500 or (-23440 < camera.pos[0] < -22550 and camera.pos[2] <= 0)"
+      ]
+    },
+    {
+      "press": "0:walk=-22000/-640/40:2000,0:heal",
+      "note": "back to the wall"
+    },
+    {
+      "press": "0:heal,0f:mouse=10/0:30f,30f:wait:5f",
+      "shot": "mouse-3",
+      "expect": [
+        "33 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 39",
+        "camera.pos[2] <= -500 or (-23440 < camera.pos[0] < -22550 and camera.pos[2] <= 0)"
+      ]
+    },
+    {
+      "press": "0:set=legacy_camera=1,0:walk=-23000/-1200/60:3000,0:heal",
+      "note": "the game's own camera, by the door again",
+      "expect": [
+        "not boom.on",
+        "found(log, 'live: legacy_camera = 1')"
+      ]
+    },
+    {
+      "press": "0:walk=-22300/-1000/60:3000,0:heal",
+      "note": "east of the door's alcove, out of the way of its door"
+    },
+    {
+      "press": "0:walk=-22000/-640/40:5000,0:heal",
+      "shot": "legacy-at-wall",
+      "note": "to the wall as before"
+    },
+    {
+      "press": "0:heal,0f:rsl:30f,30f:wait:5f",
+      "shot": "legacy-stick",
+      "note": "pushed as far: the wall holds it",
+      "expect": [
+        "abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 20",
+        "not boom.on"
+      ]
+    },
+    {
+      "press": "0:walk=-22000/-640/40:2000,0:heal",
+      "note": "back to the wall"
+    },
+    {
+      "press": "0:heal,0f:rsl:30f,30f:wait:5f",
+      "shot": "legacy-stick-2",
+      "expect": [
+        "abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 20"
+      ]
+    }
+  ]
+}

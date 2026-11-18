@@ -1,0 +1,25 @@
+{
+  "name": "boom-open",
+  "after": "newgame.json",
+  "telemetry": 10,
+  "note": "1.15: the camera on its boom in the open, the first courtyard where a new game starts Hector (no enemies, no wall near). wide.drawn is the heading the room was last drawn with and that frame's number (widescreen.cpp), so a turn is seen where it reaches the picture. With mouse_smoothing at 0 (the default) a fling of the mouse, 300 counts in one frame, is drawn whole in the next frame (36 degrees); at 50 it is eased in over about 75 ms, as the game eases the stick's turn, and arrives as far. The right stick turns the camera as the game's own did, at 1.9 degrees a frame at its top and coasting a few degrees after it is let go, at any smoothing. With legacy_camera=1 the game eases the turn in itself, a fifth of the way a frame from the frame after.",
+  "steps": [
+    {"press": "0:set=mouse_camera=1,0f:wait:30f", "shot": "open", "note": "the boom as long as the game wants it: nothing in the way",
+     "expect": ["boom.on", "not boom.hit", "boom.length > 1500", "abs(boom.length - boom.wanted) < 5", "not boom.fade", "wide.fade.draws == 0"]},
+    {"press": "0f:mouse=300/0:1f,1f:wait:2f", "note": "a fling at mouse_smoothing 0: drawn whole at once",
+     "expect": ["35 < abs(((wide.drawn.heading - prev.wide.drawn.heading) * 57.29578 + 180) % 360 - 180) < 37"]},
+    {"press": "0f:wait:30f", "shot": "flung", "expect": ["abs(((wide.drawn.heading - prev.wide.drawn.heading) * 57.29578 + 180) % 360 - 180) < 0.5"]},
+    {"press": "0f:rsl:30f,30f:wait:40f", "shot": "stick", "note": "the right stick pushed left 30 frames: some 57 degrees with its coast",
+     "expect": ["50 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 64"]},
+    {"press": "0:set=mouse_smoothing=50,0f:wait:2f"},
+    {"press": "0f:mouse=-300/0:1f,1f:wait:2f", "note": "at 50: eased in, part of the way after two frames",
+     "expect": ["3 < abs(((wide.drawn.heading - prev.wide.drawn.heading) * 57.29578 + 180) % 360 - 180) < 33"]},
+    {"press": "0f:wait:40f", "shot": "eased", "note": "and the rest of the 36 degrees after", "expect": ["3 < abs(((wide.drawn.heading - prev.wide.drawn.heading) * 57.29578 + 180) % 360 - 180) < 33"]},
+    {"press": "0f:rsl:30f,30f:wait:40f", "note": "the stick as before", "expect": ["50 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 64"]},
+    {"press": "0:set=mouse_smoothing=0,0:set=legacy_camera=1,0f:wait:30f", "expect": ["not boom.on"]},
+    {"press": "0f:mouse=300/0:1f,1f:wait:2f", "note": "the game's own camera: hardly turned yet two frames on",
+     "expect": ["abs(((wide.drawn.heading - prev.wide.drawn.heading) * 57.29578 + 180) % 360 - 180) < 12"]},
+    {"press": "0f:wait:60f", "shot": "legacy", "note": "and there in the end", "expect": ["20 < abs(((wide.drawn.heading - prev.wide.drawn.heading) * 57.29578 + 180) % 360 - 180) < 36"]},
+    {"press": "0f:rsl:30f,30f:wait:40f", "note": "its stick", "expect": ["50 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 64"]}
+  ]
+}

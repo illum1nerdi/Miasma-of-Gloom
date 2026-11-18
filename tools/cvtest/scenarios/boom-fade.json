@@ -1,0 +1,22 @@
+{
+  "name": "boom-fade",
+  "after": "newgame.json",
+  "telemetry": 10,
+  "note": "1.15: Hector see-through with the camera on him (widescreen.cpp Hooks::Output, camera.cpp BoomFade). Against the north wall of room 5.12, facing away from it, the camera recentred (LT) behind him comes in over the wall to a short boom: the characters' draws are faded by their depth (wide.fade.draws, those marked in the frame before; the shot shows Hector dithered away, the room through him). Turned away over the room, the boom is long and nothing is faded; with legacy_camera=1 nothing is, the same recentring or not. Two knights attack here: Hector is healed in every step and walked back (boom-corner.json).",
+  "steps": [
+    {"press": "0:warp=5.12,10f:wait:20f", "note": "the armoured knights' room"},
+    {"until": "room == 12 and player.active and not loading and not cutscene", "timeout": 30, "poll_by": [["cutscene", "0:start,45f:wait"], ["menu", "0:b,30f:wait"]]},
+    {"press": "0:set=mouse_camera=1,0:walk=-22000/-640/40:5000,0:heal", "note": "to the north wall"},
+    {"press": "0:walk=-22000/-760/30:2000,0:heal", "note": "a step away from it: Hector faces away from the wall"},
+    {"press": "0:heal,0f:lt:5f,5f:wait:40f", "shot": "faded", "note": "the camera recentred behind him, over the wall: a short boom, Hector faded",
+     "expect": ["boom.on", "boom.hit", "boom.length < 400", "boom.fade", "wide.fade.draws > 0",
+                "camera.pos[2] <= -500 or (-23440 < camera.pos[0] < -22550 and camera.pos[2] <= 0)"]},
+    {"press": "0:walk=-22000/-760/30:2000,0:heal", "note": "back where he stood"},
+    {"press": "0:heal,0f:mouse=100/0:15f,15f:wait:60f", "shot": "turned-away", "note": "1500 counts: half a turn, out over the room: the boom long, nothing faded",
+     "expect": ["boom.length > 1000", "not boom.fade", "wide.fade.draws == 0"]},
+    {"press": "0:set=legacy_camera=1,0:walk=-22000/-640/40:3000,0:heal", "note": "the game's own camera, at the wall again"},
+    {"press": "0:walk=-22000/-760/30:2000,0:heal"},
+    {"press": "0:heal,0f:lt:5f,5f:wait:40f", "shot": "legacy", "note": "recentred: nothing faded",
+     "expect": ["not boom.on", "not boom.fade", "wide.fade.draws == 0"]}
+  ]
+}

@@ -96,6 +96,7 @@ float ViewWider();  // game/view.cpp: how much wider than the game's the view is
 uint32_t MoviesSerial();  // movies.cpp: counts the movies started
 bool ModalUp();           // telemetry.cpp
 bool CameraSpecial();     // telemetry.cpp: the title's camera, the map screen's or a debug view's
+bool BoomFade();          // game/camera.cpp: the play camera on its boom, short: the characters near it fade
 uint32_t SceneWord();     // telemetry.cpp
 std::shared_ptr<const gpu::Replacement> TexturePackReplaced(uint64_t id);                              // texpack.cpp
 bool TexturePackCensus();                                                                // texpack.cpp
@@ -148,6 +149,11 @@ uint32_t g_sky_arrows = 0;  // the doors' arrows drawn (kSkyCards)
 // the console frame's pixels (Widescreen::Subtitle)
 uint32_t g_subs = 0;
 float g_subs_drop = 0;
+uint32_t g_fade_draws = 0;  // characters' draws faded near the camera (Hooks::Output) in the frame before
+// the heading the frame before drew the room with (the camera's depth row, as the view looks across the floor: atan2
+// of x over z, telemetry's camera.heading) and that frame's number, for tests of how soon a turn shows
+float g_drawn_heading = 0;
+uint64_t g_drawn_frame = 0;
 uint32_t g_sky_lid = 0;     // a sky's lid's draws kept at the frame's own shape (kSkyLid), and how wide they were
 float g_sky_lid_across = 0;  // drawn: 1 the frame's own shape across the screen, under it squeezed toward the middle
 // pictures of the 3D drawn apart laid over the whole frame in the frame before: at the screen's shape, squeezed
@@ -233,6 +239,12 @@ constexpr uint64_t kCloth[] = {0x083d44c227569dc8ull};
 constexpr uint64_t kSavePool[] = {0xd9239c3b36d1d0b1ull, 0x7b034e5dbc3f2dd2ull};
 constexpr uint32_t kSavePoolDraws = 100, kSavePoolHold = 60;
 
+// a character's draw near the camera on its boom (Hooks::Output): its pixels nearer than kFadeNear gone, those beyond
+// kFadeFar whole, in world units. The boom keeps the camera 30 from Hector's point at the least (camera.cpp), so at its
+// shortest he is gone; in the open it is 1600 long or more, and near a wall it fades him only once it is within about a
+// fifth of that, where he would fill much of the screen
+constexpr int kFadeNear = 140, kFadeFar = 320;
+
 struct Program {
     bool camera = false;  // projects with the game's camera
     bool screen = false;  // takes PS2 screen coordinates: x * c94.x / w + c95.x
@@ -302,12 +314,23 @@ public:
                "        if (short_y > 0 && short_y < 1.5) { o.pos.y = -o.pos.w; oT0.y += short_y; }\n"
                "    }\n";
     }
-    // ext2.y 1 (3): only the texture's own columns are drawn (stage 0's, in texels: a linear texture), not its edge
-    // ones repeated past them (the European release's intro movie, squeezed). 2 (3): a movie's frame, its colour
-    // doubled, as MODULATE2X would have it (movies.cpp: the game drew it at half its brightness)
+    // ext2.y, bits: 1, only the texture's own columns are drawn (stage 0's, in texels: a linear texture), not its edge
+    // ones repeated past them (the European release's intro movie, squeezed). 2, a movie's frame, its colour doubled,
+    // as MODULATE2X would have it (movies.cpp: the game drew it at half its brightness). 4, a character near the
+    // camera on its boom (camera.cpp BoomFade) fades out by its depth: i.pos.w, the view's depth in the world's units
+    // (the clip w the game's projection makes), whole beyond kFadeFar and gone nearer than kFadeNear, between them a
+    // part of its pixels by an ordered 4x4 dither, so the room behind shows through without blending (a pixel kept is
+    // drawn as it was, its depth written)
     std::string Output() const override {
-        return "if (ext2.y > 1.5) outc.rgb *= 2;\n" + gpu::ShaderHooks::Output() +
-               "if (fmod(ext2.y, 2) > 0.5 && (tc0.x < 0 || tc0.x > texsize[0].x)) discard;\n";
+        return "if (fmod(floor(ext2.y / 2), 2) > 0.5) outc.rgb *= 2;\n" + gpu::ShaderHooks::Output() +
+               "if (fmod(ext2.y, 2) > 0.5 && (tc0.x < 0 || tc0.x > texsize[0].x)) discard;\n"
+               "if (ext2.y > 3.5) {\n"
+               "    uint2 q = uint2(i.pos.xy) & 3;\n"
+               "    uint x = q.x ^ q.y;\n"
+               "    float order = float((x & 1) << 3 | (q.y & 1) << 2 | (x & 2) | (q.y >> 1 & 1)) / 16 + 1.0 / 32;\n"
+               "    if (saturate((i.pos.w - " + std::to_string(kFadeNear) + ") / " + std::to_string(kFadeFar - kFadeNear) +
+               ".0) < order) discard;\n"
+               "}\n";
     }
 };
 
@@ -478,7 +501,14 @@ public:
                 g_sky_lid_across = sky_lid_across_;
                 g_apart_wide = apart_wide_;
                 g_apart_squeezed = apart_squeezed_;
+                g_fade_draws = fade_draws_;
+                if (drawn_seen_) {
+                    g_drawn_heading = drawn_heading_;
+                    g_drawn_frame = drawn_frame_;
+                }
             }
+            drawn_seen_ = false;
+            fade_draws_ = 0;
             sky_fogged_ = sky_held_ = sky_cards_ = sky_arrows_ = apart_wide_ = apart_squeezed_ = sky_lid_ = 0;
             sky_lid_across_ = 0;
             subs_ = 0;
@@ -843,6 +873,21 @@ public:
         Subtitle(movie, my, ext);
         ext[5] = placed && squeeze && d_.tex.linear ? 1.0f : 0.0f;
         if (back_buffer_ && d_.whole && d_.textured && MoviesBrighten(d_.tex)) ext[5] += 2.0f;
+        // the room drawn by the game's camera: the way it looks (its depth row), for tests (g_drawn_heading)
+        if (back_buffer_ && d_.world && d_.matrix == kCameraWorld && !d_.skinned && !drawn_seen_ && !screen_ && vsc) {
+            const float* w = vsc[kCameraWorld + 3];
+            if (std::isfinite(w[0]) && std::isfinite(w[2]) && (w[0] != 0 || w[2] != 0)) {
+                drawn_heading_ = std::atan2(w[0], w[2]);
+                drawn_frame_ = frame_;
+                drawn_seen_ = true;
+            }
+        }
+        // a character (Hector and his sash, an enemy, a devil: Character) near the camera on its boom, faded out by its
+        // depth (Hooks::Output)
+        if (back_buffer_ && !screen_ && Character() && BoomFade()) {
+            ext[5] += 4.0f;
+            fade_draws_++;
+        }
         ext[6] = pass ? d_.gw * 0.5f : 0.0f;
         ext[7] = pass ? d_.gh * 0.5f : 0.0f;
         // CV_WATER_HIDE: the water's draws (Water) left out, to see which they are
@@ -1861,6 +1906,10 @@ private:
     uint32_t sky_cards_ = 0;                  // and the doors' arrows held back, SkyCard's
     uint32_t sky_arrows_ = 0;                 // and the ones drawn
     uint32_t sky_lid_ = 0;                    // g_sky_lid's
+    uint32_t fade_draws_ = 0;                 // g_fade_draws
+    float drawn_heading_ = 0;                 // g_drawn_heading's, g_drawn_frame's
+    uint64_t drawn_frame_ = 0;
+    bool drawn_seen_ = false;
     uint64_t movie_frame_ = 0;                // the frame a movie's frame was last drawn in
     float sub_drop_ = 0;                      // this frame's subtitles' way down, in the console frame's pixels
     uint32_t subs_ = 0;                       // this frame's subtitle draws
@@ -1909,9 +1958,11 @@ std::string WideJson() {
         char b[256];
         std::snprintf(b, sizeof(b),
                       "%s\"sky\":{\"fogged\":%u,\"held\":%u,\"cards\":%u,\"arrows\":%u,\"lid\":%u,\"lid_across\":%.4f},"
-                      "\"apart\":{\"wide\":%u,\"squeezed\":%u},\"subs\":{\"draws\":%u,\"drop\":%.2f}",
+                      "\"apart\":{\"wide\":%u,\"squeezed\":%u},\"subs\":{\"draws\":%u,\"drop\":%.2f},"
+                      "\"fade\":{\"draws\":%u},\"drawn\":{\"frame\":%llu,\"heading\":%.4f}",
                       out.empty() ? "" : ",", g_sky_fogged, g_sky_held, g_sky_cards, g_sky_arrows, g_sky_lid,
-                      g_sky_lid_across, g_apart_wide, g_apart_squeezed, g_subs, g_subs_drop);
+                      g_sky_lid_across, g_apart_wide, g_apart_squeezed, g_subs, g_subs_drop, g_fade_draws,
+                      (unsigned long long)g_drawn_frame, g_drawn_heading);
         out += b;
     }
     return out.empty() ? out : "{" + out + "}";

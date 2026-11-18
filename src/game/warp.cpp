@@ -25,6 +25,7 @@ X86_EXTERN_FUNC(CV_ORIGINAL(CV_CHANGE_ROOM));
 void ViewFrame(uint8_t* base);  // view.cpp: the field of view, draw distance and fog settings
 void SprintFrame(uint8_t* base);  // hooks.cpp: Hector's motions at their own pace when he is not sprinting
 void MouseCameraFrame();          // keyboard.cpp: the mouse's turn of the play camera
+void BoomCameraFrame(X86Context& ctx, uint8_t* base);  // camera.cpp: the play camera put on its boom
 
 namespace {
 
@@ -51,8 +52,9 @@ void RequestWarp(int map, int room, int entry) {
     LOGR("warp: asked for map %d room %d entry %d", map, room, entry);
 }
 
-// the camera update, each frame of play: a warp asked for goes here, the view settings changed since, and the
-// mouse's turn of the camera
+// the camera update, each frame of play: a warp asked for goes here, the view settings changed since, the mouse's turn
+// of the camera and the camera put on its boom. The original makes the view's matrices from the camera, which the room
+// is drawn with next: what is set before it is in the next frame drawn
 X86_FUNC(CV_HOOK(CV_CAMERA_UPDATE)) {
     ViewFrame(base);
     SprintFrame(base);
@@ -67,5 +69,6 @@ X86_FUNC(CV_HOOK(CV_CAMERA_UPDATE)) {
         g_warp = 0;
         LOGR("warp: sent to map %u room %u entry %u", map, room, entry);
     }
+    BoomCameraFrame(ctx, base);
     CV_ORIGINAL(CV_CAMERA_UPDATE)(ctx, base);
 }

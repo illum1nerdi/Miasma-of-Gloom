@@ -117,6 +117,10 @@ public:
         Key(k);
         s_ += '{';
     }
+    void Raw(const char* k, const std::string& json) {
+        Key(k);
+        s_ += json;
+    }
     void Close() { s_ += '}'; }
     std::string Done() { return s_ + '}'; }
 
@@ -181,6 +185,14 @@ void Camera(Json& j) {
     j.Num("heading", std::atan2(target.x - pos.x, target.z - pos.z));
     if (Read(cv::kCameraDescriptor, descriptor) && descriptor && Read(descriptor + 0x1D0, callback))
         j.Bool("special", callback == cv::kTitleCallback || callback == cv::kDebugCallback);  // title, map screen or a debug view
+    // the play camera's heading and pitch, as the right stick and the mouse turn them (TurnPlayCamera), while it is
+    // the camera in use; the lock-on camera has other fields there
+    float heading = 0, pitch = 0;
+    if (descriptor == view && callback == cv::kPlayCallback && Read(view + 0x1E4, heading) && Read(view + 0x1E0, pitch) &&
+        std::isfinite(heading) && std::isfinite(pitch)) {
+        j.Num("play_heading", heading);
+        j.Num("play_pitch", pitch);
+    }
     j.Close();
 }
 
@@ -196,6 +208,7 @@ std::vector<EnemyInfo> Enemies();
 std::string BotJson();   // bot.cpp
 std::string WideJson();  // widescreen.cpp
 std::string ViewJson();  // game/view.cpp
+std::string BoomJson();  // game/camera.cpp
 std::string TexturePackJson();  // texpack.cpp
 std::string MoviesJson();       // movies.cpp
 bool SprintOn();                // keyboard.cpp
@@ -314,6 +327,8 @@ static bool Angle(float v) {
     return (kind == FP_ZERO || kind == FP_NORMAL) && std::fabs(v) < 1000.0f;
 }
 
+void BoomMouse(float turn, float rise);  // game/camera.cpp: the mouse's part of the turn, eased apart from the stick's
+
 // written in the camera update (warp.cpp's hook, on the game's thread, just before the camera reads them): from the
 // pad's thread the camera's own turn of the frame, read before and written after, took the place of the mouse's
 bool TurnPlayCamera(float heading, float pitch) {
@@ -326,6 +341,7 @@ bool TurnPlayCamera(float heading, float pitch) {
     p += pitch;
     std::memcpy(mem::Base() + cam + 0x1E4, &w, 4);
     std::memcpy(mem::Base() + cam + 0x1E0, &p, 4);
+    BoomMouse(heading, pitch);
     return true;
 }
 
@@ -357,6 +373,8 @@ std::string GameStateJson() {
         Read(cv::kRecords + record * 0x1210 + 0xB4, lock))
         j.Int("lock", lock);
     Camera(j);
+    // the play camera's boom (game/camera.cpp): its length wanted and as tested, the angles shown and wanted
+    j.Raw("boom", BoomJson());
     // u32 0xB23410, seen in play: 0x20000 for a story scene (the room 5.11 tombstone, from its start until Start skips
     // it), 0x8000 while a room change loads, 0 in play, menus and the title
     uint32_t scene = 0;

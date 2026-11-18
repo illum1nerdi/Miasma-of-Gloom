@@ -260,6 +260,16 @@ def tests():
         # game's camera pointers written over: a crash), and its wheel changing the enemy locked on; both releases
         scenario("mouse-lockon"),
         scenario("mouse-lockon", *eu, test="mouse-lockon-eu"),
+        # 1.15: the camera on its boom (legacy_camera off): in the open, a fling of the mouse drawn whole in the next
+        # frame, eased at mouse_smoothing 50, the stick's turn as the game's; against room 5.12's north wall the camera
+        # turning on where the game's stops, its boom short and long again, never past the wall; Hector see-through
+        # with the camera on him; legacy_camera=1 the game's own camera in each. Both releases
+        scenario("boom-open"),
+        scenario("boom-open", *eu, test="boom-open-eu"),
+        scenario("boom-corner"),
+        scenario("boom-corner", *eu, test="boom-corner-eu"),
+        scenario("boom-fade"),
+        scenario("boom-fade", *eu, test="boom-fade-eu"),
         # Hector's sprint, by a controller in both button layouts and both releases, and by the keyboard (Linux)
         scenario("sprint", quick=True),
         scenario("sprint", "--set", "button_layout=1", test="sprint-ps2"),
