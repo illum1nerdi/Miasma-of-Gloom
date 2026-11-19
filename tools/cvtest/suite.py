@@ -145,7 +145,7 @@ def scenario(name, *args, test=None, quick=False, needs=(), before=None, env=Non
 # and once lockon has let him out of his wall that route is stuck in his corridor
 SESSIONS = {
     "usa": ["newgame", "texpack", "texpack-live", "fps", "fps-uncapped", "stick", "widescreen", "route", "moai-off", "moai-on", "bot",
-            "buttons-xbox", "buttons-live", "shadow", "warp", "rooms", "keyboard", "speed", "menu-scroll", "menu"],
+            "buttons-xbox", "buttons-live", "shadow", "warp", "rooms", "keyboard", "speed", "menu-fit", "menu-scroll", "menu"],
     # ao plays in a game of its own: its regions are a new game's view of the courtyard (a session's warp back leaves
     # Hector by the fountain, its water scrolling where ao looks for still ground)
     "wide": ["filters-pack", "qol", "wide-1610", "lockon"],
@@ -321,6 +321,7 @@ def tests():
         scenario("playtime", "--release", "eu", test="playtime-eu"),
         # 1.9.1: a page of the launcher (launcher_test.py) and of the settings menu opens at its top
         scenario("menu-scroll"),
+        scenario("menu-fit"),
         # 1.8.0: ambient occlusion with no anti-aliasing, the renderer's own TAA, 16:10 at the Steam Deck's size, an HD
         # movie pack, a texture pack's material maps; anti-aliasing, upscaling and frame generation with AMD's and
         # NVIDIA's files (Windows)

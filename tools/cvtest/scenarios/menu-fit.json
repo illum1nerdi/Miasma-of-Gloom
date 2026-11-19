@@ -1,0 +1,24 @@
+{
+  "name": "menu-fit",
+  "after": "newgame.json",
+  "env": {"XBE_VIRTUAL_PAD": "1"},
+  "settings": {"width": 960, "height": 540},
+  "note": "Every F10 settings page at 960x540. The menu counts text that exceeds its horizontal space, including rows below the fold. Long help and pages can scroll.",
+  "steps": [
+    {"press": "0:set=button_layout=1,0f:l3+r3:5f,10f:wait:20f", "expect": ["settings_menu"]},
+    {"click": "tab.Display", "press": "0f:wait:10f", "shot": "display", "stop_on_fail": false,
+     "expect": ["window.w == 960 and window.h == 540", "'mode' in menu_controls", "menu_text_overflow == 0"]},
+    {"click": "tab.Graphics", "press": "0f:wait:10f", "shot": "graphics", "stop_on_fail": false,
+     "expect": ["'aniso' in menu_controls", "menu_text_overflow == 0"]},
+    {"click": "tab.View", "press": "0f:wait:10f", "shot": "view", "stop_on_fail": false,
+     "expect": ["'fov' in menu_controls", "menu_text_overflow == 0"]},
+    {"click": "tab.Game", "press": "0f:wait:10f", "shot": "game", "stop_on_fail": false,
+     "expect": ["'translation' in menu_controls", "menu_text_overflow == 0"]},
+    {"click": "tab.Controls", "press": "0f:wait:10f", "shot": "controls", "stop_on_fail": false,
+     "expect": ["'newcam' in menu_controls", "menu_text_overflow == 0"]},
+    {"click": "tab.Tools", "press": "0f:wait:10f", "shot": "tools", "stop_on_fail": false,
+     "expect": ["'capture' in menu_controls", "settings_menu", "menu_text_overflow == 0"]},
+    {"press": "0:set=button_layout=0,0f:wait:10f", "shot": "xbox-hint",
+     "expect": ["'capture' in menu_controls", "settings_menu", "menu_text_overflow == 0"]}
+  ]
+}

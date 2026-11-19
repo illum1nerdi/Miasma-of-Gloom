@@ -96,6 +96,8 @@ namespace {
 std::atomic<bool> g_open{false};
 bool g_scaled = false;
 std::atomic<bool> g_scroll_end{false};  // MenuScrollEnd
+std::atomic<unsigned> g_menu_text_overflow{0};
+unsigned g_text_overflow = 0;  // the render thread
 float g_menu_scroll = 0;                // the page's scroll as last drawn (MenuScroll)
 // CV_MENU_STATE=<file>, for tests (tools/cvtest): where the menu's controls are, by their ids without the ## (a
 // drop-down's choices by their names after it: "mode.Windowed"), a tab as tab.<name>, a button by its words
@@ -153,11 +155,48 @@ std::string ResName(Res r) {
 // what the setting in focus (a controller's or the keyboard's) or under the mouse does, for the menu's foot: the
 // row's help as Row set it, taken by its control (Track) or its name
 const char* g_row_help = nullptr;   // the row being drawn
-const char* g_focus_help = nullptr;  // this frame's, if any
+std::string g_focus_help;            // this frame's, including help made from the current key bindings
 std::string g_shown_help;            // the last one, kept while a drop-down's list is open
 
+// Tests check horizontal fit. Rows and their help can scroll vertically.
+void CheckTextWidth(const char* text, float width, float wrap = 0) {
+    if (g_marks.On() && ImGui::CalcTextSize(text, nullptr, false, wrap).x > width)
+        ++g_text_overflow;
+}
+
+void MenuText(const char* text, bool wrap = false) {
+    float width = ImGui::GetContentRegionAvail().x;
+    wrap |= ImGui::CalcTextSize(text).x > width;
+    CheckTextWidth(text, width, wrap ? width : 0);
+    if (wrap) ImGui::TextWrapped("%s", text);
+    else ImGui::TextUnformatted(text);
+}
+
+void Note(const char* text, ImVec4 color = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)) {
+    float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    float inline_x = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x;
+    if (inline_x + ImGui::CalcTextSize(text).x <= right) ImGui::SameLine();
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    MenuText(text);
+    ImGui::PopStyleColor();
+}
+
+// Keep the usual control width if the preview fits. Wider values get the rest of the cell, or a wrapped line below.
+const char* ComboPreview(const char* text) {
+    float chrome = ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x;
+    float width = ImGui::CalcTextSize(text).x + chrome;
+    float available = ImGui::GetContentRegionAvail().x;
+    if (width > available) {
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        return nullptr;
+    }
+    if (width > ImGui::CalcItemWidth()) ImGui::SetNextItemWidth(std::ceil(width));
+    CheckTextWidth(text, ImGui::CalcItemWidth() - chrome);
+    return text;
+}
+
 void Track() {
-    if (ImGui::IsItemFocused() || ImGui::IsItemHovered()) g_focus_help = g_row_help;
+    if (g_row_help && (ImGui::IsItemFocused() || ImGui::IsItemHovered())) g_focus_help = g_row_help;
 }
 
 bool Check(const char* id, bool* v) {
@@ -168,9 +207,18 @@ bool Check(const char* id, bool* v) {
 }
 
 bool SliderI(const char* id, int* v, int lo, int hi, const char* fmt, ImGuiSliderFlags flags) {
-    bool changed = ImGui::SliderInt(id, v, lo, hi, fmt, flags);
+    char value[96];
+    std::snprintf(value, sizeof(value), fmt, *v);
+    bool fits = ImGui::CalcTextSize(value).x <= ImGui::CalcItemWidth();
+    if (fits) CheckTextWidth(value, ImGui::CalcItemWidth());
+    bool changed = ImGui::SliderInt(id, v, lo, hi, fits ? fmt : "", flags);
     Mark(id);
     Track();
+    if (!fits) {
+        std::snprintf(value, sizeof(value), fmt, *v);
+        MenuText(value);
+        Track();
+    }
     return changed;
 }
 
@@ -181,7 +229,8 @@ bool Choice(const char* label, T& value, const std::vector<T>& values, const std
     for (size_t i = 0; i < values.size(); i++)
         if (values[i] == value) cur = i;
     bool changed = false;
-    bool open = ImGui::BeginCombo(label, names[cur].c_str());
+    const char* preview = ComboPreview(names[cur].c_str());
+    bool open = ImGui::BeginCombo(label, preview);
     Mark(label);
     Track();
     if (open) {
@@ -195,14 +244,17 @@ bool Choice(const char* label, T& value, const std::vector<T>& values, const std
         }
         ImGui::EndCombo();
     }
+    if (!preview) {
+        MenuText(names[cur].c_str());
+        Track();
+    }
     return changed;
 }
 
 void Row(const char* name, const char* help, bool wrap_name = false) {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
-    if (wrap_name) ImGui::TextWrapped("%s", name);
-    else ImGui::TextUnformatted(name);
+    MenuText(name, wrap_name);
     g_row_help = help;
     if (ImGui::IsItemHovered()) g_focus_help = help;
     ImGui::TableNextColumn();
@@ -239,17 +291,16 @@ void HdrRows(bool& save) {
                "them. Off sends the usual picture.");
 #endif
     save |= Check("##hdr", &s.hdr);
-    ImGui::SameLine();
     if (h.on)
-        ImGui::TextDisabled("HDR output");
+        Note("HDR output");
     else if (!h.display)
 #ifdef _WIN32
-        ImGui::TextDisabled("HDR is off in Windows for this display");
+        Note("HDR is off in Windows for this display");
 #else
-        ImGui::TextDisabled("HDR is off in the desktop for this display");
+        Note("HDR is off in the desktop for this display");
 #endif
     else
-        ImGui::TextDisabled("This display is in HDR");
+        Note("This display is in HDR");
     ImGui::BeginDisabled(!h.on);
     Row("Peak brightness", "The brightest highlights, in nits. The display's own peak suits most; lower it if highlights "
                            "glare. Right-click for the display's own again.");
@@ -294,7 +345,9 @@ void DisplayTab(bool& save) {
         size_t cur = 0;
         for (size_t i = 0; i < modes.size(); i++)
             if (modes[i].w == s.width && modes[i].h == s.height) cur = i;
-        bool open = ImGui::BeginCombo("##res", ResName(modes[cur]).c_str());
+        std::string name = ResName(modes[cur]);
+        const char* preview = ComboPreview(name.c_str());
+        bool open = ImGui::BeginCombo("##res", preview);
         Track();
         if (open) {
             for (size_t i = 0; i < modes.size(); i++)
@@ -305,6 +358,10 @@ void DisplayTab(bool& save) {
                     save = true;
                 }
             ImGui::EndCombo();
+        }
+        if (!preview) {
+            MenuText(name.c_str());
+            Track();
         }
     }
     // no frame rate cap here: the game's logic steps once a frame, so it is held at the 60 it was made for
@@ -329,11 +386,10 @@ void GraphicsTab(bool& save) {
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
         save |= Choice<uint32_t>("##aa", g_antialias, {0, 1, 2}, {"Off", "AMD FSR", "NVIDIA DLSS"});
         uint32_t running = gpu::g_antialias_running.load(std::memory_order_relaxed);
-        ImGui::SameLine();
         if (g_antialias == 2 && running != 2 && started != 2)
-            ImGui::TextDisabled("from the next start, AMD FSR until then");
+            Note("from the next start, AMD FSR until then");
         else if (g_antialias && running != g_antialias)
-            ImGui::TextDisabled(running ? "AMD FSR in its place (logs\\castlevania.log)" : "not running (logs\\castlevania.log)");
+            Note(running ? "AMD FSR in its place (logs\\castlevania.log)" : "not running (logs\\castlevania.log)");
     }
 #else
 #ifdef CV_FSR_VK
@@ -352,9 +408,8 @@ void GraphicsTab(bool& save) {
 #ifdef CV_FSR_VK
         save |= Choice<uint32_t>("##aa", g_antialias, {0, 1, 2}, {"Off", "AMD FSR", "NVIDIA DLSS"});
         uint32_t running = gpu::g_antialias_running.load(std::memory_order_relaxed);
-        ImGui::SameLine();
         if (g_antialias == 2 && running != 2)
-            ImGui::TextDisabled(running ? "AMD FSR in its place (logs/castlevania.log)" : "not running (logs/castlevania.log)");
+            Note(running ? "AMD FSR in its place (logs/castlevania.log)" : "not running (logs/castlevania.log)");
 #else
         if (g_antialias > 1) g_antialias = 1;  // DLSS chosen on Windows: the TAA here
         save |= Choice<uint32_t>("##aa", g_antialias, {0, 1}, {"Off", "TAA"});
@@ -373,11 +428,11 @@ void GraphicsTab(bool& save) {
         uint32_t drawn = gpu::g_antialias_drawn.load(std::memory_order_relaxed);
         uint32_t out = gpu::g_antialias_output.load(std::memory_order_relaxed);
         if (!g_antialias) {
-            ImGui::TextDisabled("needs anti-aliasing");
+            Note("needs anti-aliasing");
         } else if (g_upscale && drawn && drawn != out) {
             char text[64];
             std::snprintf(text, sizeof(text), "3D at %ux%u of %ux%u", drawn >> 16, drawn & 0xFFFF, out >> 16, out & 0xFFFF);
-            ImGui::TextDisabled("%s", text);
+            Note(text);
         }
     }
 #ifdef _WIN32
@@ -395,8 +450,7 @@ void GraphicsTab(bool& save) {
             save = true;
         }
         if (gpu::g_antialias_running.load(std::memory_order_relaxed) == 2) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("not used by DLSS");
+            Note("not used by DLSS");
         }
     }
     ImGui::EndTable();
@@ -419,14 +473,11 @@ void GraphicsTab(bool& save) {
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
         save |= Choice<uint32_t>("##rt", g_ray_tracing, {0, 1, 5}, {"Off", "Ambient occlusion", "Ray tracing"});
         if (g_ray_tracing && !gpu::g_ray_tracing_ready.load(std::memory_order_relaxed)) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("not on this graphics card");
+            Note("not on this graphics card");
         } else if (g_ray_tracing && !g_antialias) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("needs anti-aliasing");
+            Note("needs anti-aliasing");
         } else if ((g_ray_tracing & 1) && !g_ambient_occlusion) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("ambient occlusion is off");
+            Note("ambient occlusion is off");
         }
     }
     Row("Lighting strength", "How strongly ray tracing's lighting shows: the light the room's surfaces throw onto each "
@@ -440,8 +491,7 @@ void GraphicsTab(bool& save) {
             save = true;
         }
         if (!(g_ray_tracing & 4)) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("needs Ray tracing");
+            Note("needs Ray tracing");
         }
     }
     // (ray_tracing_quality, g_rt_quality, is castlevania.toml's alone: Ray tracing is the path traced lighting, 3; a
@@ -486,17 +536,16 @@ void GraphicsTab(bool& save) {
         static const uint32_t running = s.frame_generation;  // as this run started
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
         save |= Choice<uint32_t>("##fg", s.frame_generation, {0, 1, 2}, {"Off", "AMD FSR 3", "NVIDIA DLSS"});
-        ImGui::SameLine();
         app::FrameGenState fg = app::FrameGen();
         if (s.frame_generation != running)
-            ImGui::TextDisabled("from the next start");
+            Note("from the next start");
         else if (running && fg.kind != running)
-            ImGui::TextDisabled("not running (logs\\castlevania.log)");
+            Note("not running (logs\\castlevania.log)");
         else if (fg_slow)
-            ImGui::TextColored({1.0f, 0.65f, 0.25f, 1}, "slows the game: see below");
+            Note("slows the game: see below", {1.0f, 0.65f, 0.25f, 1});
         else if (running)
             // the menu over the frame stops it: what counts is the frame rate once the menu is closed
-            ImGui::TextDisabled("on (paused in this menu)");
+            Note("on (paused in this menu)");
     }
 #endif
     ImGui::EndTable();
@@ -650,8 +699,7 @@ void ControlsTab(bool& save) {
                                          "so you can keep turning, where the game's own is held by the wall, and Hector "
                                          "fades when he blocks the view. The lock-on camera is not changed.", true);
         save |= Check("##newcam", &g_new_camera);
-        ImGui::SameLine();
-        ImGui::TextColored({1.0f, 0.65f, 0.25f, 1}, "Experimental");
+        Note("Experimental", {1.0f, 0.65f, 0.25f, 1});
         Track();
         ImGui::EndTable();
     }
@@ -712,9 +760,9 @@ void ControlsTab(bool& save) {
         auto row = [](const std::string& keys, const char* what) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(keys.c_str());
+            MenuText(keys.c_str());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(what);
+            MenuText(what);
         };
         row(KeyName(g_menu_key), "This menu (change it in the launcher)");
         for (const auto& column : cv::kKeyColumns)
@@ -729,7 +777,7 @@ void ControlsTab(bool& save) {
 }
 
 // for looking into how a screen is drawn: a capture of the frame behind the menu
-void ToolsTab() {
+void ToolsTab(bool&) {
     if (!BeginRows("tools")) return;
     Row("Frame capture", "Saves the game's next frame, the one behind this menu: how each part of it was drawn and "
                          "the pictures it used, in the captures folder in the game's folder. Open the menu over the "
@@ -739,6 +787,7 @@ void ToolsTab() {
         static uint32_t asked_at = 0;  // captures saved when it was asked for
         uint32_t saved = gpu::g_captures_saved.load();
         bool pressed = ImGui::Button("Capture this frame");
+        Mark("capture");
         Track();
         if (pressed) {
             asked = true;
@@ -748,11 +797,14 @@ void ToolsTab() {
             g_wide_trace_frame = true;
         }
         if (asked) {
-            ImGui::SameLine();
             if (saved > asked_at)
-                ImGui::TextDisabled("saved (%u this run) to the captures folder", saved);
+                {
+                char status[96];
+                std::snprintf(status, sizeof(status), "saved (%u this run) to the captures folder", saved);
+                Note(status);
+            }
             else
-                ImGui::TextDisabled("saving...");
+                Note("saving...");
         }
     }
     ImGui::EndTable();
@@ -896,6 +948,7 @@ bool MenuOpen() { return g_open; }
 // far down it is (telemetry's menu_scroll)
 void MenuScrollEnd() { g_scroll_end = true; }
 float MenuScroll() { return g_menu_scroll; }
+unsigned MenuTextOverflow() { return g_menu_text_overflow.load(std::memory_order_relaxed); }
 void MenuToggle() { g_open = !g_open; }
 
 // keyboard.cpp's live entry click=<control>: the menu's control of that name (CV_MENU_STATE's) clicked
@@ -1052,7 +1105,8 @@ void MenuUi(double fps) {
     if (!shown) ImGui::SetNextWindowFocus();
     shown = true;
     bool open = true;
-    g_focus_help = nullptr;
+    g_focus_help.clear();
+    g_text_overflow = 0;
     if (ImGui::Begin("Castlevania: Curse of Darkness - Settings", &open,
                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                          ImGuiWindowFlags_NoSavedSettings)) {
@@ -1064,60 +1118,57 @@ void MenuUi(double fps) {
             ImGui::SetWindowFocus();
         bool save = false;
         const ImGuiStyle& st = ImGui::GetStyle();
+        const char* controller_hint = g_button_layout == 1
+            ? "Controller: D-pad move, Cross choose, Circle back, L1 / R1 page, Options close"
+            : "Controller: D-pad move, A choose, B back, LB / RB page, Start close";
+        float width = ImGui::GetContentRegionAvail().x;
+        float hint_wrap = ImGui::CalcTextSize(controller_hint).x > width ? width : 0.0f;
+        float hint_h = ImGui::CalcTextSize(controller_hint, nullptr, false, hint_wrap).y + st.ItemSpacing.y;
         float line = ImGui::GetTextLineHeightWithSpacing();
         float help_h = line * 3 + st.WindowPadding.y * 2;
-        float footer = help_h + st.ItemSpacing.y + line + st.ItemSpacing.y * 2 + ImGui::GetFrameHeightWithSpacing();
+        float footer = help_h + st.ItemSpacing.y + hint_h + st.ItemSpacing.y * 2 + ImGui::GetFrameHeightWithSpacing();
         // the pages; the shoulders turn them as a tab bar's arrows would
+        static constexpr struct {
+            const char* name;
+            void (*draw)(bool&);
+        } pages[] = {{"Display", DisplayTab}, {"Graphics", GraphicsTab}, {"View", ViewTab},
+                     {"Game", GameTab}, {"Controls", ControlsTab}, {"Tools", ToolsTab}};
+        constexpr int kPages = int(std::size(pages));
         static int page = 0;
         int want = -1;
-        constexpr int kPages = 6;
         if (lb_hit) want = (page + kPages - 1) % kPages;
         if (rb_hit) want = (page + 1) % kPages;
-        auto flags = [&](int i) { return want == i ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None; };
         // its items one list with the buttons below for the D-pad (NavFlattened)
         if (ImGui::BeginChild("tabs", {0, -footer}, ImGuiChildFlags_NavFlattened)) {
-            if (ImGui::BeginTabBar("tabbar", ImGuiTabBarFlags_FittingPolicyScroll)) {
-                bool display = ImGui::BeginTabItem("Display", nullptr, flags(0));
-                g_marks.Mark("tab.Display");
-                if (display) {
-                    page = 0;
-                    DisplayTab(save);
-                    ImGui::EndTabItem();
+            // Keep every tab label in view when its text fits. ImGui adds one pixel to each tab's text and padding.
+            float tabs_text = 0.0f;
+            for (const auto& tab : pages) tabs_text += ImGui::CalcTextSize(tab.name).x + 1.0f;
+            float spare = ImGui::GetContentRegionAvail().x - tabs_text;
+            ImVec2 pad = st.FramePadding, gap = st.ItemInnerSpacing;
+            bool compact = spare >= 0 && spare < pad.x * (2 * kPages) + gap.x * (kPages - 1);
+            if (compact) {
+                pad.x = std::min(pad.x, std::floor(spare / (3 * kPages)));
+                gap.x = std::min(gap.x, std::floor((spare - pad.x * (2 * kPages)) / (kPages - 1)));
+            }
+            auto tab_style = [&](auto draw_tab) {
+                if (compact) {
+                    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, pad);
+                    ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, gap);
                 }
-                bool graphics = ImGui::BeginTabItem("Graphics", nullptr, flags(1));
-                g_marks.Mark("tab.Graphics");
-                if (graphics) {
-                    page = 1;
-                    GraphicsTab(save);
-                    ImGui::EndTabItem();
-                }
-                bool view = ImGui::BeginTabItem("View", nullptr, flags(2));
-                g_marks.Mark("tab.View");
-                if (view) {
-                    page = 2;
-                    ViewTab(save);
-                    ImGui::EndTabItem();
-                }
-                bool game = ImGui::BeginTabItem("Game", nullptr, flags(3));
-                g_marks.Mark("tab.Game");
-                if (game) {
-                    page = 3;
-                    GameTab(save);
-                    ImGui::EndTabItem();
-                }
-                bool controls = ImGui::BeginTabItem("Controls", nullptr, flags(4));
-                g_marks.Mark("tab.Controls");
-                if (controls) {
-                    page = 4;
-                    ControlsTab(save);
-                    ImGui::EndTabItem();
-                }
-                bool tools = ImGui::BeginTabItem("Tools", nullptr, flags(5));
-                g_marks.Mark("tab.Tools");
-                if (tools) {
-                    page = 5;
-                    ToolsTab();
-                    ImGui::EndTabItem();
+                bool visible = draw_tab();
+                if (compact) ImGui::PopStyleVar(2);
+                return visible;
+            };
+            if (tab_style([] { return ImGui::BeginTabBar("tabbar", ImGuiTabBarFlags_FittingPolicyScroll); })) {
+                for (int i = 0; i < kPages; i++) {
+                    auto flags = want == i ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+                    bool visible = tab_style([&] { return ImGui::BeginTabItem(pages[i].name, nullptr, flags); });
+                    if (g_marks.On()) g_marks.Mark(std::string("tab.") + pages[i].name);
+                    if (visible) {
+                        page = i;
+                        pages[i].draw(save);
+                        ImGui::EndTabItem();
+                    }
                 }
                 ImGui::EndTabBar();
             }
@@ -1131,22 +1182,27 @@ void MenuUi(double fps) {
         ImGui::EndChild();
         // what the setting in focus does; another page's is not kept
         static int help_page = -1;
+        bool new_help = page != help_page || (!g_focus_help.empty() && g_focus_help != g_shown_help);
         if (page != help_page) g_shown_help.clear();
         help_page = page;
-        if (g_focus_help) g_shown_help = g_focus_help;
+        if (!g_focus_help.empty()) g_shown_help = g_focus_help;
+        if (new_help) ImGui::SetNextWindowScroll({-1, 0});
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{0.11f, 0.09f, 0.10f, 1});
         if (ImGui::BeginChild("help", {0, help_h}, ImGuiChildFlags_AlwaysUseWindowPadding)) {
-            if (g_shown_help.empty())
-                ImGui::TextDisabled("Move to a setting to see what it does here.");
-            else
-                ImGui::TextWrapped("%s", g_shown_help.c_str());
+            if (g_shown_help.empty()) {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                MenuText("Move to a setting to see what it does here.");
+                ImGui::PopStyleColor();
+            } else {
+                MenuText(g_shown_help.c_str(), true);
+            }
         }
         ImGui::EndChild();
         ImGui::PopStyleColor();
         // the controller's buttons, by the layout's names
-        ImGui::TextDisabled(g_button_layout == 1
-                                ? "Controller: D-pad move, Cross choose, Circle back, L1 / R1 page, Options close"
-                                : "Controller: D-pad move, A choose, B back, LB / RB page, Start close");
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        MenuText(controller_hint);
+        ImGui::PopStyleColor();
         ImGui::Separator();
         bool reset = ImGui::Button("Reset to defaults");
         g_marks.Mark("Reset to defaults");
@@ -1165,5 +1221,6 @@ void MenuUi(double fps) {
     ImGui::End();
     busy_was = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) || ImGui::IsAnyItemActive();
     if (!open) g_open = false;
+    g_menu_text_overflow.store(g_text_overflow, std::memory_order_relaxed);
     g_marks.Write(1);
 }

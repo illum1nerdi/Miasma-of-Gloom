@@ -102,6 +102,7 @@ his wall). After a test fails the next plays a fresh game. `--alone` plays every
 | Frame rate | `fps`, `fps-uncapped` | held at 60; well above it with the cap and v-sync off |
 | Graphics card choice | `gpu-1`, `gpu-2`, ... | each card the launcher lists draws the game when named in `gpu` |
 | The in-game settings menu (F10, L3 + R3) | `menu`, `vpad`, `display` (*Linux*) | opened by both sticks and by F10; switches including New camera, a drop-down opened and a choice taken, each saved with the launcher's keys kept; Reset to defaults switches New camera off; Close; the FPS counter in the corner |
+| Settings menu text at 960×540 | `menu-fit` | all six F10 pages with the PS2 controller hint, then the Xbox hint, checking that text fits horizontally, including settings below the page fold |
 | The settings menu by controller | `menu-pad` | a controller alone: RB and LB turning its pages both ways round, B closing it, Start closing it without the game's pause menu opening; the D-pad moving to a setting and A switching it on and off; the right stick turning the camera under the menu |
 | Display modes | `display` (*Linux*) | borderless and fullscreen fill the display, windowed is back to its size |
 | Linux on Wayland | `wayland` (*Linux*) | a new game on a headless Weston through SDL's Wayland video |

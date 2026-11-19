@@ -219,6 +219,7 @@ extern uint32_t g_evo_crystals;  // menu.cpp
 extern std::atomic<uint32_t> g_evo_taken, g_evo_added;  // game/hooks.cpp
 bool MenuOpen();         // menu.cpp
 float MenuScroll();      // menu.cpp
+unsigned MenuTextOverflow();  // menu.cpp
 
 // for the bot (bot.cpp), each frame: Hector's position and facing, the camera's heading (the direction stick up
 // walks), the scene word and the pause menu
@@ -462,6 +463,7 @@ std::string GameStateJson() {
     }
     out += MenuOpen() ? ",\"settings_menu\":true" : ",\"settings_menu\":false";
     out += ",\"menu_scroll\":" + std::to_string(int(MenuScroll()));
+    out += ",\"menu_text_overflow\":" + std::to_string(MenuTextOverflow());
     // Hector's sprint: the setting (percent of his walk, 0 off), whether it stays on through his stops and whether he
     // sprints (keyboard.cpp)
     out += ",\"sprint\":{\"setting\":" + std::to_string(g_sprint) + ",\"stays\":" + (g_sprint_stays ? "true" : "false") +
