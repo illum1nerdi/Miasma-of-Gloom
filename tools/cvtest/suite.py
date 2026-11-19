@@ -272,6 +272,7 @@ def tests():
         scenario("boom-corner"),
         scenario("boom-balcony"),
         scenario("boom-channel"),
+        scenario("boom-temple-slope"),
         scenario("boom-clock"),
         scenario("boom-clock", *eu, test="boom-clock-eu"),
         scenario("boom-corner", *eu, test="boom-corner-eu"),

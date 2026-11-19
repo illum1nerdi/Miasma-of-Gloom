@@ -1,0 +1,36 @@
+{
+  "name": "boom-temple-slope",
+  "after": "newgame.json",
+  "note": "The pitched view at the Garibaldi Temple entrance stays settled over a shallow collision slope through Hector.",
+  "steps": [
+    {
+      "press": "0:set=new_camera=1,0:warp=2.0,0f:wait:80f"
+    },
+    {
+      "until": "map == 2 and room == 0 and player.active and not cutscene and not loading",
+      "timeout": 45
+    },
+    {
+      "press": "0f:rsu:100f"
+    },
+    {
+      "press": "0f:wait:90f",
+      "shot": "settled",
+      "expect": [
+        "boom.on",
+        "boom.pitch < -0.75",
+        "boom.tested > 500"
+      ]
+    },
+    {
+      "press": "0f:wait:120f",
+      "shot": "held",
+      "expect": [
+        "boom.on",
+        "boom.frames - prev.boom.frames == frame - prev.frame",
+        "boom.snaps == prev.boom.snaps",
+        "abs(boom.tested - prev.boom.tested) < 8"
+      ]
+    }
+  ]
+}

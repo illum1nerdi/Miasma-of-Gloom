@@ -337,16 +337,22 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     Vec head{from.x, std::min(from.y, pose[1] + Get<float>(base, cam + kCloseTargetHeight)) - 2.f, from.z};
     Vec correction;
     if (head.y < feet.y && seg.Hit(feet, head, correction) && correction.y >= 2.f &&
-        std::hypot(correction.x, correction.z) < 1.f) {
-        // Segment pushes its endpoint two units back from a horizontal face.
-        float face_y = head.y + correction.y - 2.f;
+        near_z * std::hypot(correction.x, correction.z) <= 2.f * correction.y) {
+        // Treat the plane as level if it rises at most the collision margin
+        // over a near-plane length. Project the correction back onto our cast
+        // to find the intersection even when the face tilts slightly.
+        Vec plane = correction * (1.f / correction.y);
+        float scale = Length(plane);
+        float face_y = head.y + (Length(correction) - 2.f) * scale;
         float rise = pose[1] - face_y - 100.f;
-        Vec above{from.x, from.y - rise, from.z}, top{from.x, face_y - 2.f, from.z};
+        Vec above{from.x, from.y - rise, from.z}, top{from.x, face_y - 2.f * scale, from.z};
         if (rise > 0.f && above.y < top.y && !seg.Hit(top, above, correction) &&
             lens.Clear(seg, above, above)) {
             from = above;
-            float clearance = std::max(lens.eye_radius, lens.near_center.y + std::fabs(lens.up.y) + 6.f);
-            goal.y = std::min(goal.y, face_y - clearance - 2.f);
+            float plane_at_eye = face_y - plane.x * (goal.x - from.x) - plane.z * (goal.z - from.z);
+            float clearance = std::max(lens.eye_radius * scale, Dot(lens.near_center, plane) +
+                std::fabs(Dot(lens.right, plane)) + std::fabs(Dot(lens.up, plane)) + 6.f * scale);
+            goal.y = std::min(goal.y, plane_at_eye - clearance - 2.f * scale);
         }
     }
     Vec span = goal - from;
