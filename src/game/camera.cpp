@@ -65,7 +65,8 @@ constexpr uint32_t kCallback = 0x1D0;
 constexpr uint32_t kPitch = 0x1E0, kHeading = 0x1E4;
 constexpr uint32_t kShown = 0x1F0, kShownLook = 0x200, kPlaced = 0x210, kTarget = 0x220;
 constexpr uint32_t kPitchMost = 0x244, kPitchLeast = 0x248;  // about 0.044 (level) and -0.785 (45 degrees down)
-constexpr uint32_t kLength = 0x260;
+constexpr uint32_t kLength = 0x260, kCloseTargetHeight = 0x274;
+constexpr float kShoulderRideHeight = -600.f;
 constexpr uint32_t kCrammed = 0x2B0;
 constexpr uint32_t kSceneBits = 0x20000 | 0x8000;  // a story scene, a room change loading (telemetry.cpp)
 constexpr uint32_t kWalls = 0xF000000;              // the segment test's mask, the camera's own
@@ -245,7 +246,10 @@ bool StackReady(const X86Context& ctx, const uint8_t* base) {
 }
 
 bool InPlay(const uint8_t* base, uint32_t cam) {
-    return cam && cam == PlayCameraObject(base) && !Story(base) && !PauseMenuUp() &&
+    // Shoulder Ride keeps the play callback. Its enter/leave pair (USA 19CEC4/19CED2,
+    // EU 19D904/19D912) sets this native close-target height and restores the default.
+    return cam && cam == PlayCameraObject(base) && Get<float>(base, cam + kCloseTargetHeight) != kShoulderRideHeight &&
+           !Story(base) && !PauseMenuUp() &&
            !ModalUp() && !MenuOpen() && Get<int32_t>(base, cv::kAttributes + 24) > 0;
 }
 }  // namespace
