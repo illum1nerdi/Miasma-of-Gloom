@@ -330,22 +330,19 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
               std::max(kGap, std::hypot(width, height))};
     Segment seg{ctx, base};
     Vec goal = b.anchor + dir * wanted;
-    // In the Mortvia channel and the Saint Germain arena, a horizontal
-    // collision face crosses the play target in open air. Start above it
-    // only where the game reports that face and the upper sight line fits.
-    const bool channel = b.room == 10 * 256 + 2;
-    const bool clock_arena = b.room == 3 * 256 + 14;
-    const float face_y = channel ? -300.f : -2080.f;
-    // At 100 units below the face (the Mortvia bank), the normal target fits.
-    const float rise = pose[1] - (face_y + 100.f);
-    if ((channel || clock_arena) && rise > 0.f) {
-        Vec above{from.x, from.y - rise, from.z};
-        Vec top{from.x, face_y - 2.f, from.z}, correction;
-        Vec below{from.x, std::max(from.y, face_y + near_z), from.z};
-        // The game's correction stops two units short of the hit face.
-        if (above.y < top.y && seg.Hit(below, above, correction) &&
-            std::fabs(above.y + correction.y - (face_y + 2.f)) < 1.f &&
-            std::hypot(correction.x, correction.z) < 1.f && !seg.Hit(top, above, correction) &&
+    // Probe Hector's occupied column. Retail eases the look-at between two
+    // heights as the boom shortens, so include its close target even while
+    // the current target is lower. Y increases toward the floor.
+    Vec feet{from.x, pose[1] - 2.f, from.z};
+    Vec head{from.x, std::min(from.y, pose[1] + Get<float>(base, cam + kCloseTargetHeight)) - 2.f, from.z};
+    Vec correction;
+    if (head.y < feet.y && seg.Hit(feet, head, correction) && correction.y >= 2.f &&
+        std::hypot(correction.x, correction.z) < 1.f) {
+        // Segment pushes its endpoint two units back from a horizontal face.
+        float face_y = head.y + correction.y - 2.f;
+        float rise = pose[1] - face_y - 100.f;
+        Vec above{from.x, from.y - rise, from.z}, top{from.x, face_y - 2.f, from.z};
+        if (rise > 0.f && above.y < top.y && !seg.Hit(top, above, correction) &&
             lens.Clear(seg, above, above)) {
             from = above;
             float clearance = std::max(lens.eye_radius, lens.near_center.y + std::fabs(lens.up.y) + 6.f);
