@@ -1,0 +1,16 @@
+{
+  "name": "status-labels-ptbr",
+  "after": "newgame.json",
+  "needs": ["env:CV_MODS"],
+  "settings": {"translation": "PTBR-PS2"},
+  "note": "The Brazilian Portuguese translation's status page (src/common/translation.cpp kLabels): its labels are pictures cut from the pack's sheets by data\\statusue.dar's table of sprites, which the pack kept as the USA release has it, so Destreza lost its a (its button's rectangle 8 short of the sheet's word), and Maldição and Gelo their o (their sheet had no room for it). The pack's file (its SHA-1) is put right as it is read: Destreza's rectangle widened, Fogo's last o drawn after Maldiçã and Gel by their element's second sprite. Each spot where the missing letter goes holds a letter (the mean brightness step: Maldição's and Gelo's o some 36, 5 without; Destreza's a some 24 on its green button, 13 without), and the same spot after Luz is the bar alone (under 4). CV_TRANSLATION_LABELS=0 leaves the pack's table as it is: Destrez, Maldiçã and Gel, and this test fails.",
+  "steps": [
+    {"press": "0:start,90f:wait", "shot": "status", "note": "the pause menu's status page",
+     "measure": {"destreza_a": [0.553, 0.546, 0.566, 0.580], "maldicao_o": [0.798, 0.219, 0.810, 0.244],
+                 "gelo_o": [0.7625, 0.433, 0.775, 0.459], "after_luz": [0.798, 0.641, 0.810, 0.667]},
+     "expect": ["menu", "found(runlog, 'status page.s labels drawn whole')",
+                "screen.edges.destreza_a > 19", "screen.edges.maldicao_o > 18", "screen.edges.gelo_o > 18",
+                "screen.edges.after_luz < 10"]},
+    {"press": "0:start,60f:wait", "note": "closed", "expect": ["not menu"]}
+  ]
+}

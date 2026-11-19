@@ -15,10 +15,14 @@
 // plays without it. translation_dub = false leaves the voices out (movie\, sound\): the game's own, the texts
 // translated. A pack's textures folder (that port's HD pictures, not the translation's) is not read: HD textures are a
 // texture pack's (texpack.cpp). Read at the game's start: another choice takes the next.
+//
+// That pack's status page (data\statusue.dar) is put right as it is read: see kLabels.
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cctype>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -131,6 +135,78 @@ uint32_t R32(const uint8_t* base, uint32_t va) {
     return v;
 }
 
+// The Brazilian Portuguese pack's status page. Its labels are pictures, cut from the pack's sheets by data\statusue.dar's
+// table of sprites (from 0x200, 20 bytes each: centre x and y, width, height, u, v, width and height in the texture,
+// then which texture; as pc_text.cpp's Spanish one). The pack redrew the sheets and kept the USA release's table, so
+// three labels lost their last letter: Destreza's "a" lies past its button label's rectangle ("Destrez"), and Maldição
+// and Gelo had no room in their sheet for their "o" ("Maldiçã", "Gel"). Destreza's rectangle reaches the sheet's edge,
+// centred as the other buttons' labels are; Maldição and Gelo each draw Trovão's last "o", from the same sheet, with
+// the second sprite of their element's frame (an empty cell after the name: the Japanese release's "resistance"). That
+// "o" is taken with its outline (u 68..78) but only its own rows (v 129..141: the ã's tilde above it and another word
+// below it left out), placed as it sits in its own row, on the baseline; Fogo's, in the names' row, would bring a
+// pixel of its g's tail with its outline.
+// Only in that pack's file, known by its SHA-1 (a pack that changes it is left as it is); CV_TRANSLATION_LABELS=0
+// leaves it too.
+struct Label {
+    uint32_t at;       // the sprite in the file
+    uint16_t was[8];   // x, y, w, h, u, v, uw, vh as the pack has them
+    uint16_t now[8];
+};
+constexpr Label kLabels[] = {
+    {0x3084, {51, 12, 56, 24, 192, 24, 56, 24}, {52, 12, 64, 24, 192, 24, 64, 24}},    // 240: Destreza, u 192..256
+    {0x189c, {84, 12, 40, 24, 136, 64, 40, 24}, {53, 15, 10, 12, 68, 129, 10, 12}},    // 57: Maldição's "o", x 48..58
+    {0x193c, {84, 12, 40, 24, 136, 64, 40, 24}, {29, 15, 10, 12, 68, 129, 10, 12}},    // 61: Gelo's "o", x 24..34
+};
+constexpr uintmax_t kStatusSize = 1292288;
+constexpr char kStatusSha1[] = "e3c0f2e0b35dbbf0bd90085882ed58c894594161";
+std::atomic<bool> g_labels_logged{false};
+
+bool IsStatusFile(const std::string& xbox_path) {
+    static const char kName[] = "\\statusue.dar";
+    size_t n = sizeof(kName) - 1;
+    if (xbox_path.size() < n) return false;
+    for (size_t i = 0; i < n; i++)
+        if (std::tolower(static_cast<unsigned char>(xbox_path[xbox_path.size() - n + i])) != kName[i]) return false;
+    return true;
+}
+
+// the part of each sprite this read holds (one can straddle two reads), changed where it is the pack's bytes
+void FixLabels(const std::string& path, uint64_t offset, uint8_t* data, size_t size) {
+    if (!IsStatusFile(path)) return;
+    int changed = 0;
+    for (const Label& l : kLabels) {
+        uint64_t lo = std::max<uint64_t>(offset, l.at), hi = std::min<uint64_t>(offset + size, l.at + sizeof(l.was));
+        if (lo >= hi) continue;
+        size_t from = size_t(lo - l.at), n = size_t(hi - lo);
+        uint8_t* at = data + (lo - offset);
+        if (std::memcmp(at, reinterpret_cast<const uint8_t*>(l.was) + from, n) != 0) continue;
+        std::memcpy(at, reinterpret_cast<const uint8_t*>(l.now) + from, n);
+        changed++;
+    }
+    if (changed && !g_labels_logged.exchange(true))
+        LOGR("translation: the status page's labels drawn whole (Destreza, Maldicao, Gelo: %s)", path.c_str());
+}
+
+// the pack's status page known, its reads put right after any other change to them (pc_text.cpp's)
+void WatchLabels(const fs::path& file) {
+    const char* off = std::getenv("CV_TRANSLATION_LABELS");
+    if (off && std::strcmp(off, "0") == 0) {
+        LOGR("translation: the status page's labels as the pack has them (CV_TRANSLATION_LABELS=0)");
+        return;
+    }
+    std::error_code ec;
+    if (fs::file_size(file, ec) != kStatusSize || ec) return;
+    std::ifstream f(file, std::ios::binary);
+    std::vector<uint8_t> d{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+    if (d.size() != kStatusSize || app::Sha1(d) != kStatusSha1) return;
+    static_assert(std::endian::native == std::endian::little, "the file's words are little-endian");
+    kernel::g_file_read = [before = kernel::g_file_read](const std::string& path, uint64_t offset, uint8_t* data,
+                                                         size_t size) {
+        if (before) before(path, offset, data, size);
+        FixLabels(path, offset, data, size);
+    };
+}
+
 }  // namespace
 
 // the game's start, before its files are opened (setup.cpp)
@@ -160,6 +236,7 @@ void TranslationInit() {
         g_files[rel] = it->path();
     }
     if (!g_files.empty()) kernel::g_disc_file = DiscFile;
+    if (auto status = g_files.find("data\\statusue.dar"); status != g_files.end()) WatchLabels(status->second);
     // its texts
     fs::path catalog = pack / cv::kCatalogFile;
     bool texts = false;

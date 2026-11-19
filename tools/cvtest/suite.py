@@ -310,6 +310,8 @@ def tests():
         scenario("translation", needs=["translation"], env=folder_env("translation", "CV_MODS")),
         scenario("translation-nodub", needs=["translation"], env=folder_env("translation", "CV_MODS")),
         scenario("translation-eu", needs=["translation", "eu"], env=folder_env("translation", "CV_MODS")),
+        # 1.15: its status page says Destreza, Maldição and Gelo, the pack's sprite table put right as it is read
+        scenario("status-labels-ptbr", needs=["translation"], env=folder_env("translation", "CV_MODS")),
         # 1.10.1: the Dullahan's fight (the Infinite Corridor's boss) in both releases: the European one closed at
         # its sword's blue glow, a callback its recompiled code lacked
         scenario("dullahan"),

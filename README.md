@@ -338,9 +338,10 @@ The pack is the one Neguchads made for his port, read as it is: its `files` are 
 the same name (its menus, its pictures, its voices), and `ptbr_strings.bin` gives each of the game's texts in place of
 the English one, by its number. Its `textures` folder, his port's HD pictures of the title screen, is left out: HD
 textures come from the texture packs above, and the [HD extras](#hd-extras) pack has the translation's pictures in HD
-(the PS2 packs have the English ones it replaces). Nothing on your disc or in your saves changes, and with
-**Translation** off the game is as it was. The pack's files are the USA release's, so the European release plays
-without it.
+(the PS2 packs have the English ones it replaces). Three words of its status page that the pack cuts short (Destrez,
+Maldiçã, Gel) are drawn whole: the pack's table of where each word lies in its pictures is put right as it is read,
+for that pack's file alone. Nothing on your disc or in your saves changes, and with **Translation** off the game is as
+it was. The pack's files are the USA release's, so the European release plays without it.
 
 ## Features
 
