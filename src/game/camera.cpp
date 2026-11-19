@@ -54,6 +54,10 @@ X86_EXTERN_FUNC(CV_ORIGINAL(CV_CAMERA_SPHERE));
 X86_EXTERN_FUNC(CV_ORIGINAL(CV_CAMERA_MOVE));
 X86_EXTERN_FUNC(CV_ORIGINAL(CV_CAMERA_SIGHT));
 X86_EXTERN_FUNC(CV_ORIGINAL(CV_SEGMENT));
+#define CV_PLAYER_ATTACHMENT CV_PICK(00334440, 00335FF0)
+#define CV_ATTACHMENT_POSITION CV_PICK(0035ABD0, 0035CB50)
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_PLAYER_ATTACHMENT));
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_ATTACHMENT_POSITION));
 
 namespace {
 
@@ -335,6 +339,16 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     // the current target is lower. Y increases toward the floor.
     Vec feet{from.x, pose[1] - 2.f, from.z};
     Vec head{from.x, std::min(from.y, pose[1] + Get<float>(base, cam + kCloseTargetHeight)) - 2.f, from.z};
+    // Native 00302500 also targets attachment slot zero on the player. Its
+    // world position can sit above both play-camera target heights.
+    uint32_t actor = Get<uint32_t>(base, cv::kPlayer);
+    uint32_t at = (ctx.esp - 144) & ~15u;
+    uint32_t bone = Call(ctx, base, CV_ORIGINAL(CV_PLAYER_ATTACHMENT), {actor, 0});
+    if (Call(ctx, base, CV_ORIGINAL(CV_ATTACHMENT_POSITION), {actor, at, bone})) {
+        Vec point = GetVec(base, at);
+        if (Finite(point) && std::hypot(point.x - from.x, point.z - from.z) < kOffHector)
+            head.y = std::min(head.y, point.y - 2.f);
+    }
     Vec correction;
     if (head.y < feet.y && seg.Hit(feet, head, correction) && correction.y >= 2.f &&
         near_z * std::hypot(correction.x, correction.z) <= 2.f * correction.y) {

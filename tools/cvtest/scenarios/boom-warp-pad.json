@@ -1,0 +1,38 @@
+{
+  "name": "boom-warp-pad",
+  "after": "newgame.json",
+  "note": "Pitch toward the wall at the warp entrance, then turn to face across the chamber. Keep the eye above the pad in both directions.",
+  "steps": [
+    {
+      "press": "0:set=new_camera=1,0:set=mouse_camera=1,0:set=mouse_sensitivity=500,0:set=mouse_smoothing=0,0:warp=9.0,0f:wait:80f"
+    },
+    {
+      "until": "map == 9 and room == 0 and player.active and boom.on and not loading and not cutscene",
+      "timeout": 45
+    },
+    {
+      "press": "0f:rsu:100f",
+      "shot": "wall"
+    },
+    {
+      "press": "0f:mouse=300/0:1f,1f:wait:100f",
+      "shot": "room",
+      "expect": [
+        "boom.on",
+        "boom.pitch < -0.75",
+        "boom.tested > 700",
+        "camera.pos[1] < -500"
+      ]
+    },
+    {
+      "press": "0f:wait:60f",
+      "shot": "held",
+      "expect": [
+        "boom.on",
+        "boom.tested > 700",
+        "boom.frames - prev.boom.frames == frame - prev.frame",
+        "boom.snaps == prev.boom.snaps"
+      ]
+    }
+  ]
+}
