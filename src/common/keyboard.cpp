@@ -561,6 +561,9 @@ void LiveWait() {
             l.n++;
             l.start = Clock::now();
             l.start_frame = d3d::Swaps();
+            // a new count of frames: the command before may have ended on its own frame 0, which a mouse or wheel
+            // entry on this one's first frame would otherwise be taken for, and dropped (Press)
+            g_test_mouse_frame = -1;
             l.running = true;
             break;
         }
