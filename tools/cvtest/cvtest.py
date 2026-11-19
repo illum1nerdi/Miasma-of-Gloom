@@ -84,6 +84,12 @@ and may have
   "ask": {"question": "...",              asks a Codex model (judge.py, gpt-6-luna) about the screenshot:
           "choices": {"<name>": "...", ...}}   screen.ask.answer is the choice's name, screen.ask.why its reason
   "note": "..."                           shown in the report
+  "capture": false                        the step expects no screenshot (the window gone on purpose): without it a
+                                          screenshot that could not be taken fails the step, as does a step that
+                                          ends with no game state ("state": false where none is expected)
+A scenario may also have "capture": false (every step's), and "clean_exit": true, a test about the game closing:
+the game killed because it did not close by itself within 8 s, or an exit code other than 0, fails it (elsewhere a
+warning in the report's end row). Clicks played again (a step with "click") are counted in the report.
 Expressions are Python over the game state (src/common/telemetry.cpp) after the step: frame, map, room,
 player.active, player.pos (x, y, z), player.yaw, player.hp, camera.heading, menu, modal, ...; prev is the state
 before the step, screen has mean, std and flat (one colour) and, with a judge, judge.scene, judge.defect,
@@ -813,12 +819,16 @@ class Game:
         return data.decode("utf-8", "replace").splitlines()
 
     def close(self):
+        """closed as a player closes it; killed (self.killed) when it has not ended 8 s on. self.exit_code: its code,
+        None when it had ended before (or was killed)"""
+        self.killed, self.exit_code = False, None
         if self.alive():
             close_window(self.proc, self.hwnd)
             try:
-                self.proc.wait(8)
+                self.exit_code = self.proc.wait(8)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+                self.killed = True
 
 
 # Jev's defect answers run high (tools/cvtest/bakeoff.py: 20 of 26 clean pictures over 0.5). Alone, a shot is called
@@ -1296,14 +1306,24 @@ def skipped(scenario, install=None):
     return None
 
 
-def end_game(game, results):
-    """the game closed; its crash dumps, if it left any, a failed row of results (and True)"""
+def end_game(game, results, clean_exit=False):
+    """the game closed; an end row in results (and True) when it left crash dumps (failed), was killed for not
+    closing or ended with another code than 0 (failed where clean_exit, the test being about the game closing, a
+    warning elsewhere)"""
     game.close()
     crash = game.folder / "CrashDumps"
     dumps = [p.name for p in crash.glob("*")] if crash.exists() else []
-    if dumps:
-        results.append({"step": "end", "ok": False, "errors": ["crash dumps: " + ", ".join(dumps)], "warnings": []})
-    return bool(dumps)
+    errors = ["crash dumps: " + ", ".join(dumps)] if dumps else []
+    closing = []
+    if getattr(game, "killed", False):
+        closing.append("the game did not close in 8 s: killed")
+    elif getattr(game, "exit_code", None) not in (None, 0):
+        closing.append(f"the game closed with exit code {game.exit_code}")
+    if not errors and not closing:
+        return False
+    results.append({"step": "end", "label": "the game closed", "ok": not errors and not (clean_exit and closing),
+                    "errors": errors + (closing if clean_exit else []), "warnings": [] if clean_exit else closing})
+    return True
 
 
 def run(scenario_path, build, keep, judge_model=None, review=None, overrides=None, install=None, env=None, checks=(),
@@ -1350,12 +1370,13 @@ def run(scenario_path, build, keep, judge_model=None, review=None, overrides=Non
             raise RuntimeError("no game window" + (f": {game.dialog}" if game.dialog else ""))
         failed |= not play_steps(game, scenario, settings, shots, {"prev": None, "runlog": started}, results)
     finally:
-        failed |= end_game(game, results)
+        end_game(game, results, scenario.get("clean_exit", False))
+        failed |= not all(r["ok"] for r in results)  # a failed row fails the run, whatever set it
         report(out, name, results, failed)
         if not keep and not install:
             for f in (game.exe + EXE, game.exe + CODE):
                 (game.folder / f).unlink(missing_ok=True)
-    print(f"{name}: {'FAILED' if failed else 'passed'} ({sum(r['ok'] for r in results)}/{len(results)} steps)")
+    print(f"{name}: {'FAILED' if failed else 'passed'} ({tally(results)})")
     return not failed
 
 
@@ -1420,7 +1441,11 @@ def play_steps(game, scenario, settings, shots, run, results):
             n = sum("sweep_room" in s for s in rooms)
             results.append({"step": i, "label": f"sweep: {n} rooms", "ok": bool(rooms),
                             "errors": [] if rooms else ["no rooms.json from the game"], "warnings": []})
-            print(f"  {i:3d} sweep of {n} rooms")
+            print(f"  {i:3d} {'sweep' if rooms else 'FAIL sweep'} of {n} rooms")
+            if not rooms:  # a sweep of nothing is a failed step, as any other
+                failed = True
+                if step.get("stop_on_fail", True):
+                    break
             continue
         label = step.get("shot") or step.get("note") or step.get("press") or step.get("until") or step.get("route")
         r = {"step": i, "label": label, "errors": [], "warnings": []}
@@ -1457,6 +1482,7 @@ def play_steps(game, scenario, settings, shots, run, results):
                 if err or all(holds(e, state, prev, {}, {}, settings, screens, now)[0] for e in state_checks):
                     break
                 r["warnings"].append(f"clicked again: {', '.join(clicks)}")
+                r["retries"] = r.get("retries", 0) + 1
             r["errors"] += click_errors
             held = step.get("keys")
             if held:
@@ -1479,6 +1505,8 @@ def play_steps(game, scenario, settings, shots, run, results):
             if step.get("perf_room"):
                 r["perf_room"] = step["perf_room"]
         screen, img = {}, None
+        # a screenshot is expected unless the step (or its scenario) says none, or there can be none (Wayland)
+        capture = step.get("capture", scenario.get("capture", True)) and not (LINUX and WAYLAND)
         if game.alive():
             img = game.screen()
             if img:
@@ -1507,6 +1535,9 @@ def play_steps(game, scenario, settings, shots, run, results):
                         screen["ask"], _ = judge.ask(shot, step["ask"]["question"], step["ask"]["choices"])
                     except Exception as e:  # an expect on the answer fails then, and says why
                         r["warnings"].append(f"ask: {e}")
+        if capture and not img and not err:
+            r["errors"].append("no screenshot: the game window could not be captured" if game.alive()
+                               else "no screenshot: the game is not running")
         trace = game.folder / "boom-views.txt"
         if trace.is_file():
             with trace.open() as stream:
@@ -1526,6 +1557,9 @@ def play_steps(game, scenario, settings, shots, run, results):
                         r["errors"].append(error)
         elif step.get("camera_wall"):
             r["errors"].append("missing per-view camera trace")
+        if not state and not err and step.get("state", True):  # its expects would go unchecked
+            r["errors"].append("no game state after the step" + (f": {len(step['expect'])} expects not checked"
+                                                                if step.get("expect") else ""))
         if state:
             frames = state.get("frame", 0) - (frame0 if frame0 is not None else state.get("frame", 0))
             hdd = game.folder / "hdd"
@@ -1551,13 +1585,14 @@ def play_steps(game, scenario, settings, shots, run, results):
             extra = {"log": lines, "runlog": runlog + lines, "guest_bytes": guest_bytes, "saved": saved_settings(game.folder),
                      "window": {"w": img[0], "h": img[1]} if game.alive() and img else None,
                      "release": scenario.get("release") or "usa", "menu_controls": game.menu_controls()}
+            if step.get("shot"):  # its screen, its step's own figures as .step (shots["a"].step.fps), the state after it;
+                # in shots before its own expects, so a check over every shot so far sees this one too
+                screens[step["shot"]] = dict(screen, step=info, state=state)
             for expr in step.get("expect", []):
                 ok, why = holds(expr, state, prev, screen, info, settings, screens, extra)
                 if not ok:
                     r["errors"].append(f"expect {expr!r} failed" + (f" ({why})" if why else ""))
             r.update(state=state, screen=screen, **info)
-            if step.get("shot"):  # its screen, its step's own figures as .step (shots["a"].step.fps), the state after it
-                screens[step["shot"]] = dict(screen, step=info, state=state)
             if screen.get("flat"):
                 r["warnings"].append(f"screen is one colour (mean {screen['mean']})")
             r["warnings"] += seen
@@ -1718,11 +1753,10 @@ def run_session(path, build, keep, results_file=None):
         report(out, name, results, failed)
         why = next((" / ".join(r["errors"]) for r in results if not r["ok"]), "")
         summary[name] = {"result": "failed" if failed else "passed", "why": why[:300], "report": str(out / "report.md"),
-                         "seconds": round(time.time() - started)}
+                         "seconds": round(time.time() - started), "retries": retries(results)}
         if results_file:
             Path(results_file).write_text(json.dumps({"name": sname, "parts": summary}, indent=1), encoding="utf-8")
-        print(f"{name}: {'FAILED' if failed else 'passed'} ({sum(r['ok'] for r in results)}/{len(results)} steps)",
-              flush=True)
+        print(f"{name}: {'FAILED' if failed else 'passed'} ({tally(results)})", flush=True)
 
     try:
         for p in parts:
@@ -1760,13 +1794,13 @@ def run_session(path, build, keep, results_file=None):
                 print(f"  reset {'ok  ' if r['ok'] else 'FAIL'}" + "".join(f"\n        {e}" for e in r["errors"]))
                 ok = r["ok"] and play_steps(game, p, {**DEFAULT_SETTINGS, **start, **p["set"]}, shots, run, results)
             if not ok or not game.alive():  # the next part on a fresh game
-                end_game(game, results)
+                end_game(game, results, p.get("clean_exit", False))
                 game = None
             finish(out, name, results, started)
-            last = (out, name, results, started)
+            last = (out, name, results, started, p.get("clean_exit", False))
     finally:
-        if game is not None and end_game(game, last[2] if last else []) and last:
-            finish(*last)  # its crash dumps, found as the game closed
+        if game is not None and end_game(game, last[2] if last else [], last[4] if last else False) and last:
+            finish(*last[:4])  # its crash dumps or a close that had to be forced, found as the game closed
         if not keep:
             for g in games:
                 for f in (g.exe + EXE, g.exe + CODE):
@@ -1777,10 +1811,25 @@ def run_session(path, build, keep, results_file=None):
     return not counts["failed"]
 
 
+def retries(results):
+    """the clicks played again in a run's steps, which a step only warns of (a dropped click may be a defect)"""
+    return sum(r.get("retries", 0) for r in results)
+
+
+def tally(results):
+    """the run's last line's figures: its steps that passed of all, and the clicks played again"""
+    n = retries(results)
+    return f"{sum(r['ok'] for r in results)}/{len(results)} steps" + (f", {n} click retr{'y' if n == 1 else 'ies'}"
+                                                                         if n else "")
+
+
 def report(out, name, results, failed):
     (out / "results.json").write_text(json.dumps(results, indent=1))
-    lines = [f"# {name}: {'FAILED' if failed else 'passed'}", "",
-             "| step | result | frame | map/room | Hector (x, y, z) | HP | fps | judge | notes |",
+    lines = [f"# {name}: {'FAILED' if failed else 'passed'}", ""]
+    if retries(results):  # a reliability figure of its own: a click the game dropped passed on a second try
+        lines += [f"Click retries: {retries(results)} (" + ", ".join(f"step {r['step']}: {r['retries']}" for r in results
+                                                                  if r.get("retries")) + ")", ""]
+    lines += ["| step | result | frame | map/room | Hector (x, y, z) | HP | fps | judge | notes |",
              "|---|---|---|---|---|---|---|---|---|"]
     for r in results:
         s = r.get("state") or {}

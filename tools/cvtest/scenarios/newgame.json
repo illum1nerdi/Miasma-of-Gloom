@@ -15,7 +15,7 @@
     {"press": "0f:wait:120f", "shot": "stand", "note": "two seconds: its frame rate an average, not one stall's (a shader compiled)",
      "expect": ["map == 5", "mode == 0", "player.hp == player.hp_max == 100", "player.exp == 0", "not menu", "not modal",
                 "not screen.flat", "step.fps > 50", "audio.frames > 48000 * 20", "audio.loud > 48000 * 5",
-                "window is None or (window.w == settings.width and window.h == settings.height)"]},
+                "window.w == settings.width and window.h == settings.height"]},
     {"press": "0f:lsu:60f", "shot": "walk-up", "expect": ["player.pos[2] - prev.player.pos[2] > 300"]},
     {"press": "0:start,1500:wait", "shot": "menu", "expect": ["menu"]},
     {"press": "0:b,1500:wait", "shot": "back", "expect": ["not menu", "player.active"]}

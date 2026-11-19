@@ -1,6 +1,7 @@
 {
   "name": "title-combo",
   "after": "newgame.json",
+  "clean_exit": true,
   "env": {
     "XBE_VIRTUAL_PAD": "1"
   },

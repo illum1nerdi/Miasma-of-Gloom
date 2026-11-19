@@ -1,0 +1,214 @@
+r"""The test runner's own checks (cvtest.py), no game needed: a stand-in game plays steps through cvtest's play_steps
+and end_game, each case one of the ways a step could pass with nothing checked.
+
+usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
+
+  capture     a screenshot that could not be taken: the step fails (it passed: "not screen.flat" holds of nothing),
+              and passes where the step says "capture": false
+  state       a step that ends with no game state: it fails (its expects were skipped and it passed)
+  sweep       a sweep with no rooms: the run fails (its row failed, the run did not)
+  last-shot   the step's own shot is among shots in its expects (they saw the earlier ones only: a check over every
+              try missed the last)
+  retries     a click played again is counted (only warned of)
+  kill        a game that does not close is killed: a failure in a test about closing ("clean_exit"), a warning
+              in the report's end row elsewhere (said nowhere)
+
+--cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
+exit code is 1 if any is a gap. The kill case waits the 8 s cvtest gives a game to close.
+"""
+import importlib.util
+import json
+import signal
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def load(path):
+    spec = importlib.util.spec_from_file_location("cvtest_checked", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def picture(level, w=64, h=36):
+    """a screenshot of one brightness with a stripe, so it is not one colour: width, height, BGRA rows"""
+    px = bytearray()
+    for y in range(h):
+        for x in range(w):
+            v = level if x % 8 else 255 - level
+            px += bytes((v, v, v, 255))
+    return w, h, bytes(px)
+
+
+class FakeGame:
+    """what play_steps asks of a game: each command's state from states (a list, or a function of the command's
+    number), screenshots from pictures (None: none could be taken)"""
+
+    def __init__(self, folder, states, pictures=None, controls=()):
+        self.folder, self.live, self.n, self.hwnd = folder, folder / "live", 0, 1
+        self.live.mkdir(parents=True, exist_ok=True)
+        self.states, self.pictures, self.controls = states, pictures, list(controls)
+
+    def alive(self):
+        return True
+
+    def play(self, entries):
+        self.n += 1
+        s = self.states(self.n) if callable(self.states) else self.states[min(self.n, len(self.states)) - 1]
+        return s, 0.1, None
+
+    def screen(self):
+        p = self.pictures
+        return p(self.n) if callable(p) else p
+
+    def new_log_lines(self):
+        return []
+
+    def menu_controls(self):
+        return self.controls
+
+    def menu_control(self, name, timeout=0):
+        return [0, 0, 1, 1] if name in self.controls else None
+
+    def click(self, name):
+        return None
+
+
+STATE = {"frame": 100, "map": 5, "room": 1, "player": {"active": True, "hp": 100}}
+
+
+def steps(cv, game, scenario, folder):
+    """play_steps' verdict and rows for a scenario"""
+    shots = folder / "shots"
+    shots.mkdir(parents=True, exist_ok=True)
+    results = []
+    ok = cv.play_steps(game, dict({"name": "check"}, **scenario), dict(cv.DEFAULT_SETTINGS), shots,
+                       {"prev": None, "runlog": []}, results)
+    return ok, results
+
+
+def case_capture(cv, folder):
+    game = FakeGame(folder / "a", [dict(STATE, frame=110)], pictures=None)
+    ok, rows = steps(cv, game, {"steps": [{"press": "0f:wait:10f", "shot": "s", "expect": ["not screen.flat"]}]},
+                     folder / "a")
+    if ok:
+        return "a step whose screenshot could not be taken passed (not screen.flat held of no screen)"
+    game = FakeGame(folder / "b", [dict(STATE, frame=110)], pictures=None)
+    ok, rows = steps(cv, game, {"steps": [{"press": "0f:wait:10f", "capture": False, "expect": ["map == 5"]}]},
+                     folder / "b")
+    if not ok:
+        return "a step that says \"capture\": false failed for the screenshot it expects none of: " + str(rows[-1]["errors"])
+    return None
+
+
+def case_state(cv, folder):
+    for empty in ({}, None):
+        game = FakeGame(folder / f"s{empty!r}", [empty], pictures=picture(120))
+        ok, rows = steps(cv, game, {"steps": [{"press": "0f:wait:10f", "expect": ["map == 99"]}]},
+                         folder / f"s{empty!r}")
+        if ok:
+            return f"a step that ended with no game state ({empty!r}) passed, its expect never checked"
+    return None
+
+
+def case_sweep(cv, folder):
+    game = FakeGame(folder / "sw", [STATE], pictures=picture(120))  # no rooms.json in live
+    ok, rows = steps(cv, game, {"steps": [{"sweep": {}}, {"press": "0f:wait:10f", "expect": ["map == 5"]}]},
+                     folder / "sw")
+    if ok:
+        bad = [r for r in rows if not r["ok"]]
+        return "a sweep of no rooms left the run passed" + (f" with a failed row: {bad[0]['errors']}" if bad else "")
+    return None
+
+
+def case_last_shot(cv, folder):
+    # three tries, the last bright: "every try dark" must see it and fail, "a try bright" must see it and pass
+    pictures = lambda n: picture(200 if n == 3 else 40)
+    box = {"mid": [0.1, 0.1, 0.9, 0.9]}
+    tries = [{"press": "0f:wait:10f", "shot": f"try{i}", "luma": box} for i in (1, 2)]
+    every = "all(s.luma.mid < 100 for k, s in shots.items() if k.startswith('try'))"
+    some = "any(s.luma.mid > 100 for k, s in shots.items() if k.startswith('try'))"
+    game = FakeGame(folder / "l1", lambda n: dict(STATE, frame=100 + n), pictures=pictures)
+    ok, rows = steps(cv, game, {"steps": tries + [{"press": "0f:wait:10f", "shot": "try3", "luma": box,
+                                                   "expect": [every]}]}, folder / "l1")
+    if ok:
+        return "a check over every try passed with its last try (the step's own shot) against it"
+    game = FakeGame(folder / "l2", lambda n: dict(STATE, frame=100 + n), pictures=pictures)
+    ok, rows = steps(cv, game, {"steps": tries + [{"press": "0f:wait:10f", "shot": "try3", "luma": box,
+                                                   "expect": [some]}]}, folder / "l2")
+    if not ok:
+        return "a check that a try succeeded failed when only the last try (the step's own shot) did"
+    return None
+
+
+def case_retries(cv, folder):
+    # the first try of the click leaves the setting as it was, the second takes
+    states = [dict(STATE, frame=101, settings_menu=True, fps_counter=False),
+              dict(STATE, frame=102, settings_menu=True, fps_counter=True)]
+    game = FakeGame(folder / "r", states, pictures=picture(120), controls=["fps_counter"])
+    ok, rows = steps(cv, game, {"steps": [{"click": "fps_counter", "press": "0f:wait:4f",
+                                           "expect": ["fps_counter"]}]}, folder / "r")
+    if not ok:
+        return f"the click's second try did not pass: {rows[-1]['errors']}"
+    if rows[-1].get("retries") != 1:
+        return "a click played again was not counted (only warned of: " + "; ".join(rows[-1]["warnings"]) + ")"
+    if not hasattr(cv, "tally") or "1 click retry" not in cv.tally(rows):
+        return "the run's line does not count the click played again"
+    return None
+
+
+def stubborn_game(cv, folder):
+    """a game standing in for one that does not close when asked (a process that ignores SIGTERM and has no
+    window to get WM_CLOSE): Game.close as cvtest has it"""
+    game = cv.Game.__new__(cv.Game)
+    game.folder = folder
+    folder.mkdir(parents=True, exist_ok=True)
+    game.hwnd = None
+    game.proc = subprocess.Popen([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, "
+                                  "signal.SIG_IGN); print('ready', flush=True); time.sleep(120)"],
+                                 stdout=subprocess.PIPE, text=True)
+    game.proc.stdout.readline()  # SIGTERM ignored from here
+    return game
+
+
+def case_kill(cv, folder):
+    rows = []
+    cv.end_game(stubborn_game(cv, folder / "k1"), rows, True) if "clean_exit" in cv.end_game.__code__.co_varnames \
+        else cv.end_game(stubborn_game(cv, folder / "k1"), rows)
+    if all(r["ok"] for r in rows):
+        return "a game killed for not closing left a test about closing passed" + ("" if rows else " (no end row)")
+    rows = []
+    cv.end_game(stubborn_game(cv, folder / "k2"), rows, False)
+    if not rows or not rows[-1]["ok"] or not any("killed" in w for w in rows[-1]["warnings"]):
+        return "a game killed for not closing is not reported as a warning in another test"
+    return None
+
+
+CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
+         ("retries", case_retries), ("kill", case_kill)]
+
+
+def main():
+    args = sys.argv[1:]
+    path = Path(args[args.index("--cvtest") + 1]) if "--cvtest" in args else HERE / "cvtest.py"
+    sys.path.insert(0, str(HERE))  # judge.py and the rest beside cvtest
+    cv = load(path)
+    gaps = 0
+    with tempfile.TemporaryDirectory(prefix="runner-check-") as tmp:
+        for name, case in CASES:
+            try:
+                why = case(cv, Path(tmp) / name)
+            except Exception as e:  # an older runner may lack what a case reads
+                why = f"{type(e).__name__}: {e}"
+            gaps += why is not None
+            print(f"{name:10s} {'GAP ' + why if why else 'ok'}", flush=True)
+    print(f"runner checks: {len(CASES) - gaps} of {len(CASES)} ok ({path})")
+    return 1 if gaps else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

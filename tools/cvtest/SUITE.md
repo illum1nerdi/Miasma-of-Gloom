@@ -33,6 +33,7 @@ his wall). After a test fails the next plays a fresh game. `--alone` plays every
 
 | Feature | Tests (suite names) | What they check |
 |---|---|---|
+| The test runner itself | `runner` (no game) | `runner_check.py`: a stand-in game played through cvtest's own step loop: a step whose screenshot could not be taken fails (unless it says `"capture": false`; Wayland has none), as does one that ends with no game state, and a sweep of no rooms fails the run; a step's own shot is among `shots` in its expects (a check over every try sees the last); a click played again is counted (the report's Click retries, the suite summary's column); a game killed for not closing in 8 s fails a test about closing (`"clean_exit": true`, `title-combo`) and is a warning in the end row elsewhere. Each case passed on the runner of 1.14.1 |
 | Boot, a new game, movies, play | `newgame`, `newgame-eu` | title, name, save, movies skipped, the first courtyard: HP, no menu, 50+ FPS, sound played, the window at the size set, walking, the pause menu |
 | Sound | `newgame` (and every scenario after it) | the output played 20 s by the courtyard, 5 s of it with sound (telemetry `audio`) |
 | Rooms load and draw | `rooms`, `rooms-eu`, `warp` | ten rooms of most maps warped to: no crash, hang, log error or flat colour; the warp to other rooms and maps |

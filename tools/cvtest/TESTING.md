@@ -20,6 +20,13 @@
   `bot.json` has the test bot (`src\common\bot.cpp`) walk Hector to points and fight the knights of room 5.12.
   `--release eu` plays it on the European release (`CastlevaniaEU.exe`, its disc image in `assets`): every scenario
   here passes on both, and `--set game_language=5` (3 German, 4 French, 6 Italian) plays it in another language.
+- A step fails when its screenshot could not be taken (a step that expects none says `"capture": false`; on
+  Wayland there are none) or it ends with no game state, so an expect such as `not screen.flat` never holds of
+  nothing; a sweep that finds no rooms fails the run; a step's own shot is in `shots` for its own expects. A click
+  on the settings menu played again passes with a warning and is counted (the report's Click retries, the suite
+  summary's column). A game that does not close within 8 s is killed: a failure in a test about closing
+  (`"clean_exit": true`), a warning in the report's end row elsewhere. `python -I tools\cvtest\runner_check.py`
+  checks all of this without the game (the suite's `runner`); `--cvtest <file>` checks another copy of the runner.
 - `python -I tools\cvtest\cvtest.py --record <route> [--save <name>]` starts the game for play (the play folder's
   settings, keyboard and controllers) and records it; once the game is closed the recording becomes
   `tools\cvtest\routes\<route>.json`, a leg per room with the points walked, the jumps and B presses (doors,

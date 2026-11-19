@@ -162,6 +162,9 @@ def tests():
     """the suite, in the order it runs: the dev build's scenarios, then the packages"""
     eu = ["--release", "eu"]
     t = [
+        # the runner's own checks, no game: a step with nothing to check (no screenshot, no state, a sweep of no
+        # rooms, its own shot left out of its expects) fails, retried clicks and a forced close are reported
+        {"name": "runner", "cmd": [str(HERE / "runner_check.py")], "quick": True, "needs": []},
         scenario("newgame", quick=True),
         scenario("newgame", *eu, test="newgame-eu", quick=True),
         scenario("warp"),
@@ -441,8 +444,9 @@ def run_test(test, folder):
     if re.search(r"(?m)^\S+: skipped", text):
         return {"result": "skipped", "why": text.strip().splitlines()[-1], "seconds": seconds, "log": str(log)}
     last = [l for l in text.splitlines() if l.strip()][-3:]
+    retried = re.search(r"(\d+) click retr", text)  # cvtest's last line: clicks it played again
     return {"result": "passed" if code == 0 else "failed", "why": "" if code == 0 else " / ".join(last)[-300:],
-            "seconds": seconds, "log": str(log), "report": report}
+            "seconds": seconds, "log": str(log), "report": report, "retries": int(retried.group(1)) if retried else 0}
 
 
 def run_session(name, members, folder):
@@ -643,15 +647,18 @@ def main():
              f"{round((time.time() - started) / 60)} minutes.", ""]
     if retry:
         lines.extend([f"Passing tests carried forward from {retry}. Each result's log is in full-results.json.", ""])
-    lines.extend(["| test | result | seconds | played | why | report |", "|---|---|---|---|---|---|"])
+    # click retries: clicks on the settings menu a test played again (cvtest warns of each): passed, but a dropped
+    # click may be a defect, so they are counted apart
+    lines.extend(["| test | result | seconds | click retries | played | why | report |", "|---|---|---|---|---|---|---|"])
     for name, r in results.items():
         lines.append(f"| {name} | {'**' + r['result'] + '**' if r['result'] == 'failed' else r['result']} | "
-                     f"{r['seconds']} | {r.get('played', 'alone')} | {r['why'].replace('|', '/')} | "
-                     f"{r.get('report', '')} |")
+                     f"{r['seconds']} | {r.get('retries') or ''} | {r.get('played', 'alone')} | "
+                     f"{r['why'].replace('|', '/')} | {r.get('report', '')} |")
     (folder / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     counts = {k: sum(r["result"] == k for r in results.values()) for k in ("passed", "failed", "skipped")}
-    print(f"suite on {PLATFORM}: {counts['passed']} passed, {counts['failed']} failed, {counts['skipped']} skipped: "
-          f"{folder / 'summary.md'}")
+    retried = sum(r.get("retries") or 0 for r in results.values())
+    print(f"suite on {PLATFORM}: {counts['passed']} passed, {counts['failed']} failed, {counts['skipped']} skipped"
+          f"{f', {retried} click retries' if retried else ''}: {folder / 'summary.md'}")
     verified = identity is not None and inputs(commits(), names) == identity
     if full and verified:
         receipt = dict(inputs=identity, results=results, previous=str(retry) if retry else None)
