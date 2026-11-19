@@ -44,6 +44,9 @@
 #define CV_SAVE_NUMBER CV_PICK(0033E670, 00340200)      // a number drawn in a save slot (hooks.cpp, the hours)
 #define CV_FOG CV_PICK(00012A90, 00012A20)              // the fog set
 #define CV_ADD_ATTRIBUTE CV_PICK(00151AF0, 001520C0)    // an attribute of Hector's or a devil's added to (hooks.cpp, crystals)
+#define CV_CAMERA_DISPATCH CV_PICK(00361410, 00363390)  // may skip the view build during a handoff
+#define CV_CAMERA_REQUEST CV_PICK(00303250, 00304A20)   // authored eye/look requests, before consumption
+#define CV_CAMERA_SPHERE CV_PICK(002FF390, 00300B60)    // sphere overlap against room geometry
 #define CV_CAMERA_MOVE CV_PICK(00301FE0, 003037B0)      // the play camera's first collision pass (camera.cpp)
 #define CV_CAMERA_SIGHT CV_PICK(00302220, 003039F0)     // and its second
 #define CV_SEGMENT CV_PICK(002FEFC0, 00300790)          // a segment tested against the room's walls (camera.cpp)

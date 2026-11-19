@@ -96,7 +96,6 @@ float ViewWider();  // game/view.cpp: how much wider than the game's the view is
 uint32_t MoviesSerial();  // movies.cpp: counts the movies started
 bool ModalUp();           // telemetry.cpp
 bool CameraSpecial();     // telemetry.cpp: the title's camera, the map screen's or a debug view's
-bool BoomFade();          // game/camera.cpp: the play camera on its boom, short: the characters near it fade
 uint32_t SceneWord();     // telemetry.cpp
 std::shared_ptr<const gpu::Replacement> TexturePackReplaced(uint64_t id);                              // texpack.cpp
 bool TexturePackCensus();                                                                // texpack.cpp
@@ -152,6 +151,8 @@ float g_subs_drop = 0;
 uint32_t g_fade_draws = 0;  // characters' draws faded near the camera (Hooks::Output) in the frame before
 // the heading the frame before drew the room with (the camera's depth row, as the view looks across the floor: atan2
 // of x over z, telemetry's camera.heading) and that frame's number, for tests of how soon a turn shows
+uint64_t g_input_draw = 0;
+float g_input_angle = 0;
 float g_drawn_heading = 0;
 uint64_t g_drawn_frame = 0;
 uint32_t g_sky_lid = 0;     // a sky's lid's draws kept at the frame's own shape (kSkyLid), and how wide they were
@@ -239,10 +240,7 @@ constexpr uint64_t kCloth[] = {0x083d44c227569dc8ull};
 constexpr uint64_t kSavePool[] = {0xd9239c3b36d1d0b1ull, 0x7b034e5dbc3f2dd2ull};
 constexpr uint32_t kSavePoolDraws = 100, kSavePoolHold = 60;
 
-// a character's draw near the camera on its boom (Hooks::Output): its pixels nearer than kFadeNear gone, those beyond
-// kFadeFar whole, in world units. The boom keeps the camera 30 from Hector's point at the least (camera.cpp), so at its
-// shortest he is gone; in the open it is 1600 long or more, and near a wall it fades him only once it is within about a
-// fifth of that, where he would fill much of the screen
+// View depth in world units. Apply the ramp on all eligible draws in an owned view.
 constexpr int kFadeNear = 140, kFadeFar = 320;
 
 struct Program {
@@ -317,18 +315,21 @@ public:
     // ext2.y, bits: 1, only the texture's own columns are drawn (stage 0's, in texels: a linear texture), not its edge
     // ones repeated past them (the European release's intro movie, squeezed). 2, a movie's frame, its colour doubled,
     // as MODULATE2X would have it (movies.cpp: the game drew it at half its brightness). 4, a character near the
-    // camera on its boom (camera.cpp BoomFade) fades out by its depth: i.pos.w, the view's depth in the world's units
+    // camera on its boom fades out by its depth: i.mvc.w, the view's depth in the world's units
     // (the clip w the game's projection makes), whole beyond kFadeFar and gone nearer than kFadeNear, between them a
     // part of its pixels by an ordered 4x4 dither, so the room behind shows through without blending (a pixel kept is
     // drawn as it was, its depth written)
     std::string Output() const override {
-        return "if (fmod(floor(ext2.y / 2), 2) > 0.5) outc.rgb *= 2;\n" + gpu::ShaderHooks::Output() +
-               "if (fmod(ext2.y, 2) > 0.5 && (tc0.x < 0 || tc0.x > texsize[0].x)) discard;\n"
-               "if (ext2.y > 3.5) {\n"
+        // Keep the eligibility flags and counts identical in the pixel-test mutation.
+        static const bool discard = !std::getenv("CV_BOOM_FADE") || std::atoi(std::getenv("CV_BOOM_FADE"));
+        std::string common = "if (fmod(floor(ext2.y / 2), 2) > 0.5) outc.rgb *= 2;\n" + gpu::ShaderHooks::Output() +
+               "if (fmod(ext2.y, 2) > 0.5 && (tc0.x < 0 || tc0.x > texsize[0].x)) discard;\n";
+        if (!discard) return common;
+        return common + "if (ext2.y > 3.5) {\n"
                "    uint2 q = uint2(i.pos.xy) & 3;\n"
                "    uint x = q.x ^ q.y;\n"
                "    float order = float((x & 1) << 3 | (q.y & 1) << 2 | (x & 2) | (q.y >> 1 & 1)) / 16 + 1.0 / 32;\n"
-               "    if (saturate((i.pos.w - " + std::to_string(kFadeNear) + ") / " + std::to_string(kFadeFar - kFadeNear) +
+               "    if (saturate((i.mvc.w - " + std::to_string(kFadeNear) + ") / " + std::to_string(kFadeFar - kFadeNear) +
                ".0) < order) discard;\n"
                "}\n";
     }
@@ -349,6 +350,7 @@ public:
         // adds to what is there (a glow, a spark): blending on, the target's colour kept whole
         d_.additive = s.simple[gpu::kMBlendEnable >> 2] && s.simple[gpu::kMDestBlend >> 2] == 1;
         // for the trace (CV_WIDE_TRACE): how it blends, whether it writes depth
+        d_.view_tag = s.view_tag;
         d_.blend = s.simple[gpu::kMBlendEnable >> 2] ? (s.simple[gpu::kMSrcBlend >> 2] << 16 | s.simple[gpu::kMDestBlend >> 2]) : 0;
         d_.zwrite = s.simple[gpu::kMZWriteEnable >> 2] != 0;
     }
@@ -882,9 +884,27 @@ public:
                 drawn_seen_ = true;
             }
         }
-        // a character (Hector and his sash, an enemy, a devil: Character) near the camera on its boom, faded out by its
-        // depth (Hooks::Output)
-        if (back_buffer_ && !screen_ && Character() && BoomFade()) {
+        // The first tagged draw of stationary courtyard masonry for the input latency test.
+        if ((d_.view_tag & 2) && back_buffer_ && !screen_ && d_.world && vsc &&
+            last_input_tag_ != d_.view_tag && d_.matrix == kCameraWorld &&
+            d_.name == 0x845b2858489643f2ull) {
+            const float* w = vsc[kCameraWorld + 3];
+            if (w[0] || w[2]) {
+                last_input_tag_ = d_.view_tag;
+                std::lock_guard lock(g_seen_m);
+                g_input_draw = d_.view_tag >> 3;
+                g_input_angle = std::atan2(w[0], w[2]);
+            }
+        }
+        // Hector's coat, head, arms and rigid sash in the 5.12 trace all use
+        // SRC_ALPHA / INV_SRC_ALPHA with depth writes. Preserve glows and trails.
+        bool solid = !d_.blend || (d_.zwrite && d_.blend == 0x03020303);
+        // The short sword, material 0xe1c in playshortsword00.dar. Both sections are
+        // projected in camera space (56 vertices for the hilt, 32 for the blade).
+        bool sword = d_.matrix == kCamera && d_.name == 0xa15e64353e1d89c9ull &&
+                     (d_.count == 56 || d_.count == 32);
+        bool actor = sword ? (d_.view_tag & 4) != 0 : Character();
+        if (back_buffer_ && !screen_ && solid && actor && (d_.view_tag & 1)) {
             ext[5] += 4.0f;
             fade_draws_++;
         }
@@ -1819,6 +1839,7 @@ private:
 
     // the draw at hand
     struct Draw {
+        uint64_t view_tag = 0;
         bool squeeze = false, world = false, whole = false, edge = false, textured = false, target = false;
         bool sampled = false;
         bool card = false;     // samples a target smaller than the frame
@@ -1907,6 +1928,7 @@ private:
     uint32_t sky_arrows_ = 0;                 // and the ones drawn
     uint32_t sky_lid_ = 0;                    // g_sky_lid's
     uint32_t fade_draws_ = 0;                 // g_fade_draws
+    uint64_t last_input_tag_ = 0;
     float drawn_heading_ = 0;                 // g_drawn_heading's, g_drawn_frame's
     uint64_t drawn_frame_ = 0;
     bool drawn_seen_ = false;
@@ -1955,14 +1977,14 @@ std::string WideJson() {
         out += b;
     }
     if (g_frame) {
-        char b[256];
+        char b[512];
         std::snprintf(b, sizeof(b),
                       "%s\"sky\":{\"fogged\":%u,\"held\":%u,\"cards\":%u,\"arrows\":%u,\"lid\":%u,\"lid_across\":%.4f},"
                       "\"apart\":{\"wide\":%u,\"squeezed\":%u},\"subs\":{\"draws\":%u,\"drop\":%.2f},"
-                      "\"fade\":{\"draws\":%u},\"drawn\":{\"frame\":%llu,\"heading\":%.4f}",
+                      "\"fade\":{\"draws\":%u},\"drawn\":{\"frame\":%llu,\"heading\":%.4f,\"input_view\":%llu,\"input_heading\":%.4f}",
                       out.empty() ? "" : ",", g_sky_fogged, g_sky_held, g_sky_cards, g_sky_arrows, g_sky_lid,
                       g_sky_lid_across, g_apart_wide, g_apart_squeezed, g_subs, g_subs_drop, g_fade_draws,
-                      (unsigned long long)g_drawn_frame, g_drawn_heading);
+                      (unsigned long long)g_drawn_frame, g_drawn_heading, (unsigned long long)g_input_draw, g_input_angle);
         out += b;
     }
     return out.empty() ? out : "{" + out + "}";

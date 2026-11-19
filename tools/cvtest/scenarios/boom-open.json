@@ -2,7 +2,7 @@
   "name": "boom-open",
   "after": "newgame.json",
   "telemetry": 10,
-  "note": "1.15: the camera on its boom in the open, the first courtyard where a new game starts Hector (no enemies, no wall near). camera.heading is the view the camera update's hook builds the frame's matrices from (the room is drawn with them next); wide.drawn, the heading the room was last drawn with (widescreen.cpp), is checked against it once still: on Linux in WSL the renderer runs some frames behind the game. With mouse_smoothing at 0 (the default) a fling of the mouse, 300 counts in one frame, is in the view whole at once (36 degrees); at 50 it is eased in over about 75 ms, as the game eases the stick's turn, and arrives as far. The right stick turns the camera as the game's own did, at 1.9 degrees a frame at its top and coasting a few degrees after it is let go, at any smoothing. With legacy_camera=1 the game eases the turn in itself, a fifth of the way a frame from the frame after.",
+  "note": "Signed camera turns in the courtyard. The first room draw carrying the input view is latched by the renderer.",
   "steps": [
     {
       "press": "0:set=mouse_camera=1,0f:wait:30f",
@@ -13,16 +13,25 @@
         "not boom.hit",
         "boom.length > 1500",
         "abs(boom.length - boom.wanted) < 5",
-        "not boom.fade",
-        "wide.fade.draws == 0"
+        "boom.fade",
+        "wide.fade.draws > 0"
       ]
     },
     {
       "press": "0f:mouse=300/0:1f,1f:wait:2f",
       "note": "a fling at mouse_smoothing 0: in the view whole at once",
       "expect": [
-        "35 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 37"
+        "35 < (((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 37"
       ]
+    },
+    {
+      "until": "wide.drawn.input_view == boom.input_view and boom.input_view > 0",
+      "timeout": 10,
+      "expect": [
+        "boom.placed_frame == boom.input_frame",
+        "abs(((wide.drawn.input_heading - camera.heading) * 57.29578 + 180) % 360 - 180) < 0.5"
+      ],
+      "note": "First submitted world draw tagged with the raw impulse. Its measured angle is latched even if publication lags."
     },
     {
       "press": "0f:wait:30f",
@@ -38,7 +47,7 @@
       "shot": "stick",
       "note": "the right stick pushed left 30 frames: some 57 degrees with its coast",
       "expect": [
-        "50 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 64"
+        "50 < (((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 64"
       ]
     },
     {
@@ -48,7 +57,7 @@
       "press": "0f:mouse=-300/0:1f,1f:wait:2f",
       "note": "at 50: eased in, part of the way after two frames",
       "expect": [
-        "3 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 33"
+        "3 < -(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 33"
       ]
     },
     {
@@ -56,14 +65,14 @@
       "shot": "eased",
       "note": "and the rest of the 36 degrees after",
       "expect": [
-        "3 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 33"
+        "3 < -(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 33"
       ]
     },
     {
       "press": "0f:rsl:30f,30f:wait:40f",
       "note": "the stick as before",
       "expect": [
-        "50 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 64"
+        "50 < (((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 64"
       ]
     },
     {
@@ -84,14 +93,34 @@
       "shot": "legacy",
       "note": "and there in the end",
       "expect": [
-        "20 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 36"
+        "20 < (((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 36"
       ]
     },
     {
       "press": "0f:rsl:30f,30f:wait:40f",
       "note": "its stick",
       "expect": [
-        "50 < abs(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 64"
+        "50 < (((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 64"
+      ]
+    },
+    {
+      "press": "0:set=legacy_camera=0,0f:wait:40f"
+    },
+    {
+      "press": "0:set=mouse_smoothing=0,0f:mouse=1600/3000:1f,1f:wait:4f",
+      "expect": [
+        "abs(camera.play_pitch + 0.785) < 0.02",
+        "-170 < ((camera.heading - prev.camera.heading)*57.29578+180)%360-180 < -166",
+        "prev.camera.play_heading > 0 and camera.play_heading < 0"
+      ],
+      "shot": "positive-fling"
+    },
+    {
+      "press": "0f:mouse=-1600/-3000:1f,1f:wait:4f",
+      "expect": [
+        "abs(camera.play_pitch - 0.044) < 0.02",
+        "166 < ((camera.heading - prev.camera.heading)*57.29578+180)%360-180 < 170",
+        "prev.camera.play_heading < 0 and camera.play_heading > 0"
       ]
     }
   ]

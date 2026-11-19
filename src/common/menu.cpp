@@ -644,10 +644,9 @@ void ControlsTab(bool& save) {
         save |= Check("##invx", &g_invert_camera_x);
         Row("Invert camera up / down", "The right stick (and the camera's keys) move the camera the other way up and down.");
         save |= Check("##invy", &g_invert_camera_y);
-        Row("Legacy camera", "The game's own camera: near a wall it is held there and stops turning, and Hector can stand "
-                             "in the way. Off: the camera keeps the way you turn it and comes in along its line toward "
-                             "Hector near a wall, and Hector is see-through while it is on him. Locked on, the camera "
-                             "is the game's either way.");
+        Row("Legacy camera", "Use the original camera near walls. With this off, the camera moves closer so you can keep "
+                             "turning, and Hector fades when he blocks the view. The dedicated lock-on camera always "
+                             "uses the original behavior.");
         save |= Check("##legacycam", &g_legacy_camera);
         ImGui::EndTable();
     }
@@ -663,9 +662,8 @@ void ControlsTab(bool& save) {
             g_mouse_sensitivity = uint32_t(sens);
             save = true;
         }
-        Row("Mouse smoothing", "How the camera follows the mouse: at 0% the picture turns as far as the mouse moved at "
-                               "once, in the next frame; higher eases it in, 50% over about 75 ms, as the game "
-                               "eases the right stick's turn. Not with Legacy camera, which eases it the game's way.");
+        Row("Mouse smoothing", "At 0%, mouse turns apply immediately to the play camera. Higher values make the view "
+                               "catch up more gradually. This setting applies when Legacy camera is off.");
         int smooth = int(std::min<uint32_t>(g_mouse_smoothing, 100));
         if (SliderI("##mousesmooth", &smooth, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
             g_mouse_smoothing = uint32_t(smooth);

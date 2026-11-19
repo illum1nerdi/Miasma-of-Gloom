@@ -1359,10 +1359,39 @@ def run(scenario_path, build, keep, judge_model=None, review=None, overrides=Non
     return not failed
 
 
+def check_camera_wall(lines):
+    """Room 5.12's north wall and recessed doorway, in room coordinates.
+    Reconstruct the near rectangle from the recorded eye/look and projection."""
+    views = 0
+    for line in lines:
+        view, room, owned, *values = line.split()
+        if int(room) != 5*256 + 12 or not int(owned):
+            return f"view {view}: corner orbit lost its play camera or room"
+        ex, ey, ez, lx, ly, lz = map(float.fromhex, values[:6])
+        dx, dy, dz = lx-ex, ly-ey, lz-ez
+        length, flat = math.hypot(dx, dy, dz), math.hypot(dx, dz)
+        if not length or not flat:
+            return f"view {view}: degenerate view"
+        near = int(values[6])
+        height = near * math.tan(math.radians(float.fromhex(values[7])) / 2)
+        width = height * float.fromhex(values[8])
+        views += 1
+        points = [(ex, ez)]
+        for side in (-width, width):
+            for up in (-height, height):
+                points.append((ex + near*dx/length + side*dz/flat - up*dy*dx/(length*flat),
+                               ez + near*dz/length - side*dx/flat - up*dy*dz/(length*flat)))
+        for x, z in points:
+            if z > (0 if -23440 < x < -22550 else -500):
+                return f"view {view}: eye or lens beyond north wall at {x:.2f}, {z:.2f}"
+    return None if views else "no owned view in the wall probe"
+
+
 def play_steps(game, scenario, settings, shots, run, results):
     """plays the scenario's steps in the game, a row for each in results and their screenshots in shots; whether none
     failed. run carries what a step sees of those before it, from one scenario to the next in a session: "prev" the
     state after the last, "runlog" the game's log lines so far (without their times)"""
+    trace_offset = 0
     places = {}  # sweep: where each room put Hector and the camera
     screens = {}  # each shot's screen, for later steps' shots["<shot>"]
     pictures = {}  # each shot's screenshot, for later steps' differs
@@ -1472,6 +1501,18 @@ def play_steps(game, scenario, settings, shots, run, results):
                         screen["ask"], _ = judge.ask(shot, step["ask"]["question"], step["ask"]["choices"])
                     except Exception as e:  # an expect on the answer fails then, and says why
                         r["warnings"].append(f"ask: {e}")
+        trace = game.folder / "boom-views.txt"
+        if trace.is_file():
+            with trace.open() as stream:
+                stream.seek(trace_offset)
+                if step.get("camera_wall"):
+                    error = check_camera_wall(stream.readlines())
+                    if error:
+                        r["errors"].append(error)
+                stream.seek(0, 2)
+                trace_offset = stream.tell()
+        elif step.get("camera_wall"):
+            r["errors"].append("missing per-view camera trace")
         if state:
             frames = state.get("frame", 0) - (frame0 if frame0 is not None else state.get("frame", 0))
             hdd = game.folder / "hdd"

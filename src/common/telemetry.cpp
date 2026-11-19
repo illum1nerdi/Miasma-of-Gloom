@@ -327,6 +327,7 @@ static bool Angle(float v) {
     return (kind == FP_ZERO || kind == FP_NORMAL) && std::fabs(v) < 1000.0f;
 }
 
+bool BoomOwnsMouse();
 void BoomMouse(float turn, float rise);  // game/camera.cpp: the mouse's part of the turn, eased apart from the stick's
 
 // written in the camera update (warp.cpp's hook, on the game's thread, just before the camera reads them): from the
@@ -338,7 +339,15 @@ bool TurnPlayCamera(float heading, float pitch) {
     float w = 0, p = 0;
     if (!Read(cam + 0x1E4, w) || !Read(cam + 0x1E0, p) || !Angle(w) || !Angle(p)) return false;
     w = std::remainder(w + heading, 2 * kPi);
-    p += pitch;
+    float next = p + pitch;
+    if (BoomOwnsMouse()) {
+        float low, high;
+        if (!Read(cam + 0x248, low) || !Read(cam + 0x244, high) ||
+            !std::isfinite(low) || !std::isfinite(high) || low > high) return false;
+        next = std::clamp(next, low, high);
+        pitch = next - p;
+    }
+    p = next;
     std::memcpy(mem::Base() + cam + 0x1E4, &w, 4);
     std::memcpy(mem::Base() + cam + 0x1E0, &p, 4);
     BoomMouse(heading, pitch);

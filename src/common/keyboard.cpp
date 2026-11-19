@@ -91,6 +91,8 @@ std::string GameStateJson();         // telemetry.cpp
 std::string RoomListJson();          // telemetry.cpp
 void TelemetryFrame(const input::Pad& p);        // telemetry.cpp
 void RequestWarp(int map, int room, int entry);  // game/warp.cpp
+extern std::atomic<bool> g_test_boom_fade, g_test_weapon_fade;
+extern std::atomic<uint32_t> g_mouse_input_frame;
 void HealPlayer();                               // telemetry.cpp
 void SetPlayTime(uint32_t seconds);              // telemetry.cpp
 void PokeGuest(uint32_t va, uint32_t value);     // telemetry.cpp
@@ -353,6 +355,8 @@ void ApplySetting(const std::string& entry) {
     else if (key == "anisotropic_filtering") st.aniso = n;
     else if (key == "widescreen") st.widescreen = on;
     else if (key == "widescreen_aspect") st.widescreen_aspect = n == 1610 ? 1610 : 169;
+    else if (key == "boom_weapon_fade") g_test_weapon_fade = on;
+    else if (key == "boom_fade") g_test_boom_fade = on;
     else if (key == "vsync") st.vsync = on;
     else if (key == "fps_cap") st.fps_cap = n;
     else if (key == "hdr") st.hdr = on;
@@ -851,6 +855,7 @@ void MouseCamera(input::Pad& p, bool menu) {
     if (PlayCameraFree()) {
         across = up = {};
         if (turn != 0 || rise != 0) {
+            g_mouse_input_frame = d3d::Swaps();
             AddTurn(g_mouse_turn, turn);  // MouseCameraFrame turns it, in the camera's update
             AddTurn(g_mouse_rise, rise);
             if (!said_direct.exchange(true)) LOGR("mouse: turning the camera itself (%u%%)", g_mouse_sensitivity);

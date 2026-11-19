@@ -270,6 +270,13 @@ def tests():
         scenario("boom-corner", *eu, test="boom-corner-eu"),
         scenario("boom-fade"),
         scenario("boom-fade", *eu, test="boom-fade-eu"),
+        *(scenario(name, *eu, "--set", "game_language=5", test=name + "-eu-es")
+          for name in ("boom-open", "boom-corner", "boom-fade")),
+        *(scenario(name, "--set", "translation=PTBR-PS2", test=name + "-ptbr", needs=["translation"],
+                   env=folder_env("translation", "CV_MODS"))
+          for name in ("boom-open", "boom-corner", "boom-fade")),
+        *(scenario("boom-fade", *eu, "--set", f"game_language={language}", test="boom-fade-eu-" + code)
+          for language, code in ((3, "de"), (4, "fr"), (6, "it"))),
         # Hector's sprint, by a controller in both button layouts and both releases, and by the keyboard (Linux)
         scenario("sprint", quick=True),
         scenario("sprint", "--set", "button_layout=1", test="sprint-ps2"),

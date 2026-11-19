@@ -12,43 +12,23 @@
 // toward the tested one and never tested itself, which is how it ends up inside walls while it catches up.
 // (scratch-glyphs/camera: update-303490.md maps the update block by block.)
 //
-// Here, for the play camera alone (not the lock-on camera, which has a collision of its own, nor story scenes):
-// - both collision passes find nothing, so the game's bookkeeping goes on as it is (the stick, the mouse, the camera
-//   following behind a running Hector, recentring, the scripts' requests) and its angles are never made over from a
-//   position. The first pass's entry keeps the boom's length the game wants this frame.
-// - in the camera update's hook (game/warp.cpp), before the view's matrices are made from it, the camera is put on
-//   the boom from the angles, the boom tested with the game's own segment test (sub_002FEFC0) from where Hector
-//   stands out, and where it meets a wall the camera stands on the boom short of it. The update runs after that hook,
-//   and the view's matrices made in it are the ones the room is drawn with next: a turn of the mouse shows whole in the
-//   first frame drawn after the pad read that took it (measured: the game's own camera started on it a frame later,
-//   with a fifth of it, and was most of the way there ten frames on).
-//   What it writes is the position this frame (+0x210), the position shown (+0x1F0 and the view's +0x40), the look-at
-//   (+0x200, the view's +0x30 and +0x80) and the boom's length (+0x260), so the game eases the boom back out from where
-//   it really is: in at once, out at the game's 5% a frame.
-// - the "crammed in combat" timer (+0x2B0) is held at 0: within 300 of Hector with enemies about for 1.5 s, the game
-//   swings the camera round behind him, which a camera that comes in to the walls would set off all the time.
-//
-// Two eases stand in for the game's 20% a frame of the position shown, which smoothed Hector's own steps, jumps and
-// landings as well as the camera's turns. The boom hangs from an anchor eased toward Hector's point (kAnchorTime), and
-// the angles shown are eased toward the ones the game wants: the stick's, the follow's and the recentring's changes
-// at the game's own rate (kStickTime), the mouse's at mouse_smoothing's (0 none: the picture turns as far as the mouse
-// in the frame it moved). The anchor and the stick's ease go by the game's frames, as Hector and the stick move by
-// them (the game plays a sixtieth of a second each frame, slower on a PC that draws fewer, two or four times as many a
-// second sped up); the mouse's by the PC's clock, as the hand does.
-//
-// Hector see-through with the camera on him: while the boom is short, characters' draws are faded by their depth
-// (widescreen.cpp, BoomFade).
+// MOVE solves and tests the pose before bypassing either collision pass. SIGHT returns the same eye.
+// The view hook restores that eye after retail smoothing and can refine it with freshly consumed mouse input.
+// The game still owns follow, recentring, scripted cameras and the distance spring.
 #include <algorithm>
+#include <bit>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <mutex>
 #include <string>
 
+#include "app/app.h"
 #include "common/release.h"
 #include "core/log.h"
 #include "cpu/x86_ops.h"
@@ -58,9 +38,19 @@
 bool PlayerPose(float pos[3], float& yaw);  // telemetry.cpp: Hector's position and facing
 
 // the settings (game_info.cpp; the in-game menu, menu.cpp)
+std::atomic<bool> g_test_boom_fade{true}, g_test_weapon_fade{true};
+std::atomic<uint32_t> g_mouse_input_frame{0};
 bool g_legacy_camera = false;     // the game's own camera, its collision as it was
 uint32_t g_mouse_smoothing = 0;   // the mouse's turn eased over this many 1.5 ms (0 none, 50 75 ms, 100 150 ms)
 
+int RoomId();
+bool PauseMenuUp();
+bool ModalUp();
+bool MenuOpen();
+bool ViewFov(double& game, double& drawn);
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_CAMERA_DISPATCH));
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_CAMERA_REQUEST));
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_CAMERA_SPHERE));
 X86_EXTERN_FUNC(CV_ORIGINAL(CV_CAMERA_MOVE));
 X86_EXTERN_FUNC(CV_ORIGINAL(CV_CAMERA_SIGHT));
 X86_EXTERN_FUNC(CV_ORIGINAL(CV_SEGMENT));
@@ -85,22 +75,13 @@ constexpr uint32_t kWalls = 0xF000000;              // the segment test's mask, 
 constexpr float kFrame = 1.0f / 60.0f, kAnchorTime = 0.075f, kStickTime = 0.075f;
 // past this the anchor is not eased but put on Hector's point: a warp, a door's other side
 constexpr float kAnchorJump = 400.0f;
-// The camera keeps kGap from a wall behind it (across the wall: further along a boom that meets it at a slant, at
-// most three times), and stands at least kShortest from where Hector stands. A wall beside it is kept kSide away
-// across, as the view's near plane is 64 ahead of the camera (the int at 0x012FC228 in the USA release, which
-// sub_00012CD0 makes the clip matrix with) and its corners reach some 80 out to the sides at 16:9: nearer, a wall the
-// camera slides along would be cut open by it
-constexpr float kGap = 24.0f, kShortest = 30.0f, kSide = 80.0f;
+constexpr float kGap = 24.0f;
 // the camera's point further off Hector than this across the floor (a scripted point, a bone of his in some states):
 // the boom is tested from the point itself
 constexpr float kOffHector = 200.0f;
 // the look-at at least this far ahead of the camera, along the boom: right on Hector, a camera at his point still
 // looks the way the angles say
 constexpr float kLookAhead = 100.0f;
-// the characters fade (BoomFade) while the boom is shorter than this: their nearest parts then come within the fade's
-// start (widescreen.cpp kFadeFar, 320) with an arm or a blade out a little toward the camera
-constexpr float kFadeLength = 480.0f;
-
 struct Vec {
     float x = 0, y = 0, z = 0;
     Vec operator+(const Vec& o) const { return {x + o.x, y + o.y, z + o.z}; }
@@ -125,10 +106,6 @@ void Put(uint8_t* base, uint32_t va, T v) {
 Vec GetVec(const uint8_t* base, uint32_t va) { return Get<Vec>(base, va); }
 void PutVec(uint8_t* base, uint32_t va, const Vec& v) { Put(base, va, v); }  // x, y, z: the w after them kept
 
-// a position set somewhere else: more than a unit away. The update's pull back of a camera past its boom (block R)
-// moves it by a rounding's worth when the distance is a hair over
-bool Moved(const Vec& now, const Vec& was) { return !(Length(now - was) < 1.0f); }
-
 // an angle as the camera keeps one: 0 or a normal number (a pointer read as a float is a denormal one: telemetry.cpp)
 bool Angle(float v) {
     int kind = std::fpclassify(v);
@@ -136,7 +113,7 @@ bool Angle(float v) {
 }
 
 // the play camera, by the pointers kPlayCallback marks it by (telemetry.cpp PlayCamera); not the lock-on camera, the
-// title's or the map's. Menus and message boxes count: the boom stays as it was behind them
+// title's or the map's. InPlay also checks the gameplay state.
 uint32_t PlayCameraObject(const uint8_t* base) {
     auto ok = [](uint32_t va, uint32_t bytes) {
         return va >= 0x10000 && mem::IsCommitted(va) && mem::IsCommitted(va + bytes - 1);
@@ -155,14 +132,21 @@ bool Story(const uint8_t* base) {
 
 struct Boom {
     bool placed = false;    // the last camera update's hook put the camera on the boom
+    bool allowed = false, busy = false;
+    unsigned smoothing = 0, hold = 0;
+    uint32_t frame_casts = 0;
+    double query_us = 0;
+    int room = -1;
+    Vec look;
+    float tested = 0;
     bool updated = false;   // the game's update ran since that hook
     bool skipped = false;   // and ran under the boom: its collision passes skipped
-    bool cut = false;       // something set the camera apart from the boom (a script, a reset): begun again
+
     uint32_t cam = 0;
     float wanted = 0;       // the boom's length the game wants, at the update's first collision pass
     Vec anchor;
     Vec at;                 // the position put at +0x210 by the hook
-    Vec sight;              // the position the update left at +0x210 (its second pass's)
+
     float heading = 0, pitch = 0;          // the wanted angles as last taken
     float lag_h = 0, lag_p = 0;            // the angles shown behind them: the stick's, the follow's, the recentring's
     float mouse_h = 0, mouse_p = 0;        // and the mouse's
@@ -170,17 +154,21 @@ struct Boom {
     float mouse_turn = 0, mouse_rise = 0;  // the mouse's turn given the camera since the hook (BoomMouse)
 } g_boom;
 
-// what tests read (BoomJson), and the fade (BoomFade), from other threads
+// Telemetry reads a copy under the report lock.
 struct Report {
-    bool on = false, hit = false;
+    bool on = false, hit = false, fade = false;
     float wanted = 0, length = 0, heading = 0, pitch = 0, want_heading = 0, want_pitch = 0;
     Vec anchor, eye;
     uint32_t frames = 0, hits = 0, snaps = 0, casts = 0;
+    uint32_t input_view = 0, view = 0, input_frame = 0, placed_frame = 0;
+    uint32_t frame_casts = 0;
+    double query_us = 0;
+    float tested = 0;
     uint32_t frame = 0;  // the frame it was placed in (d3d::Swaps)
 };
 std::mutex g_report_m;
 Report g_report;
-std::atomic<bool> g_fade{false};
+uint32_t g_view_id = 0, g_input_view = 0;
 
 // a cdecl game function, its arguments and a return address put below the caller's stack; its eax (warp.cpp's Call)
 uint32_t Call(X86Context& ctx, uint8_t* base, void (*f)(X86Context&, uint8_t*), std::initializer_list<uint32_t> args) {
@@ -200,6 +188,20 @@ struct Segment {
     X86Context& ctx;
     uint8_t* base;
     uint32_t casts = 0;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    ~Segment() {
+        g_boom.frame_casts += casts;
+        g_boom.query_us += std::chrono::duration<double, std::micro>(
+            std::chrono::steady_clock::now() - start).count();
+    }
+    bool Overlap(const Vec& center, float radius) {
+        uint32_t at = (ctx.esp - 176) & ~15u;
+        PutVec(base, at + 16, center);
+        Put(base, at + 28, 1.0f);
+        ++casts;
+        return Call(ctx, base, CV_ORIGINAL(CV_CAMERA_SPHERE),
+                    {at, at + 16, std::bit_cast<uint32_t>(radius), kWalls}) != 0;
+    }
     bool Hit(const Vec& from, const Vec& to, Vec& out) {
         uint32_t at = (ctx.esp - 176) & ~15u;  // out, from, to: 16 bytes each, w 1
         const float one = 1.0f, zero[4] = {};
@@ -211,99 +213,75 @@ struct Segment {
         casts++;
         bool hit = Call(ctx, base, CV_ORIGINAL(CV_SEGMENT), {at, at + 16, at + 32, kWalls}) != 0;
         out = GetVec(base, at);
-        return hit && Finite(out);
+        return hit;
     }
 };
 
-// how far from `from` toward `to` the camera can stand with kGap between it and the first wall past it: the whole way
-// when the segment kGap longer meets none. The wall's plane from the test's answer, where the segment meets it;
-// tested again there (a corner, a second wall), at most three times, then by halves
-float FreeLength(Segment& s, const Vec& from, const Vec& to, bool& hit) {
-    Vec span = to - from;
-    float whole = Length(span);
-    hit = false;
-    if (whole < 1.0f) return whole;
-    Vec u = span * (1.0f / whole);
-    Vec out;
-    float reach = whole;  // the length tested last, less the gap
-    for (int i = 0; i < 3; i++) {
-        Vec end = from + u * (reach + kGap);
-        if (!s.Hit(from, end, out)) return reach;
-        hit = true;
-        float n = Length(out);
-        if (n < 1e-3f) break;
-        Vec normal = out * (1.0f / n);
-        float across = Dot(u, normal);  // negative: the boom goes into the wall
-        if (across > -0.05f) break;     // along the wall: no plane to go by
-        Vec on = end + out - normal * 2.0f;  // a point of the wall's plane
-        float t = Dot(on - from, normal) / across;  // along the boom to the plane
-        if (!(t > 0) || t > reach + kGap) break;
-        float next = std::min(reach, t - kGap / std::max(-across, 0.33f));
-        if (next <= 0) return 0;
-        reach = next;
+// Test the complete footprint at this candidate distance. The sphere supplies normal
+// clearance even at grazing incidence. The sight lines catch walls between endpoints.
+struct Lens {
+    Vec near_center, right, up;
+    float eye_radius;
+    bool Clear(Segment& seg, const Vec& from, const Vec& eye) const {
+        Vec correction;
+        if (seg.Hit(from, eye, correction) || seg.Overlap(eye, eye_radius)) return false;
+        Vec center = eye + near_center;
+        for (float x : {-1.f, 1.f})
+            for (float y : {-1.f, 1.f}) {
+                Vec corner = center + right*x + up*y;
+                if (seg.Hit(from, corner, correction) || seg.Overlap(corner, 6.f)) return false;
+            }
+        return true;
     }
-    // by halves: lo free, hi not
-    float lo = 0, hi = reach;
-    for (int i = 0; i < 6; i++) {
-        float mid = (lo + hi) * 0.5f;
-        if (s.Hit(from, from + u * (mid + kGap), out)) hi = mid;
-        else lo = mid;
-    }
-    hit = true;
-    return lo;
+};
+
+bool StackReady(const X86Context& ctx, const uint8_t* base) {
+    if (!ctx.fs_base || !mem::IsCommitted(ctx.fs_base + 8)) return false;
+    uint32_t low = Get<uint32_t>(base, ctx.fs_base + 8);
+    uint32_t high = Get<uint32_t>(base, ctx.fs_base + 4);
+    return ctx.esp <= high && ctx.esp >= low && ctx.esp - low >= 32768;
 }
 
+bool InPlay(const uint8_t* base, uint32_t cam) {
+    return cam && cam == PlayCameraObject(base) && !Story(base) && !PauseMenuUp() &&
+           !ModalUp() && !MenuOpen() && Get<int32_t>(base, cv::kAttributes + 24) > 0;
+}
 }  // namespace
 
 // TurnPlayCamera (telemetry.cpp): the mouse's turn, as given the wanted angles in the camera update's hook
 void BoomMouse(float turn, float rise) {
+    g_input_view = g_view_id + 1;
     g_boom.mouse_turn += turn;
     g_boom.mouse_rise += rise;
 }
 
-// In the camera update's hook (game/warp.cpp), before the view's matrices are made: the camera on the boom
-void BoomCameraFrame(X86Context& ctx, uint8_t* base) {
+// MOVE solves before bypassing either native pass. A mouse impulse arriving at
+// view build may refine that pose, but a complete placement already exists.
+static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     Boom& b = g_boom;
+    if (b.busy || !StackReady(ctx, base)) return false;
+    b.busy = true;
+    struct Unlock { ~Unlock() { g_boom.busy = false; } } unlock;
     float mouse_turn = b.mouse_turn, mouse_rise = b.mouse_rise;
     b.mouse_turn = b.mouse_rise = 0;
-    bool updated = b.updated, skipped = b.skipped;
-    b.updated = false;
     auto now = std::chrono::steady_clock::now();
-    float dt = b.clock == std::chrono::steady_clock::time_point{}
-                   ? kFrame
-                   : std::chrono::duration<float>(now - b.clock).count();
+    float dt = std::clamp(std::chrono::duration<float>(now - b.clock).count(), 0.f, 0.05f);
     b.clock = now;
-    dt = std::clamp(dt, 0.0f, 0.05f);
-    auto off = [&] {
-        b.placed = false;
-        g_fade = false;
-        std::lock_guard lock(g_report_m);
-        g_report.on = false;
-    };
-    uint32_t cam = PlayCameraObject(base);
-    // A story scene (or a room loading) has the game's own camera, but an update just made under the boom is placed
-    // still, or it would show untested for a frame
-    if (g_legacy_camera || !cam || (Story(base) && !(updated && skipped && cam == b.cam)) ||
-        ctx.esp < 0x10000 || !mem::IsCommitted(ctx.esp - 512))
-        return off();
     Vec target = GetVec(base, cam + kTarget);
     float heading = Get<float>(base, cam + kHeading), pitch = Get<float>(base, cam + kPitch);
     float least = Get<float>(base, cam + kPitchLeast), most = Get<float>(base, cam + kPitchMost);
-    if (!Finite(target) || !std::isfinite(least) || !std::isfinite(most) || least > most) return off();
-    bool kept = b.placed && cam == b.cam && std::isfinite(b.wanted) && b.wanted > 0;
-    float wanted = kept ? b.wanted : Get<float>(base, cam + kLength);
-    if (!std::isfinite(wanted) || wanted <= 0) return off();
-    // the position set apart from the boom between the update and this hook (a reset, as a room starts)
-    if (updated && skipped && Moved(GetVec(base, cam + kPlaced), b.sight)) b.cut = true;
-    bool snap = !b.placed || cam != b.cam || b.cut || (updated && !skipped);
-    b.cut = false;
+    if (!Finite(target) || !std::isfinite(least) || !std::isfinite(most) || least > most) return false;
+    float wanted = tick ? Get<float>(base, cam + kLength) : b.wanted;
+    if (!std::isfinite(wanted) || wanted < 0) return false;
+    bool snap = !b.placed || cam != b.cam;
+
     b.cam = cam;
     b.wanted = wanted;
 
     // the angles: what the game wants (its pitch held within its bounds, as its update holds it), and those shown
     float rise_before = std::clamp(pitch - mouse_rise, least, most), rise_now = std::clamp(pitch, least, most);
-    float stick_keep = std::exp(-kFrame / kStickTime);
-    float mouse_time = std::min<uint32_t>(g_mouse_smoothing, 100) * 0.0015f;
+    float stick_keep = tick ? std::exp(-kFrame / kStickTime) : 1.f;
+    float mouse_time = b.smoothing * 0.0015f;
     float mouse_keep = mouse_time > 0 ? std::exp(-dt / mouse_time) : 0.0f;
     if (snap) {
         b.lag_h = b.lag_p = b.mouse_h = b.mouse_p = 0;
@@ -314,7 +292,7 @@ void BoomCameraFrame(X86Context& ctx, uint8_t* base) {
         b.mouse_p = (b.mouse_p + rise_now - rise_before) * mouse_keep;
     }
     // a turn the shown angles would take a long while to catch (a script's, a recentring at its start): at once
-    if (std::fabs(b.lag_h + b.mouse_h) > kPi / 2 || std::fabs(b.lag_p + b.mouse_p) > kPi / 2) {
+    if (std::fabs(b.lag_h) > kPi / 2 || std::fabs(b.lag_p) > kPi / 2) {
         b.lag_h = b.lag_p = b.mouse_h = b.mouse_p = 0;
         snap = true;
     }
@@ -324,51 +302,83 @@ void BoomCameraFrame(X86Context& ctx, uint8_t* base) {
 
     // the anchor the boom hangs from
     if (snap || Length(target - b.anchor) > kAnchorJump || !Finite(b.anchor)) b.anchor = target;
-    else b.anchor = b.anchor + (target - b.anchor) * (1 - std::exp(-kFrame / kAnchorTime));
+    else if (tick) b.anchor = b.anchor + (target - b.anchor) * (1 - std::exp(-kFrame / kAnchorTime));
 
-    // The boom, tested from where Hector stands at the height of his point (where he is is in the open: the point the
-    // camera looks at can lie off him, by 40 and more, and against a wall it was inside a pillar's edge, where every
-    // segment from it met the pillar at once) to where the camera would stand, and to kSide either side of it across:
-    // the camera comes in as far as the nearest of the three needs
-    Vec from = target;
+    // The native target can drift horizontally into a wall. Start the sight
+    // tests over Hector at the target height, within the ordinary follow range.
     float pose[3], facing;
-    if (PlayerPose(pose, facing) && std::hypot(pose[0] - target.x, pose[2] - target.z) < kOffHector)
-        from = {pose[0], target.y, pose[2]};
+    if (!PlayerPose(pose, facing) || std::hypot(pose[0] - target.x, pose[2] - target.z) >= kOffHector)
+        return false;
+    Vec from{pose[0], target.y, pose[2]};
     Vec dir{std::sin(h) * std::cos(p), std::sin(p), std::cos(h) * std::cos(p)};
-    Vec want = b.anchor + dir * wanted, side{std::cos(h) * kSide, 0, -std::sin(h) * kSide};
+    double game, fov;
+    float near_z = float(Get<int32_t>(base, cv::kFarZ - 4));
+    if (!ViewFov(game, fov) || !(near_z > 0)) return false;
+    float height = near_z * float(std::tan(fov * kPi / 360));
+    float width = height * (app::Widescreen() ? app::WideAspect() : 4.f/3);
+    Lens lens{dir * -near_z, Vec{std::cos(h),0,-std::sin(h)} * width,
+              Vec{-std::sin(h)*std::sin(p),std::cos(p),-std::cos(h)*std::sin(p)} * height,
+              std::max(kGap, std::hypot(width, height))};
+    Vec span = b.anchor + dir * wanted - from;
+    float distance = Length(span);
+    if (!std::isfinite(distance)) return false;
+    Vec unit = distance > 0 ? span * (1.f/distance) : dir;
     Segment seg{ctx, base};
-    bool hit = false;
-    float part = 1;  // of the way from where the boom is tested from to the camera wanted
-    for (const Vec& end : {want, want + side, want - side}) {
-        bool met = false;
-        float whole = Length(end - from), free = FreeLength(seg, from, end, met);
-        if (met && whole > 1.0f) part = std::min(part, free / whole);
-        hit |= met;
-    }
-    Vec eye = want;
+    float tested = distance;
+    if (!snap && b.hold && tested > b.tested && tested - b.tested < 3.f)
+        tested = b.tested;
+    Vec eye = from + unit * tested;
+    bool hit = !lens.Clear(seg, from, eye);
     if (hit) {
-        float whole = Length(want - from);
-        eye = from + (want - from) * std::max(part, std::min(kShortest, whole) / std::max(whole, 1.0f));
+        float lo = 0, hi = tested;
+        // Near a lintel the lens at the pivot may be obstructed even when a
+        // short playable boom fits. Keep only candidates actually checked.
+        lo = std::min(30.f, hi);
+        if (!lens.Clear(seg, from, from + unit * lo)) {
+            lo = 0;
+            if (!lens.Clear(seg, from, from)) return false;
+        }
+        for (int i = 0; i < 9 && hi-lo > 1; ++i) {
+            float mid = (lo+hi)*0.5f;
+            if (lens.Clear(seg, from, from + unit*mid)) lo = mid;
+            else hi = mid;
+        }
+        tested = lo;
+        eye = from + unit * tested;
+        b.hold = 4;
+    } else if (!snap && b.hold) {
+        tested = std::min(tested, b.tested);
+        eye = from + unit * tested;
+        if (tested < distance && !lens.Clear(seg, from, eye)) return false;
+        if (tick) --b.hold;
     }
-    float length = Length(eye - b.anchor);
+    static const bool lift = std::getenv("CV_BOOM_LIFT") && std::atoi(std::getenv("CV_BOOM_LIFT"));
+    if (lift && tested < 500) {
+        Vec raised = eye;
+        raised.y -= 36.f * (1.f - tested/500.f);
+        if (lens.Clear(seg, from, raised)) eye = raised;
+    }
+    float length = Length(eye - target);
     Vec look = eye - dir * std::max(length, kLookAhead);
-
+    b.tested = tested;
+    b.look = look;
     PutVec(base, cam + kPlaced, eye);
     PutVec(base, cam + kShown, eye);
     PutVec(base, cam + kViewEye, eye);
     PutVec(base, cam + kShownLook, look);
     PutVec(base, cam + kViewLook, look);
     PutVec(base, cam + kViewLook2, look);
-    if (hit) Put(base, cam + kLength, length);
+    Put(base, cam + kLength, length);
     Put(base, cam + kCrammed, 0.0f);
     b.at = eye;
     b.placed = true;
-    g_fade = Length(eye - target) < kFadeLength;
 
     std::lock_guard lock(g_report_m);
     Report& r = g_report;
-    r.on = true;
-    r.hit = hit;
+
+    r.hit = hit || tested + 1 < distance;
+    r.tested = tested;
+
     r.wanted = wanted;
     r.length = Length(eye - target);
     r.heading = h;
@@ -382,10 +392,8 @@ void BoomCameraFrame(X86Context& ctx, uint8_t* base) {
     r.hits += hit;
     r.snaps += snap;
     r.casts += seg.casts;
+    return true;
 }
-
-// the characters faded by depth near the lens (widescreen.cpp): the boom is placed and short
-bool BoomFade() { return g_fade.load(std::memory_order_relaxed); }
 
 // "boom" of the game state (telemetry.cpp): on (the camera on the boom this frame), the boom's length the game wants
 // and the camera's distance from Hector's point, whether a wall shortened it this frame, the angles shown and wanted
@@ -398,48 +406,132 @@ std::string BoomJson() {
         std::lock_guard lock(g_report_m);
         r = g_report;
     }
-    char b[512];
+    char b[768];
     std::snprintf(b, sizeof(b),
                   "{\"on\":%s,\"hit\":%s,\"wanted\":%.1f,\"length\":%.1f,\"heading\":%.4f,\"pitch\":%.4f,"
                   "\"want_heading\":%.4f,\"want_pitch\":%.4f,\"anchor\":[%.1f,%.1f,%.1f],\"eye\":[%.1f,%.1f,%.1f],"
-                  "\"frames\":%u,\"hits\":%u,\"snaps\":%u,\"casts\":%u,\"fade\":%s,\"at\":%u}",
+                  "\"frames\":%u,\"hits\":%u,\"snaps\":%u,\"casts\":%u,\"fade\":%s,\"at\":%u,\"tested\":%.1f,\"frame_casts\":%u,\"view\":%u,\"input_view\":%u,\"input_frame\":%u,\"placed_frame\":%u,\"query_us\":%.1f}",
                   r.on ? "true" : "false", r.hit ? "true" : "false", r.wanted, r.length, r.heading, r.pitch,
                   r.want_heading, r.want_pitch, r.anchor.x, r.anchor.y, r.anchor.z, r.eye.x, r.eye.y, r.eye.z,
-                  r.frames, r.hits, r.snaps, r.casts, BoomFade() ? "true" : "false", r.frame);
+                  r.frames, r.hits, r.snaps, r.casts, r.fade ? "true" : "false", r.frame, r.tested, r.frame_casts, r.view, r.input_view, r.input_frame, r.placed_frame, r.query_us);
     return b;
 }
 
-// The update's first collision pass, sub_00301FE0(camera, &out, radius) with the position wanted in edi: under the
-// boom it finds nothing, the position left as it was (out is that position's own place in the update), status 0.
-// Its entry has the boom's length the game wants this frame, eased by then.
+// This dispatcher can return without building a view. In that case retire the
+// previous owner before the next submissions, including on same-address reuse.
+X86_FUNC(CV_HOOK(CV_CAMERA_DISPATCH)) {
+    uint32_t before = g_view_id;
+    d3d::State().view_tag = 0;
+    CV_ORIGINAL(CV_CAMERA_DISPATCH)(ctx, base);
+    if (before == g_view_id) {
+        g_boom.allowed = g_boom.placed = g_boom.updated = false;
+        g_boom.hold = 0;
+        std::lock_guard lock(g_report_m);
+        g_report.on = g_report.fade = false;
+    }
+}
+
+// Each consumer runs once per active play update, even if the same camera
+// address has been recycled for a new room.
+X86_FUNC(CV_HOOK(CV_CAMERA_REQUEST)) {
+    Boom& b = g_boom;
+    uint32_t cam = ctx.eax && mem::IsCommitted(ctx.eax + 0x128)
+                     ? Get<uint32_t>(base, ctx.eax + 0x128) : 0;
+    int room = RoomId();
+    bool legacy = g_legacy_camera;
+    b.smoothing = std::min(g_mouse_smoothing, 100u);
+    b.allowed = !legacy && InPlay(base, cam) && room >= 0 &&
+                !(Get<uint8_t>(base, cam + 0x1c0) & 3) && !Get<uint32_t>(base, cam + 0x1cc);
+    if (!b.allowed || room != b.room || cam != b.cam) {
+        b.placed = false;
+        b.hold = 0;
+    }
+    b.cam = cam;
+    b.room = room;
+    b.updated = false;
+    b.skipped = false;
+    CV_ORIGINAL(CV_CAMERA_REQUEST)(ctx, base);
+}
+
+bool BoomOwnsMouse() { return g_boom.allowed && g_boom.placed; }
+
 X86_FUNC(CV_HOOK(CV_CAMERA_MOVE)) {
     Boom& b = g_boom;
-    uint32_t cam = Get<uint32_t>(base, ctx.esp + 4), out = Get<uint32_t>(base, ctx.esp + 8);
-    b.updated = true;
-    b.skipped = !g_legacy_camera && cam && cam == PlayCameraObject(base) && !Story(base);
+    uint32_t cam = Get<uint32_t>(base, ctx.esp + 4);
+    b.frame_casts = 0;
+    b.query_us = 0;
+    b.skipped = b.allowed && cam == b.cam && InPlay(base, cam) && RoomId() == b.room &&
+                Place(ctx, base, cam, true);
     if (!b.skipped) {
+        b.placed = false;
         CV_ORIGINAL(CV_CAMERA_MOVE)(ctx, base);
         return;
     }
-    b.wanted = Get<float>(base, cam + kLength);
-    // a script's request or a reset since the hook set the position apart from the boom (sub_00303250: the lock-on
-    // camera's hand back, a scene's shot)
-    if (b.placed && cam == b.cam && Moved(GetVec(base, cam + kPlaced), b.at)) b.cut = true;
-    if (out != ctx.edi) std::memmove(base + out, base + ctx.edi, 16);
+    PutVec(base, Get<uint32_t>(base, ctx.esp + 8), b.at);
     ctx.eax = 0;
-    ctx.esp += 4;  // its ret: the caller takes the arguments off
+    ctx.esp += 4;
 }
 
-// and its second, sub_00302220(&out, &position, &before, radius): nothing found, out the position as it was
 X86_FUNC(CV_HOOK(CV_CAMERA_SIGHT)) {
     Boom& b = g_boom;
-    if (!b.skipped) {
+    if (!b.skipped || ctx.esi != b.cam) {
         CV_ORIGINAL(CV_CAMERA_SIGHT)(ctx, base);
         return;
     }
-    uint32_t out = Get<uint32_t>(base, ctx.esp + 4), at = Get<uint32_t>(base, ctx.esp + 8);
-    if (out != at) std::memmove(base + out, base + at, 16);
-    b.sight = GetVec(base, out);
+    b.skipped = false;
+    b.updated = true;
+    PutVec(base, Get<uint32_t>(base, ctx.esp + 4), b.at);
     ctx.eax = 0;
     ctx.esp += 4;
+}
+
+void BoomCameraFrame(X86Context& ctx, uint8_t* base, bool warping) {
+    Boom& b = g_boom;
+    uint64_t tag = uint64_t(++g_view_id) << 3;
+    bool ready = b.updated;
+    b.updated = false;
+    if (warping || !ready || !b.placed || Get<uint32_t>(base, ctx.esp + 4) != b.cam ||
+        RoomId() != b.room || !InPlay(base, b.cam)) {
+        b.allowed = b.placed = false;
+        b.hold = 0;
+        b.mouse_turn = b.mouse_rise = 0;
+        d3d::State().view_tag = tag;
+        std::lock_guard lock(g_report_m);
+        g_report.on = g_report.fade = g_report.hit = false;
+        g_report.frame_casts = 0;
+        g_report.tested = g_report.wanted = g_report.length = 0;
+        return;
+    }
+    if (b.mouse_turn || b.mouse_rise) Place(ctx, base, b.cam, false);
+    for (auto offset : {kPlaced,kShown,kViewEye}) PutVec(base, b.cam + offset, b.at);
+    for (auto offset : {kShownLook,kViewLook,kViewLook2}) PutVec(base, b.cam + offset, b.look);
+    d3d::State().view_tag = tag | uint64_t(g_test_boom_fade.load()) |
+                           (g_input_view == g_view_id ? 2u : 0u) | (g_test_weapon_fade.load() ? 4u : 0u);
+    std::lock_guard lock(g_report_m);
+    g_report.on = true;
+    g_report.frame_casts = b.frame_casts;
+    g_report.query_us = b.query_us;
+    g_report.fade = (d3d::State().view_tag & 1) != 0;
+    g_report.view = g_view_id;
+    g_report.input_view = g_input_view;
+    if (g_input_view == g_view_id) {
+        g_report.input_frame = g_mouse_input_frame.load();
+        g_report.placed_frame = d3d::Swaps();
+    }
+}
+
+// Optional per-view record for cvtest. Sample the fields passed to the retail
+// matrix builder, including on original-camera frames for the cold comparison.
+void TraceCameraView(const X86Context& ctx, uint8_t* base) {
+    static FILE* out = std::getenv("CV_BOOM_TRACE") ? std::fopen("boom-views.txt", "w") : nullptr;
+    if (!out) return;
+    uint32_t cam = Get<uint32_t>(base, ctx.esp + 4);
+    if (!cam || !mem::IsCommitted(cam + kViewEye + 12)) return;
+    Vec eye = GetVec(base, cam + kViewEye), look = GetVec(base, cam + kViewLook);
+    double game = 0, fov = 0;
+    ViewFov(game, fov);
+    std::fprintf(out, "%u %d %d %a %a %a %a %a %a %d %a %a\n", g_view_id, RoomId(),
+                 int(g_boom.placed), eye.x, eye.y, eye.z, look.x, look.y, look.z,
+                 Get<int32_t>(base, cv::kFarZ - 4), fov, app::Widescreen() ? app::WideAspect() : 4.f/3);
+    std::fflush(out);
 }
