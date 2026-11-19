@@ -44,7 +44,49 @@
       ]
     },
     {
-      "press": "0:heal,0:set=boom_fade=0,0f:wait:4f",
+      "press": "0:heal,0:set=boom_weapon_fade=0,0f:wait:4f",
+      "shot": "solid-sword",
+      "note": "Only the starter sword is solid. The hilt and blade occupy the lower-left of the short view.",
+      "differs": {
+        "sword": [
+          "faded",
+          0.3,
+          0.8,
+          0.445,
+          0.99
+        ],
+        "coat": [
+          "faded",
+          0.43,
+          0.44,
+          0.57,
+          0.7
+        ],
+        "wall": [
+          "faded",
+          0.015,
+          0.14,
+          0.1,
+          0.2
+        ],
+        "hud": [
+          "faded",
+          0.04,
+          0.068,
+          0.27,
+          0.104
+        ]
+      },
+      "expect": [
+        "wide.fade.draws > 0",
+        "screen.differs.sword > 3",
+        "screen.differs.coat < 3",
+        "screen.differs.wall < 2",
+        "screen.differs.hud < 1"
+      ]
+    },
+    {
+      "press": "0:heal,0:set=boom_weapon_fade=1,0:set=boom_fade=0,0f:wait:4f",
       "shot": "solid",
       "differs": {
         "coat": [
