@@ -243,6 +243,73 @@ constexpr uint32_t kSavePoolDraws = 100, kSavePoolHold = 60;
 // View depth in world units. Apply the ramp on all eligible draws in an owned view.
 constexpr int kFadeNear = 140, kFadeFar = 320;
 
+// Primary P8 surfaces unique to one of Hector's weapon archives. Compare the title's
+// texture name before texture-pack substitution. Shared textures and multi-material
+// effects need separate identification. Sorted for the per-draw lookup.
+constexpr uint64_t kHeldWeapon[] = {
+    0x120534b7779cdd1bull,  // gano
+    0x135da113b8930589ull,  // colichemarde
+    0x1519bc99d50cda62ull,  // electricguitar
+    0x15c30074d4016a8dull,  // lance
+    0x1ce2bf285acabbfcull,  // damascus
+    0x217820574d0b7cc4ull,  // metalglove
+    0x226bcee583956cd0ull,  // boomerang
+    0x263c4b80244bd94bull,  // bamboospear
+    0x29a02e95b09352e3ull,  // americansack
+    0x2d7ec5b8a5167b07ull,  // banboosword
+    0x2eb640cbfe7648f7ull,  // tabar
+    0x2eb6c68cc961359full,  // tekkoukagi
+    0x2f8981a2cbd768f6ull,  // sasumata
+    0x331ad99cc2937ea7ull,  // ada
+    0x43c04817b4a4a19cull,  // championglove
+    0x47df6ccc9344f401ull,  // broadsword
+    0x484946d6e209ebd8ull,  // dragonslayer
+    0x4ac55c94eb67e2caull,  // dosanga
+    0x51707e1742f958beull,  // kagizume
+    0x5644e2fb31ad1455ull,  // zweihander
+    0x56afc1f1d58266a0ull,  // battleaxe
+    0x57407e1b279f5f21ull,  // swordbreaker
+    0x57b4143a59d8b575ull,  // nodachi
+    0x58b85b5bd4a5d6faull,  // hotengeki
+    0x6dd739fc64bf77afull,  // trident
+    0x7198dcabf0ade86full,  // fleuret
+    0x7b296b03d8e94f0bull,  // gutlinggun
+    0x7cbf840212b26975ull,  // claymore
+    0x7e7b000e9ecb16e3ull,  // bullova
+    0x80b1611636038069ull,  // powerglove
+    0x8385250939a2cf5bull,  // rapier
+    0x8c1b41d0bd7d8fcbull,  // jur
+    0x98dca502748f1fd4ull,  // knuckleduster
+    0x9a171fd3f67a6d45ull,  // spikeshield
+    0x9c47d4eff1279f23ull,  // baghnakh
+    0xa15e64353e1d89c9ull,  // shortsword
+    0xa43b13550b2fe7c0ull,  // flypan
+    0xa5d0f81366f688a1ull,  // harbert
+    0xb063026834b30627ull,  // club
+    0xb2e25cc22b08be0bull,  // kirisnaga
+    0xb4d959976fc3e02bull,  // longspear
+    0xb53987e80a2b8bafull,  // warhammer
+    0xb9be2dd4ec69c5cbull,  // bomb
+    0xbe7a3b56a1ad7915ull,  // morgenstern
+    0xbec4f80961cdded5ull,  // hora
+    0xc2af88386afb4f78ull,  // maingauche
+    0xc996c39181d890ceull,  // berdiche
+    0xc9970c6550c756e9ull,  // handknife
+    0xca58d16961488adcull,  // ken
+    0xd3ffa40eeda2e44cull,  // bat
+    0xda61df88fe89e0d2ull,  // bastardsword
+    0xdb0a518eda9814f0ull,  // schiavona
+    0xdd3bef36e28aaf23ull,  // mace
+    0xe2c7fbe54f12fac7ull,  // naginata
+    0xe8bd72bf77ca67adull,  // flamberge
+    0xeca8896c8a2ddb65ull,  // nyoiboh
+    0xeef05061ef5a459full,  // syuriken
+    0xf04a8ad9541066c4ull,  // dung
+    0xf161cd9d073a0eddull,  // deckbrush
+    0xf8020572b300fa76ull,  // zaghnol
+    0xfd2a731da91b8646ull,  // estoc
+};
+
 struct Program {
     bool camera = false;  // projects with the game's camera
     bool screen = false;  // takes PS2 screen coordinates: x * c94.x / w + c95.x
@@ -899,11 +966,9 @@ public:
         // Hector's coat, head, arms and rigid sash in the 5.12 trace all use
         // SRC_ALPHA / INV_SRC_ALPHA with depth writes. Preserve glows and trails.
         bool solid = !d_.blend || (d_.zwrite && d_.blend == 0x03020303);
-        // The short sword, material 0xe1c in playshortsword00.dar. Both sections are
-        // projected in camera space (56 vertices for the hilt, 32 for the blade).
-        bool sword = d_.matrix == kCamera && d_.name == 0xa15e64353e1d89c9ull &&
-                     (d_.count == 56 || d_.count == 32);
-        bool actor = sword ? (d_.view_tag & 4) != 0 : Character();
+        bool weapon = d_.world && d_.matrix == kCamera &&
+                      std::binary_search(std::begin(kHeldWeapon), std::end(kHeldWeapon), d_.name);
+        bool actor = weapon ? (d_.view_tag & 4) != 0 : Character();
         if (back_buffer_ && !screen_ && solid && actor && (d_.view_tag & 1)) {
             ext[5] += 4.0f;
             fade_draws_++;
@@ -969,10 +1034,11 @@ public:
         }
         // CV_WIDE_TRACE=<n>: every draw of a frame in n, the target it goes into ("device": the back buffer)
         if (trace_now_ && d_.world)
-            LOGR("wide %llu: into %08x%s 3D, n %u tex %ux%u %016llx blend %08x%s%s%s", (unsigned long long)frame_,
+            LOGR("wide %llu: into %08x%s 3D, n %u tex %ux%u %016llx blend %08x%s%s%s view %llu%s", (unsigned long long)frame_,
                  trace_rt_, trace_device_ ? " device" : "", d_.count, d_.tex.width, d_.tex.height,
                  (unsigned long long)d_.name, d_.blend, d_.zwrite ? " zwrite" : "", d_.ntex ? " pack " : "",
-                 d_.ntex ? TexturePackName(d_.texs[0]).c_str() : "");
+                 d_.ntex ? TexturePackName(d_.texs[0]).c_str() : "", (unsigned long long)(d_.view_tag >> 3),
+                 ext[5] >= 4 ? " fade" : "");
         if (trace_now_ && d_.world && kTrace3D)
             LOGR("wide %llu: 3D %016llx%s own x %.0f..%.0f y %.0f..%.0f z %.0f..%.0f, frame x %.0f..%.0f y %.0f..%.0f, "
                  "matrix [%g %g %g %g | %g %g %g %g | %g %g %g %g | %g %g %g %g]",
