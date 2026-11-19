@@ -1,0 +1,16 @@
+{
+  "name": "boom-balcony",
+  "after": "newgame.json",
+  "note": "At the entrance of 3.11 the near lens hits overhead collision as the native spring raises the target. Standing still used to cycle between a roughly 24-unit owned view and a much longer native view every eleven ticks.",
+  "steps": [
+    {"press": "0:set=new_camera=1,0:warp=3.11,10f:wait:20f"},
+    {"until": "map == 3 and room == 11 and player.active and not loading and not cutscene", "timeout": 40},
+    {"press": "0f:wait:100f", "shot": "settled", "expect": ["boom.on", "boom.tested > 100"]},
+    {"press": "0f:wait:60f", "shot": "still", "expect": [
+      "boom.on", "boom.frames - prev.boom.frames == frame - prev.frame",
+      "boom.snaps == prev.boom.snaps", "abs(boom.tested - prev.boom.tested) < 5",
+      "abs(camera.pos[0] - prev.camera.pos[0]) < 5", "abs(camera.pos[1] - prev.camera.pos[1]) < 5",
+      "abs(camera.pos[2] - prev.camera.pos[2]) < 5"
+    ]}
+  ]
+}

@@ -339,6 +339,19 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     Vec eye = from + unit * tested;
     bool hit = !lens.Clear(seg, from, eye);
     if (hit) {
+        // A low ceiling can admit the standing target but not the higher target
+        // retail requests after a retraction. Keep the sight line on Hector:
+        // try his torso when even a near-plane length won't fit at head height.
+        float probe = std::min(near_z, tested);
+        Vec torso{from.x, (pose[1] + from.y) * 0.5f, from.z};
+        if (torso.y > from.y && !lens.Clear(seg, from, from + unit * probe) &&
+            lens.Clear(seg, torso, torso + unit * probe)) {
+            from = torso;
+            eye = from + unit * tested;
+            hit = !lens.Clear(seg, from, eye);
+        }
+    }
+    if (hit) {
         float lo = 0, hi = tested;
         // Near a lintel the lens at the pivot may be obstructed even when a
         // short playable boom fits. Keep only candidates actually checked.

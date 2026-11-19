@@ -270,6 +270,7 @@ def tests():
         scenario("boom-open"),
         scenario("boom-open", *eu, test="boom-open-eu"),
         scenario("boom-corner"),
+        scenario("boom-balcony"),
         scenario("boom-corner", *eu, test="boom-corner-eu"),
         scenario("boom-fade"),
         scenario("boom-fade", *eu, test="boom-fade-eu"),
