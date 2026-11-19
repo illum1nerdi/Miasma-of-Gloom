@@ -2258,12 +2258,14 @@ struct Settings {
     uint32_t evo_crystals = 1;          // what an Evo Crystal counts as: 1 (the game's), 2, 4, 8 (hooks.cpp)
     bool ps2_stick = true;              // the sticks as the PS2 read them (hooks.cpp)
     bool invert_camera_x = false, invert_camera_y = false;  // the camera stick the other way (keyboard.cpp)
+    bool legacy_camera = false;       // the game's own camera near walls (game/camera.cpp)
     uint32_t sprint = 0;                // Hector's sprint, percent of his walk: 0 off, 125, 150, 200 (keyboard.cpp)
     bool sprint_stays = false;          // the sprint on through his stops, until the next click (keyboard.cpp)
     uint32_t speed_up = 2;              // the speed-up R3 or Tab turns on: 0 off, 2, 4 times the game's (keyboard.cpp)
     bool title_combo = false;           // Back and Start held go back to the title (keyboard.cpp)
     bool mouse_camera = false;          // the mouse turns the camera, its buttons press (keyboard.cpp)
     uint32_t mouse_sensitivity = 100;   // percent of the mouse's turn at first, 10 to 500
+    uint32_t mouse_smoothing = 0;       // the mouse's turn eased, 0 to 100 (game/camera.cpp)
     uint32_t fov = 100;                 // percent of the game's field of view in play (game/view.cpp)
     uint32_t draw_distance = 100;       // percent of the game's far plane (game/view.cpp)
     uint32_t fog_distance = 100;        // percent of the game's fog distance, 0 none (game/view.cpp)
@@ -2337,6 +2339,7 @@ struct Settings {
         ps2_stick = rest["ps2_stick"].value_or(ps2_stick);
         invert_camera_x = rest["invert_camera_x"].value_or(invert_camera_x);
         invert_camera_y = rest["invert_camera_y"].value_or(invert_camera_y);
+        legacy_camera = rest["legacy_camera"].value_or(legacy_camera);
         sprint = rest["sprint"].value_or(sprint);
         if (sprint != 125 && sprint != 150 && sprint != 200) sprint = 0;
         sprint_stays = rest["sprint_stays"].value_or(sprint_stays);
@@ -2345,6 +2348,7 @@ struct Settings {
         title_combo = rest["title_combo"].value_or(title_combo);
         mouse_camera = rest["mouse_camera"].value_or(mouse_camera);
         mouse_sensitivity = std::clamp(rest["mouse_sensitivity"].value_or(mouse_sensitivity), 10u, 500u);
+        mouse_smoothing = uint32_t(std::clamp<int64_t>(rest["mouse_smoothing"].value_or(int64_t(mouse_smoothing)), 0, 100));
         fov = rest["fov"].value_or(fov);
         draw_distance = rest["draw_distance"].value_or(draw_distance);
         fog_distance = rest["fog_distance"].value_or(fog_distance);
@@ -2409,12 +2413,14 @@ struct Settings {
         rest.insert_or_assign("ps2_stick", ps2_stick);
         rest.insert_or_assign("invert_camera_x", invert_camera_x);
         rest.insert_or_assign("invert_camera_y", invert_camera_y);
+        rest.insert_or_assign("legacy_camera", legacy_camera);
         rest.insert_or_assign("sprint", int64_t(sprint));
         rest.insert_or_assign("sprint_stays", sprint_stays);
         rest.insert_or_assign("speed_up", int64_t(speed_up));
         rest.insert_or_assign("title_combo", title_combo);
         rest.insert_or_assign("mouse_camera", mouse_camera);
         rest.insert_or_assign("mouse_sensitivity", int64_t(mouse_sensitivity));
+        rest.insert_or_assign("mouse_smoothing", int64_t(mouse_smoothing));
         rest.insert_or_assign("fov", int64_t(fov));
         rest.insert_or_assign("draw_distance", int64_t(draw_distance));
         rest.insert_or_assign("fog_distance", int64_t(fog_distance));
@@ -3780,7 +3786,8 @@ private:
                std::to_string(s.lament_save) + std::to_string(s.evo_crystals) + "|" + s.gpu + "|" + s.language + "|" + std::to_string(s.game_language) +
                "|" + s.translation + std::to_string(s.translation_dub) +
                "|" + std::to_string(s.ps2_stick) + std::to_string(s.invert_camera_x) + std::to_string(s.invert_camera_y) +
-               "|" + std::to_string(s.sprint) + std::to_string(s.sprint_stays) + std::to_string(s.speed_up) + std::to_string(s.title_combo) + "|" +
+               std::to_string(s.legacy_camera) + "|" + std::to_string(s.sprint) + std::to_string(s.sprint_stays) +
+               std::to_string(s.speed_up) + std::to_string(s.title_combo) + "|" +
                std::to_string(s.hud_edges) + "|" + std::to_string(s.fov) + "|" + std::to_string(s.draw_distance) + "|" +
                std::to_string(s.fog_distance) + "|" + s.release + "|" +
                std::to_string(s.hdr) + std::to_string(s.hdr_peak_nits) + "|" + std::to_string(s.hdr_scene_nits) + "|" +
@@ -3789,7 +3796,7 @@ private:
                std::to_string(s.sharpening) + "|" + std::to_string(s.hd_movies) + std::to_string(s.movie_view) + "|" +
                std::to_string(s.update_check) + "|" + std::to_string(s.volume) + "," + std::to_string(s.music_volume) +
                "," + std::to_string(s.effects_volume) + "|" + std::to_string(s.mouse_camera) + "," +
-               std::to_string(s.mouse_sensitivity) + "|" + KeysSnapshot();
+               std::to_string(s.mouse_sensitivity) + "," + std::to_string(s.mouse_smoothing) + "|" + KeysSnapshot();
     }
 
     std::string KeysSnapshot() const {
@@ -4810,6 +4817,11 @@ private:
                                                      "and down."));
         ToggleRight("invy", settings_.invert_camera_y);
         EndSetting();
+        BeginSetting(T("Legacy camera"), T("Use the original camera near walls. With this off, the camera moves closer "
+                                            "so you can keep turning, and Hector fades when he blocks the view. The "
+                                            "dedicated lock-on camera always uses the original behavior."));
+        ToggleRight("legacycam", settings_.legacy_camera);
+        EndSetting();
         std::string sprint = F("Click the left stick in (L3), or press {}, while Hector walks: he sprints at this speed "
                                "until you let go of the stick. Only his walk is faster: enemies, his dodge, jumps and "
                                "attacks keep their speed.", {KeysName(settings_.keys[cv::kKeySprint])});
@@ -4846,6 +4858,11 @@ private:
         BeginSetting(T("Mouse sensitivity"), T("How far the camera turns for a move of the mouse, from 10% to 500% of its "
                                                "turn at first."));
         Slider("mousesens", settings_.mouse_sensitivity, 10, 500, std::to_string(settings_.mouse_sensitivity) + "%");
+        EndSetting();
+        BeginSetting(T("Mouse smoothing"), T("At 0%, mouse turns apply immediately to the play camera. Higher values "
+                                              "make the view catch up more gradually. This setting applies when "
+                                              "Legacy camera is off."));
+        Slider("mousesmooth", settings_.mouse_smoothing, 0, 100, std::to_string(settings_.mouse_smoothing) + "%");
         EndSetting();
         EndCard();
         BeginCard("keys");
