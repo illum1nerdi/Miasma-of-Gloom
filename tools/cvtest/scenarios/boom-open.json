@@ -5,7 +5,7 @@
   "note": "Signed camera turns in the courtyard. The first room draw carrying the input view is latched by the renderer.",
   "steps": [
     {
-      "press": "0:set=mouse_camera=1,0f:wait:30f",
+      "press": "0:set=new_camera=1,0:set=mouse_camera=1,0f:wait:30f",
       "shot": "open",
       "note": "the boom as long as the game wants it: nothing in the way",
       "expect": [
@@ -76,7 +76,7 @@
       ]
     },
     {
-      "press": "0:set=mouse_smoothing=0,0:set=legacy_camera=1,0f:wait:30f",
+      "press": "0:set=mouse_smoothing=0,0:set=new_camera=0,0f:wait:30f",
       "expect": [
         "not boom.on"
       ]
@@ -90,7 +90,7 @@
     },
     {
       "press": "0f:wait:60f",
-      "shot": "legacy",
+      "shot": "native",
       "note": "and there in the end",
       "expect": [
         "20 < (((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < 36"
@@ -104,7 +104,7 @@
       ]
     },
     {
-      "press": "0:set=legacy_camera=0,0f:wait:40f"
+      "press": "0:set=new_camera=1,0f:wait:40f"
     },
     {
       "press": "0:set=mouse_smoothing=0,0f:mouse=1600/3000:1f,1f:wait:4f",

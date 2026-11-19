@@ -1,6 +1,6 @@
 // The play camera on a boom (1.15): the player's heading and pitch are always the ones shown, and near a wall the
-// camera comes in along the boom toward Hector instead of being held, slid or swung by the wall. legacy_camera gives
-// the game's own camera back, bit for bit: then the hooks here call the originals and nothing else runs.
+// camera comes in along the boom toward Hector instead of being held, slid or swung by the wall. With new_camera
+// off, the hooks call the originals and the game uses its own camera.
 //
 // The play camera (the object kPlayCallback is set on, which is its own view; telemetry.cpp PlayCamera) is updated
 // once a frame by sub_00303490, which turns its heading (+0x1E4) and pitch (+0x1E0) by the stick, eases its boom's
@@ -40,7 +40,7 @@ bool PlayerPose(float pos[3], float& yaw);  // telemetry.cpp: Hector's position 
 // the settings (game_info.cpp; the in-game menu, menu.cpp)
 std::atomic<bool> g_test_boom_fade{true}, g_test_weapon_fade{true};
 std::atomic<uint32_t> g_mouse_input_frame{0};
-bool g_legacy_camera = false;     // the game's own camera, its collision as it was
+bool g_new_camera = false;        // opt in to the experimental play camera
 uint32_t g_mouse_smoothing = 0;   // the mouse's turn eased over this many 1.5 ms (0 none, 50 75 ms, 100 150 ms)
 
 int RoomId();
@@ -447,9 +447,8 @@ X86_FUNC(CV_HOOK(CV_CAMERA_REQUEST)) {
     uint32_t cam = ctx.eax && mem::IsCommitted(ctx.eax + 0x128)
                      ? Get<uint32_t>(base, ctx.eax + 0x128) : 0;
     int room = RoomId();
-    bool legacy = g_legacy_camera;
     b.smoothing = std::min(g_mouse_smoothing, 100u);
-    b.allowed = !legacy && InPlay(base, cam) && room >= 0 &&
+    b.allowed = g_new_camera && InPlay(base, cam) && room >= 0 &&
                 !(Get<uint8_t>(base, cam + 0x1c0) & 3) && !Get<uint32_t>(base, cam + 0x1cc);
     if (!b.allowed || room != b.room || cam != b.cam) {
         b.placed = false;

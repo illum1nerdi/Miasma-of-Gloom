@@ -84,7 +84,7 @@ extern uint32_t g_speed_up;         // keyboard.cpp: the speed-up's speed (0 off
 extern bool g_title_combo;          // keyboard.cpp: Back and Start held go back to the title
 extern bool g_mouse_camera;         // keyboard.cpp: the mouse turns the camera, its buttons press
 extern uint32_t g_mouse_sensitivity;  // keyboard.cpp: percent of its turn at first
-extern bool g_legacy_camera;        // game/camera.cpp: the game's own camera, held by walls
+extern bool g_new_camera;          // game/camera.cpp: the experimental play camera
 extern uint32_t g_mouse_smoothing;  // game/camera.cpp: the mouse's turn eased, 1.5 ms a percent
 extern bool g_texture_pack;         // texpack.cpp: an HD texture pack's pictures drawn
 bool ViewFov(double& game, double& drawn);  // game/view.cpp: the field of view in degrees, the game's and as drawn
@@ -198,10 +198,11 @@ bool Choice(const char* label, T& value, const std::vector<T>& values, const std
     return changed;
 }
 
-void Row(const char* name, const char* help) {
+void Row(const char* name, const char* help, bool wrap_name = false) {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
-    ImGui::TextUnformatted(name);
+    if (wrap_name) ImGui::TextWrapped("%s", name);
+    else ImGui::TextUnformatted(name);
     g_row_help = help;
     if (ImGui::IsItemHovered()) g_focus_help = help;
     ImGui::TableNextColumn();
@@ -644,10 +645,14 @@ void ControlsTab(bool& save) {
         save |= Check("##invx", &g_invert_camera_x);
         Row("Invert camera up / down", "The right stick (and the camera's keys) move the camera the other way up and down.");
         save |= Check("##invy", &g_invert_camera_y);
-        Row("Legacy camera", "Use the original camera near walls. With this off, the camera moves closer so you can keep "
-                             "turning, and Hector fades when he blocks the view. The dedicated lock-on camera always "
-                             "uses the original behavior.");
-        save |= Check("##legacycam", &g_legacy_camera);
+        Row("New camera (experimental)", "Experimental: it is new and may still misbehave in places. Turn it off if "
+                                         "the camera does something odd. Near a wall this camera moves closer to Hector "
+                                         "so you can keep turning, where the game's own is held by the wall, and Hector "
+                                         "fades when he blocks the view. The lock-on camera is not changed.", true);
+        save |= Check("##newcam", &g_new_camera);
+        ImGui::SameLine();
+        ImGui::TextColored({1.0f, 0.65f, 0.25f, 1}, "Experimental");
+        Track();
         ImGui::EndTable();
     }
     if (Section("Mouse", "mouse")) {
@@ -663,7 +668,7 @@ void ControlsTab(bool& save) {
             save = true;
         }
         Row("Mouse smoothing", "At 0%, mouse turns apply immediately to the play camera. Higher values make the view "
-                               "catch up more gradually. This setting applies when Legacy camera is off.");
+                               "catch up more gradually. This setting applies when New camera is on.");
         int smooth = int(std::min<uint32_t>(g_mouse_smoothing, 100));
         if (SliderI("##mousesmooth", &smooth, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
             g_mouse_smoothing = uint32_t(smooth);
@@ -775,7 +780,7 @@ void Defaults() {
     g_title_combo = false;
     g_mouse_camera = false;
     g_mouse_sensitivity = 100;
-    g_legacy_camera = false;
+    g_new_camera = false;
     g_mouse_smoothing = 0;
     g_menu_spread = true;
     g_hd_movies = true;

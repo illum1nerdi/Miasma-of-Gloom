@@ -70,8 +70,9 @@ Changes this game needed beyond the generated config:
   view screen matrices and the clip data objects are culled against; with widescreen on, the clip data's x scale
   (`0x012FC500`, `0x012FC5C0`, `0x012FC640`, `0x012FC660`) is made 3/4, so objects in the wider view are drawn
   instead of popping in at the edges. The matrices the scene is drawn with are untouched.
-- `src\game\camera.cpp`: the play camera's two collision passes (USA `00301FE0` and `00302220`, European
-  `003037B0` and `003039F0`) are replaced with placement on a line from Hector. The game's own segment test
+- `src\game\camera.cpp`: the experimental `new_camera` option defaults to `false`. When enabled, it replaces the
+  play camera's two collision passes (USA `00301FE0` and `00302220`, European `003037B0` and `003039F0`) with
+  placement on a line from Hector. The game's own segment test
   (USA `002FEFC0`, European `00300790`) checks the line and the lens's near-plane corners. The fade on Hector
   and his weapon is in `src\common\widescreen.cpp`.
 - `src\common\widescreen.cpp`, a renderer extension:

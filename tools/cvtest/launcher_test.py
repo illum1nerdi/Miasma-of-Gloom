@@ -21,7 +21,7 @@ and the game on a virtual X display of their own), with each disc linked into it
     another action had leaves it; Escape stops the wait; the settings menu's key is not taken; Shift by its side; a
     right-click clears a key; another page ends the wait; Default keys, and Reset to defaults, put them all back
   - the volumes (Game): a click along each slider sets it, saved as the game reads it; Reset to defaults, 100 each
-  - the camera and mouse (Controls): Legacy camera, Mouse camera, sensitivity and smoothing saved; a middle click
+  - the camera and mouse (Controls): New camera, Mouse camera, sensitivity and smoothing saved; a middle click
     on the key that waits takes that button from the action that had it; Reset to defaults
   - a fan translation in mods (a catalog of no texts, as PTBR-PS2): listed on the Game page, chosen, its dub off
   - the HD texture pack's row: none in the textures folder, then three pictures found and in use, switched off
@@ -640,8 +640,8 @@ def main():
     # by a click of it on the key that waits
     errors = []
     la = Launcher(pkg, env, out, ["--page", "controls"])
-    if not la.set_by_click("legacycam", lambda: settings(pkg).get("legacy_camera") is True):
-        errors.append(f"Legacy camera clicked: legacy_camera saved as {settings(pkg).get('legacy_camera')}")
+    if not la.set_by_click("newcam", lambda: settings(pkg).get("new_camera") is True):
+        errors.append(f"New camera clicked: new_camera saved as {settings(pkg).get('new_camera')}")
     if not la.set_by_click("mousecam", lambda: settings(pkg).get("mouse_camera") is True):
         errors.append(f"Mouse camera clicked: mouse_camera saved as {settings(pkg).get('mouse_camera')}")
     rect = la.control("mousesens")
@@ -671,16 +671,16 @@ def main():
     else:
         errors.append("key.y.1 could not be clicked")
     la.shot("mouse")
-    if not la.set_by_click("Reset to defaults", lambda: settings(pkg).get("legacy_camera") is False and
+    if not la.set_by_click("Reset to defaults", lambda: settings(pkg).get("new_camera") is False and
                            settings(pkg).get("mouse_camera") is False and
                            settings(pkg).get("mouse_sensitivity") == 100 and
                            settings(pkg).get("mouse_smoothing") == 0 and "key_y" not in settings(pkg)):
-        errors.append(f"Reset to defaults: legacy_camera {settings(pkg).get('legacy_camera')}, "
+        errors.append(f"Reset to defaults: new_camera {settings(pkg).get('new_camera')}, "
                       f"mouse_camera {settings(pkg).get('mouse_camera')}, "
                       f"mouse_sensitivity {settings(pkg).get('mouse_sensitivity')}, "
                       f"mouse_smoothing {settings(pkg).get('mouse_smoothing')}, key_y {settings(pkg).get('key_y')}")
     la.close()
-    results.append(result("the camera and mouse: Legacy camera, Mouse camera, sensitivity and smoothing saved as the "
+    results.append(result("the camera and mouse: New camera, Mouse camera, sensitivity and smoothing saved as the "
                           "game reads them, a mouse button taken by a click of it on the key that waits, moved from "
                           "the action that had it, all put back by Reset to defaults (mouse.png)", errors))
 

@@ -670,10 +670,9 @@ Supports Xbox, PlayStation and Switch controllers, with hot plugging and rumble.
   stick points, from a slow walk up (the in-game menu's Controls page; `ps2_stick = false` for the Xbox's).
 - **Invert Camera** - Left / right and up / down apart: the right stick (and the camera's keys, and the mouse) move
   the camera the other way (`invert_camera_x`, `invert_camera_y`).
-- **Legacy Camera** (`legacy_camera = false`) - Near walls the play camera keeps the direction you turn it, coming in
-  toward Hector along its line so the wall cannot hold it and stop your turn. Hector and his weapon become
-  see-through while the camera is close to him. Turn this on to get the game's original play camera back, with the
-  game's own lock-on camera used either way.
+- **New Camera (experimental)** (`new_camera = false`) - Experimental and off by default. Turn it off if the
+  camera does something odd. Near walls it moves closer to Hector so you can keep turning. Hector and his weapon
+  fade when they block the view. The game's own lock-on camera is used either way.
 - **Rumble** - As on the PS2: the game drives a PS2 controller's two motors, the large one at 256 speeds and the
   small one on or off. The Xbox release made both of the controller's motors one value from either, so the small
   motor's "on" (1 of 255) that the game sends right after the large one's speed left nearly nothing; on the console
@@ -752,7 +751,7 @@ turns the camera, the view the way the mouse moves (right turns it right, up loo
 counts, so an 800 DPI mouse moved an inch turns it about 96 degrees). The settings menu, or the window behind others,
 gives the pointer back.
 **Mouse Smoothing** (`mouse_smoothing = 0`) sets how the play camera follows the mouse: at 0% the picture follows
-at once, and higher values ease it in. It has no effect with Legacy Camera on and leaves the right stick as it was.
+at once, and higher values ease it in. This setting applies when New camera is on and leaves the right stick as it was.
 
 The mouse turns the camera itself, as far as it moves: a slow move turns it slowly and precisely, a fast one as fast,
 with no top speed between them (since 1.14.0; before, it went through the right stick, which the game turns at most

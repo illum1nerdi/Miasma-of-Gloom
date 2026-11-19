@@ -2,10 +2,10 @@
   "name": "boom-fade",
   "after": "newgame.json",
   "telemetry": 10,
-  "note": "1.15: Hector see-through with the camera on him (widescreen.cpp Hooks::Output, camera.cpp BoomFade). Against the north wall of room 5.12, facing away from it, the camera recentred (LT) behind him comes in over the wall to a short boom: the characters' draws are faded by their depth (wide.fade.draws, those marked in the frame before; the shot shows Hector dithered away, the room through him). Turned away over the room, the boom is long and character draws still use the depth ramp; with legacy_camera=1 nothing is, the same recentring or not. Two knights attack here: Hector is healed in every step and walked back (boom-corner.json).",
+  "note": "1.15: Hector see-through with the camera on him (widescreen.cpp Hooks::Output, camera.cpp BoomFade). Against the north wall of room 5.12, facing away from it, the camera recentred (LT) behind him comes in over the wall to a short boom: the characters' draws are faded by their depth (wide.fade.draws, those marked in the frame before; the shot shows Hector dithered away, the room through him). Turned away over the room, the boom is long and character draws still use the depth ramp; with new_camera=0 nothing is, the same recentring or not. Two knights attack here: Hector is healed in every step and walked back (boom-corner.json).",
   "steps": [
     {
-      "press": "0:warp=5.12,10f:wait:20f",
+      "press": "0:set=new_camera=1,0:warp=5.12,10f:wait:20f",
       "note": "the armoured knights' room"
     },
     {
@@ -144,7 +144,7 @@
       ]
     },
     {
-      "press": "0:set=legacy_camera=1,0:walk=-22000/-640/40:3000,0:heal",
+      "press": "0:set=new_camera=0,0:walk=-22000/-640/40:3000,0:heal",
       "note": "the game's own camera, at the wall again"
     },
     {
@@ -152,7 +152,7 @@
     },
     {
       "press": "0:heal,0f:lt:5f,5f:wait:40f",
-      "shot": "legacy",
+      "shot": "native",
       "note": "recentred: nothing faded",
       "expect": [
         "not boom.on",

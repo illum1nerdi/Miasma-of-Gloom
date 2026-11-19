@@ -207,6 +207,7 @@ def tests():
         scenario("sky-lid", *eu, test="sky-lid-eu"),
         scenario("qol"),
         scenario("lockon", quick=True),
+        scenario("lockon", "--set", "new_camera=true", test="lockon-new"),
         scenario("lockon", *eu, test="lockon-eu"),
         # 1.10.3: the HUD's sheet has its words drawn in, one per language; only the English one was known, so in
         # Spanish the marker and the Innocent Devil's panel were not the HUD's (issues 5, 15)
@@ -256,14 +257,16 @@ def tests():
         # a fast move as fast (issue 10), the play camera found by its callback in each release
         scenario("mouse-camera"),
         scenario("mouse-camera", *eu, test="mouse-camera-eu"),
+        scenario("mouse-camera", "--set", "new_camera=true", test="mouse-camera-new"),
         # 1.14.0: the mouse moved while locked on (the lock-on camera's view was taken for the play camera and the
         # game's camera pointers written over: a crash), and its wheel changing the enemy locked on; both releases
         scenario("mouse-lockon"),
         scenario("mouse-lockon", *eu, test="mouse-lockon-eu"),
-        # 1.15: the camera on its boom (legacy_camera off): in the open, a fling of the mouse drawn whole in the next
+        scenario("mouse-lockon", "--set", "new_camera=true", test="mouse-lockon-new"),
+        # 1.15: the camera on its boom (new_camera on): in the open, a fling of the mouse drawn whole in the next
         # frame, eased at mouse_smoothing 50, the stick's turn as the game's; against room 5.12's north wall the camera
         # turning on where the game's stops, its boom short and long again, never past the wall; Hector see-through
-        # with the camera on him; legacy_camera=1 the game's own camera in each. Both releases
+        # with the camera on him; new_camera=0 the game's own camera in each. Both releases
         scenario("boom-open"),
         scenario("boom-open", *eu, test="boom-open-eu"),
         scenario("boom-corner"),

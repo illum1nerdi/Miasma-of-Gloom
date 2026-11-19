@@ -2258,7 +2258,7 @@ struct Settings {
     uint32_t evo_crystals = 1;          // what an Evo Crystal counts as: 1 (the game's), 2, 4, 8 (hooks.cpp)
     bool ps2_stick = true;              // the sticks as the PS2 read them (hooks.cpp)
     bool invert_camera_x = false, invert_camera_y = false;  // the camera stick the other way (keyboard.cpp)
-    bool legacy_camera = false;       // the game's own camera near walls (game/camera.cpp)
+    bool new_camera = false;       // the experimental play camera (game/camera.cpp)
     uint32_t sprint = 0;                // Hector's sprint, percent of his walk: 0 off, 125, 150, 200 (keyboard.cpp)
     bool sprint_stays = false;          // the sprint on through his stops, until the next click (keyboard.cpp)
     uint32_t speed_up = 2;              // the speed-up R3 or Tab turns on: 0 off, 2, 4 times the game's (keyboard.cpp)
@@ -2339,7 +2339,7 @@ struct Settings {
         ps2_stick = rest["ps2_stick"].value_or(ps2_stick);
         invert_camera_x = rest["invert_camera_x"].value_or(invert_camera_x);
         invert_camera_y = rest["invert_camera_y"].value_or(invert_camera_y);
-        legacy_camera = rest["legacy_camera"].value_or(legacy_camera);
+        new_camera = rest["new_camera"].value_or(new_camera);
         sprint = rest["sprint"].value_or(sprint);
         if (sprint != 125 && sprint != 150 && sprint != 200) sprint = 0;
         sprint_stays = rest["sprint_stays"].value_or(sprint_stays);
@@ -2413,7 +2413,7 @@ struct Settings {
         rest.insert_or_assign("ps2_stick", ps2_stick);
         rest.insert_or_assign("invert_camera_x", invert_camera_x);
         rest.insert_or_assign("invert_camera_y", invert_camera_y);
-        rest.insert_or_assign("legacy_camera", legacy_camera);
+        rest.insert_or_assign("new_camera", new_camera);
         rest.insert_or_assign("sprint", int64_t(sprint));
         rest.insert_or_assign("sprint_stays", sprint_stays);
         rest.insert_or_assign("speed_up", int64_t(speed_up));
@@ -3786,7 +3786,7 @@ private:
                std::to_string(s.lament_save) + std::to_string(s.evo_crystals) + "|" + s.gpu + "|" + s.language + "|" + std::to_string(s.game_language) +
                "|" + s.translation + std::to_string(s.translation_dub) +
                "|" + std::to_string(s.ps2_stick) + std::to_string(s.invert_camera_x) + std::to_string(s.invert_camera_y) +
-               std::to_string(s.legacy_camera) + "|" + std::to_string(s.sprint) + std::to_string(s.sprint_stays) +
+               std::to_string(s.new_camera) + "|" + std::to_string(s.sprint) + std::to_string(s.sprint_stays) +
                std::to_string(s.speed_up) + std::to_string(s.title_combo) + "|" +
                std::to_string(s.hud_edges) + "|" + std::to_string(s.fov) + "|" + std::to_string(s.draw_distance) + "|" +
                std::to_string(s.fog_distance) + "|" + s.release + "|" +
@@ -4817,10 +4817,13 @@ private:
                                                      "and down."));
         ToggleRight("invy", settings_.invert_camera_y);
         EndSetting();
-        BeginSetting(T("Legacy camera"), T("Use the original camera near walls. With this off, the camera moves closer "
-                                            "so you can keep turning, and Hector fades when he blocks the view. The "
-                                            "dedicated lock-on camera always uses the original behavior."));
-        ToggleRight("legacycam", settings_.legacy_camera);
+        BeginSetting(T("New camera (experimental)"), T("Experimental: it is new and may still misbehave in places. "
+                                                       "Turn it off if the camera does something odd. Near a wall this "
+                                                       "camera moves closer to Hector so you can keep turning, where "
+                                                       "the game's own is held by the wall, and Hector fades when he "
+                                                       "blocks the view. The lock-on camera is not changed."));
+        ToggleRight("newcam", settings_.new_camera);
+        ControlNote(kAmber, T("Experimental"));
         EndSetting();
         std::string sprint = F("Click the left stick in (L3), or press {}, while Hector walks: he sprints at this speed "
                                "until you let go of the stick. Only his walk is faster: enemies, his dodge, jumps and "
@@ -4861,7 +4864,7 @@ private:
         EndSetting();
         BeginSetting(T("Mouse smoothing"), T("At 0%, mouse turns apply immediately to the play camera. Higher values "
                                               "make the view catch up more gradually. This setting applies when "
-                                              "Legacy camera is off."));
+                                              "New camera is on."));
         Slider("mousesmooth", settings_.mouse_smoothing, 0, 100, std::to_string(settings_.mouse_smoothing) + "%");
         EndSetting();
         EndCard();
