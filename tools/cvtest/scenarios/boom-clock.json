@@ -1,0 +1,11 @@
+{
+  "name": "boom-clock",
+  "after": "newgame.json",
+  "note": "Saint Germain's arena has an open-air collision face at Y -2080. Keep the eye above it at entry and while pitching toward the foreground.",
+  "steps": [
+    {"press": "0:set=new_camera=1,0:warp=3.14,0f:wait:25f", "shot": "clock"},
+    {"until": "map == 3 and room == 14 and player.active and boom.on and not modal and not cutscene and not loading", "poll": "0f:wait:2f", "poll_by": [["cutscene", "0:start,30f:wait"], ["modal", "0:a,15f:wait"]], "timeout": 75, "shot": "entry", "expect": ["player.pos[1] < -1750", "camera.pos[1] < -2100"]},
+    {"press": "0f:rsd:16f", "shot": "low-turn"},
+    {"until": "boom.on and not cutscene and not camera.special", "poll": "0:heal,0f:wait:2f", "timeout": 6, "shot": "low-eye", "expect": ["camera.pos[1] < -2100"]}
+  ]
+}

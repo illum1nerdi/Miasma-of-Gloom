@@ -330,12 +330,16 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
               std::max(kGap, std::hypot(width, height))};
     Segment seg{ctx, base};
     Vec goal = b.anchor + dir * wanted;
-    // A horizontal collision face at Y -300 crosses Hector's head in Mortvia's
-    // open channel. Cast from the bank side of that face while he wades below
-    // it. Keep the requested eye and only raise it if its lens meets the face.
-    constexpr float bank = -200.f, face_y = -300.f;
-    if (b.room == 10 * 256 + 2 && pose[1] > bank) {
-        Vec above{from.x, from.y - (pose[1] - bank), from.z};
+    // In the Mortvia channel and the Saint Germain arena, a horizontal
+    // collision face crosses the play target in open air. Start above it
+    // only where the game reports that face and the upper sight line fits.
+    const bool channel = b.room == 10 * 256 + 2;
+    const bool clock_arena = b.room == 3 * 256 + 14;
+    const float face_y = channel ? -300.f : -2080.f;
+    // At 100 units below the face (the Mortvia bank), the normal target fits.
+    const float rise = pose[1] - (face_y + 100.f);
+    if ((channel || clock_arena) && rise > 0.f) {
+        Vec above{from.x, from.y - rise, from.z};
         Vec top{from.x, face_y - 2.f, from.z}, correction;
         Vec below{from.x, std::max(from.y, face_y + near_z), from.z};
         // The game's correction stops two units short of the hit face.
