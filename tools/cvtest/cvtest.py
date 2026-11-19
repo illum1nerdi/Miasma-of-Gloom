@@ -1392,6 +1392,7 @@ def play_steps(game, scenario, settings, shots, run, results):
     failed. run carries what a step sees of those before it, from one scenario to the next in a session: "prev" the
     state after the last, "runlog" the game's log lines so far (without their times)"""
     trace_offset = 0
+    last_trace_view = None
     places = {}  # sweep: where each room put Hector and the camera
     screens = {}  # each shot's screen, for later steps' shots["<shot>"]
     pictures = {}  # each shot's screenshot, for later steps' differs
@@ -1505,12 +1506,19 @@ def play_steps(game, scenario, settings, shots, run, results):
         if trace.is_file():
             with trace.open() as stream:
                 stream.seek(trace_offset)
+                lines = stream.readlines()
+                trace_offset = stream.tell()
+                if lines:
+                    last_trace_view = lines[-1]
+                elif (state and prev and state["frame"] == prev["frame"] and last_trace_view and
+                      int(last_trace_view.split()[0]) == state.get("boom", {}).get("view")):
+                    # A walk to the current position can finish between two reads of the same pad tick.
+                    # Check the actual eye and corners of that view again.
+                    lines = [last_trace_view]
                 if step.get("camera_wall"):
-                    error = check_camera_wall(stream.readlines())
+                    error = check_camera_wall(lines)
                     if error:
                         r["errors"].append(error)
-                stream.seek(0, 2)
-                trace_offset = stream.tell()
         elif step.get("camera_wall"):
             r["errors"].append("missing per-view camera trace")
         if state:
