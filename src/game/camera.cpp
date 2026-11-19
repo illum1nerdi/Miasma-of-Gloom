@@ -127,7 +127,9 @@ uint32_t PlayCameraObject(const uint8_t* base) {
 }
 
 bool Story(const uint8_t* base) {
-    return mem::IsCommitted(cv::kScene) && (Get<uint32_t>(base, cv::kScene) & kSceneBits);
+    // The retail scene request can already be queued before the loading bit rises.
+    return !mem::IsCommitted(cv::kScene) || (Get<uint32_t>(base, cv::kScene) & kSceneBits) ||
+           Get<uint32_t>(base, cv::kChangeWait) != 0;
 }
 
 struct Boom {
