@@ -328,11 +328,30 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     Lens lens{dir * -near_z, Vec{std::cos(h),0,-std::sin(h)} * width,
               Vec{-std::sin(h)*std::sin(p),std::cos(p),-std::cos(h)*std::sin(p)} * height,
               std::max(kGap, std::hypot(width, height))};
-    Vec span = b.anchor + dir * wanted - from;
+    Segment seg{ctx, base};
+    Vec goal = b.anchor + dir * wanted;
+    // A horizontal collision face at Y -300 crosses Hector's head in Mortvia's
+    // open channel. Cast from the bank side of that face while he wades below
+    // it. Keep the requested eye and only raise it if its lens meets the face.
+    constexpr float bank = -200.f, face_y = -300.f;
+    if (b.room == 10 * 256 + 2 && pose[1] > bank) {
+        Vec above{from.x, from.y - (pose[1] - bank), from.z};
+        Vec top{from.x, face_y - 2.f, from.z}, correction;
+        Vec below{from.x, std::max(from.y, face_y + near_z), from.z};
+        // The game's correction stops two units short of the hit face.
+        if (above.y < top.y && seg.Hit(below, above, correction) &&
+            std::fabs(above.y + correction.y - (face_y + 2.f)) < 1.f &&
+            std::hypot(correction.x, correction.z) < 1.f && !seg.Hit(top, above, correction) &&
+            lens.Clear(seg, above, above)) {
+            from = above;
+            float clearance = std::max(lens.eye_radius, lens.near_center.y + std::fabs(lens.up.y) + 6.f);
+            goal.y = std::min(goal.y, face_y - clearance - 2.f);
+        }
+    }
+    Vec span = goal - from;
     float distance = Length(span);
     if (!std::isfinite(distance)) return false;
     Vec unit = distance > 0 ? span * (1.f/distance) : dir;
-    Segment seg{ctx, base};
     float tested = distance;
     if (!snap && b.hold && tested > b.tested && tested - b.tested < 3.f)
         tested = b.tested;

@@ -1,0 +1,18 @@
+{
+  "name": "boom-channel",
+  "after": "newgame.json",
+  "note": "Pitch down and level the camera while Hector wades in 10.2. Check the first play view at each stop, after a Merman hit gives the camera back if necessary.",
+  "steps": [
+    {"press": "0:set=new_camera=1,0:warp=10.2,10f:wait:20f"},
+    {"until": "map == 10 and room == 2 and player.active and not loading and not cutscene", "timeout": 35},
+    {"press": "0:heal,0:walk=-2650/-2800/45:5000", "shot": "wade"},
+    {"press": "0:heal,0f:rsu:85f"},
+    {"until": "boom.on and boom.pitch < -0.65", "poll": "0:heal,0f:wait:3f", "timeout": 5, "shot": "above-water", "expect": ["player.pos[1] > -50", "camera.pos[1] < -600", "boom.tested > 500"]},
+    {"press": "0:heal,0f:wait:15f"},
+    {"until": "boom.on and boom.pitch < -0.65", "poll": "0:heal,0f:wait:3f", "timeout": 5, "shot": "held", "expect": ["camera.pos[1] < -600", "boom.tested > 500"]},
+    {"press": "0:heal,0f:rsd:85f"},
+    {"until": "boom.on and boom.pitch > -0.1", "poll": "0:heal,0f:wait:3f", "timeout": 5, "shot": "along-channel", "expect": ["player.pos[1] > -50", "camera.pos[1] < -300", "boom.tested > 500"]},
+    {"press": "0f:wait:15f"},
+    {"until": "boom.on and boom.pitch > -0.1", "poll": "0:heal,0f:wait:3f", "timeout": 5, "shot": "level-held", "expect": ["camera.pos[1] < -300", "boom.tested > 500"]}
+  ]
+}
