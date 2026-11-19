@@ -17001,16 +17001,18 @@ index 08d9bff..fa43161 100644
  
  }  // namespace gpu
 diff --git a/runtime/gpu/state.h b/runtime/gpu/state.h
-index 2a57947..33a7c30 100644
+index 2a57947..689d27e 100644
 --- a/runtime/gpu/state.h
 +++ b/runtime/gpu/state.h
-@@ -185,6 +185,9 @@ struct State {
+@@ -185,6 +185,11 @@ struct State {
      uint32_t light_enable = 0;                         // bit per light
      float ss_offset_x = 0, ss_offset_y = 0;
      float zscale = 16777215.0f;  // depth buffer units per 1.0
 +    // rt is the device's back buffer: D3DRS_MULTISAMPLEMODE applies to it, MULTISAMPLERENDERTARGETMODE to other targets.
 +    // Known where the target is set: the render thread's rt header is a copy
 +    bool rt_back_buffer = true;
++    // Title-defined view identity, copied with the draw by the threaded backend.
++    uint64_t view_tag = 0;
  };
  
  }  // namespace gpu
