@@ -237,6 +237,8 @@ def tests():
         # the pack switched off and on while the game runs, and on in a game started without it
         scenario("texpack-live", needs=["textures"]),
         scenario("texpack-live-on", "--set", "texture_pack=false", needs=["textures"]),
+        # 1.15: a pack's own picture before the HD extras' of the same name, whatever order the folders list in
+        scenario("texpack-extras"),
         # 1.9.1: the save room's grille drawn with the pack (its near-transparent texels no longer pass the alpha test)
         scenario("save-grille", needs=["textures"]),
         scenario("shadercache-cold", before=empty_shader_cache),

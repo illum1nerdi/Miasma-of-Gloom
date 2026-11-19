@@ -56,7 +56,10 @@
   upscaled copy in `textures` replaces it. `CV_TEXPACK_CENSUS=1` logs every texture the game uploads, once, with
   its format, size and what the pack made of it (a picture, none, or not looked for: the pack has P8 pictures only).
   `CV_TEXTURES=<folder>;<folder>` reads pictures from those folders instead of `textures`, a picture in an earlier
-  one in place of one with the same name in a later one: pictures tried out beside a pack without changing it.
+  one in place of one with the same name in a later one: pictures tried out beside a pack without changing it. A
+  picture in a `CastlevaniaCOD-PC-HD-extras` folder gives way to any other of the same name, wherever it is (the
+  extras fill what a pack lacks, never its own art), and of two others the first by path is drawn, the same on
+  Windows and Linux (`texpack-extras`).
 - `CV_MODS=<folder>` looks for the translations in that folder instead of `mods` beside the game (the suite's
   `translation`, `translation-nodub` and `translation-eu` play the Brazilian Portuguese pack from the folder
   `out\test\suite.json` names as `translation`). The game logs the pack's files as each is first read in place of

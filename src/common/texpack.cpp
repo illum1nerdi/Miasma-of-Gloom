@@ -14,7 +14,9 @@
 //
 // A 4 bit texture is 8 bit on the Xbox, its indices under 16. Pictures load in the background, scaled to the size
 // set, their PS2 alpha doubled, with every mip level; the game's own texture is drawn until they are ready. They go
-// in the textures folder beside the game (any folders inside it), which is looked for like the assets folder.
+// in the textures folder beside the game (any folders inside it), which is looked for like the assets folder. Of two
+// pictures with one name, the HD extras' (a folder named CastlevaniaCOD-PC-HD-extras) gives way to the other, and
+// between others the first by path is drawn, the same one on Windows and Linux (Rank).
 //
 // Material maps: a pack's materials\manifest.json (schema pcsx2-material-replacements-v1, as the PCSX2 build of the
 // game with material replacements reads it) names a normal map and an ORM map (occlusion, roughness, metalness) for a
@@ -337,10 +339,53 @@ public:
     }
 
 private:
+    // Of the pictures with one name, the one drawn: any other folder's before the HD extras' (a folder named
+    // CastlevaniaCOD-PC-HD-extras anywhere in its path, the port's own pictures of what packs lack, some of its
+    // folders made for one pack holding what another has: a pack's own picture is drawn wherever it has one, whatever
+    // folders of the extras a player left in), then CV_TEXTURES' earlier folder before a later one, then by path, its
+    // folders' names compared as NTFS lists them (letters as capitals), so the choice is the same on Windows and on
+    // Linux, whose folders list in no order
+    struct Rank {
+        bool extras = false;
+        size_t folder = 0;
+        std::string order, path;
+        bool operator<(const Rank& o) const {
+            if (extras != o.extras) return !extras;
+            if (folder != o.folder) return folder < o.folder;
+            return order != o.order ? order < o.order : path < o.path;
+        }
+    };
+    static Rank RankOf(const fs::path& root, size_t folder, const fs::path& file) {
+        auto lower = [](std::string s) {
+            std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            return s;
+        };
+        Rank r;
+        r.folder = folder;
+        fs::path rel = file.lexically_relative(root);
+        r.path = rel.generic_string();
+        r.extras = lower(root.filename().string()).find("castlevaniacod-pc-hd-extras") != std::string::npos;
+        for (const fs::path& part : rel) {
+            std::string s = part.string();
+            r.extras = r.extras || lower(s).find("castlevaniacod-pc-hd-extras") != std::string::npos;
+            std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return char(std::toupper(c)); });
+            r.order += s + '\x01';  // under any character of a name: a folder's own entries before a longer name's
+        }
+        return r;
+    }
+
     void Index() {
         std::string dirs;
         std::vector<fs::path> manifests;
-        for (const fs::path& dir : Folders()) {
+        struct Found {
+            Rank rank;
+            fs::path file;
+            bool extras_too;  // the HD extras have a picture of this name too
+        };
+        std::map<Key, Found> found;
+        std::vector<fs::path> folders = Folders();
+        for (size_t f = 0; f < folders.size(); f++) {
+            const fs::path& dir = folders[f];
             std::error_code ec;
             for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
                 if (!it->is_regular_file(ec)) continue;
@@ -359,12 +404,24 @@ private:
                 if (std::sscanf(name.c_str(), "%llx-%llx-%8x%c", &t, &p, &bits, &tail) != 3) continue;
                 uint32_t psm = bits & 0x3F;
                 if (psm != 0x13 && psm != 0x14) continue;  // PSMT8, PSMT4
-                if (index_.emplace(Key{t, p}, uint32_t(files_.size())).second) files_.push_back(it->path());
+                Rank rank = RankOf(dir, f, it->path());
+                bool extras = rank.extras;
+                auto [at, added] = found.try_emplace(Key{t, p}, Found{rank, it->path(), extras});
+                if (added) continue;
+                at->second.extras_too |= extras;
+                if (rank < at->second.rank) at->second.rank = std::move(rank), at->second.file = it->path();
             }
             dirs += (dirs.empty() ? "" : "; ") + dir.string();
         }
         if (dirs.empty()) return;
+        size_t beaten = 0;  // names the HD extras have a picture of and another folder too
+        for (auto& [key, picture] : found) {
+            beaten += picture.extras_too && !picture.rank.extras;
+            index_.emplace(key, uint32_t(files_.size()));
+            files_.push_back(std::move(picture.file));
+        }
         LOGR("texpack: %zu pictures in %s, up to %u px", files_.size(), dirs.c_str(), g_texture_pack_size);
+        if (beaten) LOGR("texpack: %zu of the HD extras' pictures left for another folder's of the same name", beaten);
         if (files_.empty()) return;
         state_.resize(files_.size());
         material_of_.assign(files_.size(), -1);
@@ -770,7 +827,8 @@ private:
     };
 
     // the textures folder; CV_TEXTURES set, its folders instead (separated by ;), a picture in an earlier one taking
-    // the place of one with the same name in a later one: pictures tried out beside a pack without changing it
+    // the place of one with the same name in a later one (but for the HD extras', Rank): pictures tried out beside a
+    // pack without changing it
     static std::vector<fs::path> Folders() {
         std::error_code ec;
         std::vector<fs::path> dirs;

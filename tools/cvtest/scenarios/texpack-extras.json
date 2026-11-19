@@ -1,0 +1,17 @@
+{
+  "name": "texpack-extras",
+  "note": "A pack's own picture before the HD extras' of the same name (texpack.cpp Rank): with tools/cvtest/probe-extras alone as the textures (pictures of a few pixels made here, no game art), the title logo's name both in a pack's folder (SLUS-21168, green, 4x4) and in a CastlevaniaCOD-PC-HD-extras folder (magenta, 8x8), which a folder walk finds first on Windows (through 1.14.1 the extras' was drawn), and the misty backdrop's in the extras alone (grey, 8x8): the logo green, the pack's picture handed over and never the extras' (CV_TEXPACK_TRACE logs each with its size), the backdrop the extras'.",
+  "env": {"CV_TEXTURES": "{repo}/tools/cvtest/probe-extras", "CV_TEXPACK_TRACE": "1"},
+  "steps": [
+    {"press": "0:wait:11000", "expect": ["not player.active"], "judge": false},
+    {"until": "frame >= 640", "timeout": 60, "shot": "title", "judge": false,
+     "luma": {"logo": [0.2, 0.18, 0.8, 0.5]}, "tint": {"logo": [0.2, 0.18, 0.8, 0.5]},
+     "note": "the logo in the pack's green, the backdrop the extras' grey",
+     "expect": ["found(runlog, 'texpack: 2 pictures')",
+                "found(runlog, r'texpack: b0f0108366aad095-5623c99b0b0ecf41-00006653\\.png at 4x4')",
+                "not found(runlog, r'texpack: b0f0108366aad095-5623c99b0b0ecf41-00006653\\.png at 8x8')",
+                "found(runlog, r'texpack: b6b4a1f431c15313-b014ec40749e17ab-00006653\\.png at 8x8')",
+                "found(runlog, 'texpack: 1 of the HD extras')",
+                "screen.tint.logo > 40"]}
+  ]
+}
