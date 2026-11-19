@@ -1375,12 +1375,17 @@ def check_camera_wall(lines):
         near = int(values[6])
         height = near * math.tan(math.radians(float.fromhex(values[7])) / 2)
         width = height * float.fromhex(values[8])
+        if len(values) != 13:
+            return f"view {view}: missing native lens axes"
+        right_x, right_z, up_x, up_z = map(float.fromhex, values[9:])
+        if not all(map(math.isfinite, (ex, ey, ez, length, width, height, right_x, right_z, up_x, up_z))):
+            return f"view {view}: non-finite lens"
         views += 1
         points = [(ex, ez)]
         for side in (-width, width):
             for up in (-height, height):
-                points.append((ex + near*dx/length + side*dz/flat - up*dy*dx/(length*flat),
-                               ez + near*dz/length - side*dx/flat - up*dy*dz/(length*flat)))
+                points.append((ex + near*dx/length + side*right_x + up*up_x,
+                               ez + near*dz/length + side*right_z + up*up_z))
         for x, z in points:
             if z > (0 if -23440 < x < -22550 else -500):
                 return f"view {view}: eye or lens beyond north wall at {x:.2f}, {z:.2f}"

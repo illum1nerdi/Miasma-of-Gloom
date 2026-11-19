@@ -262,6 +262,9 @@ void BoomMouse(float turn, float rise) {
 static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     Boom& b = g_boom;
     if (b.busy || !StackReady(ctx, base)) return false;
+    // The native matrix builder adds these offsets after the ordinary eye and look.
+    // Preserve native camera shake until both offsets return to zero.
+    if (Length(GetVec(base, cam + 0x50)) != 0 || Length(GetVec(base, cam + 0x60)) != 0) return false;
     b.busy = true;
     struct Unlock { ~Unlock() { g_boom.busy = false; } } unlock;
     float mouse_turn = b.mouse_turn, mouse_rise = b.mouse_rise;
@@ -522,18 +525,21 @@ void BoomCameraFrame(X86Context& ctx, uint8_t* base, bool warping) {
     }
 }
 
-// Optional per-view record for cvtest. Sample the fields passed to the retail
-// matrix builder, including on original-camera frames for the cold comparison.
-void TraceCameraView(const X86Context& ctx, uint8_t* base) {
+// Optional per-view record for cvtest. Read the completed retail world-to-view
+// matrix. Its columns are the lens axes and its translation is -eye in that basis.
+void TraceCameraView(uint32_t cam, const uint8_t* base) {
     static FILE* out = std::getenv("CV_BOOM_TRACE") ? std::fopen("boom-views.txt", "w") : nullptr;
-    if (!out) return;
-    uint32_t cam = Get<uint32_t>(base, ctx.esp + 4);
-    if (!cam || !mem::IsCommitted(cam + kViewEye + 12)) return;
-    Vec eye = GetVec(base, cam + kViewEye), look = GetVec(base, cam + kViewLook);
+    if (!out || !cam || !mem::IsCommitted(cam + 0xcc)) return;
+    Vec x = GetVec(base, cam + 0x90), y = GetVec(base, cam + 0xa0), z = GetVec(base, cam + 0xb0);
+    Vec t = GetVec(base, cam + 0xc0);
+    Vec eye{-Dot(x,t), -Dot(y,t), -Dot(z,t)};
+    Vec forward{x.z,y.z,z.z};
+    Vec look = eye + forward * 1000.f;
     double game = 0, fov = 0;
     ViewFov(game, fov);
-    std::fprintf(out, "%u %d %d %a %a %a %a %a %a %d %a %a\n", g_view_id, RoomId(),
+    std::fprintf(out, "%u %d %d %a %a %a %a %a %a %d %a %a %a %a %a %a\n", g_view_id, RoomId(),
                  int(g_boom.placed), eye.x, eye.y, eye.z, look.x, look.y, look.z,
-                 Get<int32_t>(base, cv::kFarZ - 4), fov, app::Widescreen() ? app::WideAspect() : 4.f/3);
+                 Get<int32_t>(base, cv::kFarZ - 4), fov, app::Widescreen() ? app::WideAspect() : 4.f/3,
+                 x.x, z.x, x.y, z.y);
     std::fflush(out);
 }
