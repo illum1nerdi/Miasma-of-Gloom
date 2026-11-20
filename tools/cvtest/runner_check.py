@@ -230,7 +230,7 @@ def bar_picture(shift=0, bars=True, plain=False):
 def case_bars(cv, folder):
     """a step's "bars": shots registered against a reference (one moved 2 pixels is found there, one with nothing to
     register by is not), and the bars' contrast over the sky between them: strong with the bars, 1 without; the
-    bars found in a reference whose scene moved 4 pixels with "anchor", not without"""
+    bars found in a reference whose scene moved 4 pixels with "anchor" (the light block's edges), not without"""
     pics = {1: bar_picture(), 2: bar_picture(2), 3: bar_picture(0, False), 4: bar_picture(plain=True),
             5: bar_picture(4)}
     game = FakeGame(folder, lambda n: dict(STATE, frame=100 + n), pictures=lambda n: pics.get(n, pics[1]))
@@ -240,7 +240,8 @@ def case_bars(cv, folder):
     ok, rows = steps(cv, game, {"steps": [
         {"press": "0f:wait:1f", "shot": "a"}, {"press": "0f:wait:1f", "shot": "b"},
         {"press": "0f:wait:1f", "shot": "c"}, {"press": "0f:wait:1f", "shot": "d"},
-        {"press": "0f:wait:1f", "shot": "e", "bars": {"moved": dict(spec, ref="e", shots=["e"], anchor=6 / 128),
+        {"press": "0f:wait:1f", "shot": "e", "bars": {"moved": dict(spec, ref="e", shots=["e"],
+                                                                    anchor={"at": [9 / 128, 29 / 128], "search": 6 / 128}),
                                                       "unmoved": dict(spec, ref="e", shots=["e"])},
          "expect": ["screen.bars.moved.anchor == 4 and screen.bars.moved.low > 10 and screen.bars.unmoved.low < 2"]},
         {"press": "0f:wait:1f", "bars": {

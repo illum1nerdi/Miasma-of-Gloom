@@ -87,9 +87,10 @@ and may have
                                           "min_corr" 0.5 the shot is not registered), then per bar at "at" the mean
                                           brightness step across its columns ("half" 0.003 either side) over that
                                           across the "sky" columns between the bars, in the rows of "band" (each plus
-                                          a quarter step: no bar is 1); with "anchor", the bars and sky columns
-                                          are first found in ref, moved up to that far (fraction of the width) to
-                                          where its bars stand out most (the camera a little elsewhere):
+                                          a quarter step: no bar is 1); with "anchor": {"at": [x, ...], "search":
+                                          0.04}, the bars and sky columns are first moved, up to "search", by the
+                                          shift that puts those landmarks (strong upright edges that are not bars)
+                                          on ref's strongest edges (the camera a little elsewhere):
                                           screen.bars.<name> has frames, registered, anchor (that move, pixels),
                                           frame (each shot's dx, dy, corr), bars (each bar's median over the shots),
                                           offsets (from each bar's place to its strongest column, "seek" 0.0024),
@@ -668,17 +669,17 @@ def bars(pictures, spec):
     half, seek = px(spec.get("half", 0.003), w), px(spec.get("seek", 0.0024), w)
     sky = [(px(a, w), px(b, w)) for a, b in spec["sky"]]
     at = [px(x, w) for x in spec["at"]]
-    anchor, ax = px(spec.get("anchor", 0), w), 0
-    if anchor:  # where in ref the whole pattern's bars stand out most over its sky columns
-        lo = min([min(at) - half] + [a for a, _ in sky]) - anchor
-        g, _ = bar_edges(bar_rows(*ref, max(0, lo), b0, min(w, max([max(at) + half] + [b for _, b in sky]) + anchor + 2),
-                                  b1))
-        col = lambda x: g[x - max(0, lo)] if 0 <= x - max(0, lo) < len(g) else 0.0
+    ax = 0
+    if spec.get("anchor"):  # the shift putting the landmarks on ref's strongest edges, over the mean between them
+        marks, reach = [px(x, w) for x in spec["anchor"]["at"]], px(spec["anchor"].get("search", 0.04), w)
+        lo = max(0, min(marks) - reach)
+        g, _ = bar_edges(bar_rows(*ref, lo, b0, min(w, max(marks) + reach + 2), b1))
+        col = lambda x: g[x - lo] if 0 <= x - lo < len(g) else 0.0
 
         def score(d):
-            floor = sum(col(c + d) for a, b in sky for c in range(a, b + 1)) / sum(b - a + 1 for a, b in sky)
-            return min(sum(col(c) for c in range(x + d - half, x + d + half + 1)) / (2 * half + 1) for x in at) - floor
-        ax = max(range(-anchor, anchor + 1), key=lambda d: (score(d), -abs(d)))
+            span = [col(c) for c in range(min(marks) + d, max(marks) + d + 1)]
+            return sum(col(x + d) for x in marks) / len(marks) - sum(span) / len(span)
+        ax = max(range(-reach, reach + 1), key=lambda d: (score(d), -abs(d)))
     at, sky = [x + ax for x in at], [(a + ax, b + ax) for a, b in sky]
     frames, per_bar, offsets = [], [[] for _ in at], [[] for _ in at]
     for name in spec["shots"]:
