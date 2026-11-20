@@ -4,11 +4,15 @@
   "env": {
     "XBE_VIRTUAL_PAD": "1"
   },
-  "note": "The play time (game/hooks.cpp): the pause menu's Time, kept by the PC's clock rather than by frames played, up to 999:59:59, its hours drawn whole. With the frame rate held to 30 (the game itself at half its speed) it still counts the real seconds (telemetry play_time, 1/300 s; the speed test checks 2x and 4x); set near the most (the live entry playtime=) it stops at 999:59:59; the pause menu shows 999 hours (231 before: the hours were cut to a byte); the first save room's save keeps it, the title (back to it by Back + Start) shows 999 hours on its slot, and the save loads with it.",
+  "why": "ui",
+  "note": "The play time (game/hooks.cpp): the pause menu's Time, kept by the PC's clock rather than by frames played, up to 999:59:59, its hours drawn whole. With the frame rate held to 30 (the game itself at half its speed) it still counts the real seconds (telemetry play_time, 1/300 s; the speed test checks 2x and 4x); set near the most (the live entry playtime=) it stops at 999:59:59; the pause menu shows 999 hours (231 before: the hours were cut to a byte, hooks.cpp's two number drawers); the first save room's save keeps it, the title (back to it by Back + Start, then Continue by its screens as title-continue.json waits for each) shows its slot, the first, named as the game is (AAA) with 999 hours in the slot list's details, and the save loads with that name and time. The questions ask for the digits only, so they read the same in every language (the Time line is Zeit, Tempo, Temps...).",
   "steps": [
     {
       "press": "0:set=fps_cap=30,0f:wait:30f",
-      "note": "the frame rate held to 30"
+      "note": "the frame rate held to 30; the game's name, the save's to be",
+      "expect": [
+        "name == 'AAA'"
+      ]
     },
     {
       "press": "0f:wait:150f",
@@ -36,11 +40,11 @@
       "press": "0f:start:4f,60f:wait:10f",
       "shot": "pause",
       "ask": {
-        "question": "What does the Time line at the bottom left of this pause menu read?",
+        "question": "This is a game's pause menu. Near its bottom left there is a line with the play time (a label such as Time, Zeit, Tempo or Temps, then hours:minutes:seconds). What does that play time read? Answer by the digits only.",
         "choices": {
           "999": "999:59:59",
           "231": "231:59:59",
-          "other": "another time, or no Time line"
+          "other": "another time, or no play time line"
         }
       },
       "expect": [
@@ -71,47 +75,66 @@
       ]
     },
     {
-      "until": "frame >= 640",
-      "timeout": 60,
-      "note": "the title drawn"
+      "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 1",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "note": "the title's menu up and taking input, Continue under the cursor (the save on the disk)",
+      "shot": "title",
+      "judge": false
     },
     {
-      "press": "600:a,8000:wait",
+      "press": "0f:a:4f",
+      "note": "Continue"
+    },
+    {
+      "until": "ui.screen == 'load_slots'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "note": "the hard disk's slot list, read, its first slot under the cursor",
       "shot": "load",
       "ask": {
-        "question": "What play time does the save slot on this load screen show?",
+        "question": "This is a game's list of save slots, numbered 1 to 5, with a details panel below the list for the slot the cursor is on (that slot is drawn highlighted). Which slot is highlighted, what name does it show, and what play time (hours:minutes:seconds, beside a label such as TIME, ZEIT or TEMPO) does the details panel show? Answer by the slot's number, its name and the time's digits.",
         "choices": {
-          "999": "999:59:59",
-          "231": "231:59:59",
-          "other": "another time, or no save slot with a time"
+          "slot1_AAA_999": "slot 1 is highlighted, named AAA, and the panel's time reads 999:59:59",
+          "slot1_AAA_231": "slot 1 is highlighted, named AAA, and the panel's time reads 231:59:59",
+          "slot1_AAA_other": "slot 1 is highlighted, named AAA, with another time or none",
+          "other": "another slot is highlighted, or the highlighted slot is empty or has another name"
         }
       },
       "expect": [
-        "screen.ask.answer == '999'"
+        "screen.ask.answer == 'slot1_AAA_999'"
       ]
     },
     {
-      "press": "0:a,3000:wait,3000:a,6000:a,11000:wait",
-      "note": "the slot, confirmed, Yes"
+      "press": "0f:a:4f",
+      "note": "that slot"
     },
     {
-      "until": "player.active and not loading and not menu",
+      "until": "ui.screen == 'load_confirm' and ui.yes_no == 0",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "note": "\"Is this save data correct?\" with Yes under the cursor",
+      "shot": "confirm",
+      "judge": false
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "Yes: the save loads"
+    },
+    {
+      "until": "player.active and not loading and not menu and not modal and not cutscene",
       "timeout": 60,
-      "poll_by": [
-        [
-          "cutscene",
-          "0:start,45f:wait"
-        ],
-        [
-          "modal",
-          "0:a,30f:wait"
-        ]
-      ],
+      "poll": "10f:wait",
+      "stable": 2,
       "shot": "loaded",
-      "note": "loaded: in the save room, its play time as saved",
+      "note": "loaded: in the save room, the save's name and play time as saved",
       "expect": [
         "map == 5",
         "room == 27",
+        "name == 'AAA'",
         "play_time >= 1079999700"
       ]
     }

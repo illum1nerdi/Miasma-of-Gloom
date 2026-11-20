@@ -388,6 +388,10 @@ def tests():
         # 1.9.2: the play time by the PC's clock (any speed, any frame rate), up to 999:59:59, its hours drawn whole
         scenario("playtime"),
         scenario("playtime", "--release", "eu", test="playtime-eu"),
+        # and with the translation and in German (its Time line Zeit): the save's slot named, 999 hours on both screens
+        scenario("playtime", "--set", "translation=PTBR-PS2", test="playtime-ptbr", needs=["translation"],
+                 env=folder_env("translation", "CV_MODS")),
+        scenario("playtime", *eu, "--set", "game_language=3", test="playtime-eu-de", needs=["eu"]),
         # 1.9.1: a page of the launcher (launcher_test.py) and of the settings menu opens at its top
         scenario("menu-scroll"),
         scenario("menu-fit"),
