@@ -1,15 +1,137 @@
 {
   "name": "widescreen",
   "after": "newgame.json",
-  "note": "Screens the game draws 4:3 that reach the sides of a wide screen (src/common/widescreen.cpp): the first-save recording with each box on the way kept (the save point's, and the Memorial Ticket's when the enemy drops it: its dimmed panel), then the map screen and the pause menu, their right edge drawn (a 4:3 picture leaves it black).",
+  "env": {
+    "CV_TEXT_PIN": "73"
+  },
+  "note": "Screens the game draws 4:3 that reach the sides of a wide screen (src/common/widescreen.cpp): the first-save recording with each box on the way kept (the save point's, and the Memorial Ticket's when the enemy drops it: its dimmed panel), then the map screen and the pause menu, their right edge drawn (a 4:3 picture leaves it black). Scored in each release, language and the translation: the save point's menu among the boxes (step.boxes, asked of the judge, its dark blue panel found inside the screen's bounds and centred, its words in the middle), its long line the language's own (text 73 as the game looked it up: translation.pin, CV_TEXT_PIN=73; expected from the discs' tables and the PT-BR catalog); the map asked for its title, the area's name in the language played (Abandoned Castle, Verlassenes Schloss, Château abandonné, Castillo abandonado, Castello abbandonato, Castelo Abandonado). The random ticket's box stays optional.",
   "steps": [
-    {"route": "first-save", "box_shots": true, "shot": "route-end",
-     "expect": ["map == 5", "room == 2", "not menu", "not modal", "camera.special == False"]},
-    {"press": "0:back,2000:wait", "shot": "map", "note": "the map screen",
-     "luma": {"right": [0.9, 0.05, 1.0, 0.95]}, "expect": ["camera.special == True", "screen.luma.right > 8"]},
-    {"press": "0:back,1500:wait", "expect": ["not menu", "camera.special == False"]},
-    {"press": "0:start,1500:wait", "shot": "pause", "note": "the pause menu",
-     "luma": {"right": [0.9, 0.05, 1.0, 0.95]}, "expect": ["menu", "screen.luma.right > 30"]},
-    {"press": "0:b,1500:wait", "expect": ["not menu"]}
+    {
+      "route": "first-save",
+      "box_shots": true,
+      "shot": "route-end",
+      "box_find": {
+        "panel": {
+          "box": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "min": [
+            0,
+            0,
+            60
+          ],
+          "max": [
+            90,
+            110,
+            200
+          ],
+          "lead": [
+            "b",
+            50
+          ]
+        },
+        "words": {
+          "box": [
+            0.2,
+            0.3,
+            0.8,
+            0.7
+          ],
+          "min": [
+            200,
+            200,
+            200
+          ],
+          "max": [
+            255,
+            255,
+            255
+          ]
+        }
+      },
+      "box_ask": {
+        "question": "Is there a menu box here with two lines of choices, one to save the game's data and one to register the Memorial Ticket's location (in whatever language)? If there is, is the whole box, with both lines, inside the picture, every letter of its longer line readable, none cut off by the box's edge or by the picture's edge?",
+        "choices": {
+          "save_ok": "that save point menu, whole and readable",
+          "save_cut": "that save point menu, but the box or a line cut off or unreadable",
+          "other": "another box or message (an item, a hint, a level up) or none"
+        }
+      },
+      "note": "the first-save recording, each box on the way kept and asked about: the save point's menu (the Memorial Ticket's line its longest) must be among them, whole, its panel inside the screen's bounds and its words in the middle; a box of the random ticket drop or a hint may come or not",
+      "expect": [
+        "map == 5",
+        "room == 2",
+        "not menu",
+        "not modal",
+        "camera.special == False",
+        "len([b for b in step.boxes if b.ask and b.ask.answer == 'save_ok']) >= 1",
+        "all(b.find.panel and b.find.panel.n > 1000 and b.find.panel.x[0] > 0.03 and b.find.panel.x[1] < 0.97 and abs(b.find.panel.cx - 0.5) < 0.1 and b.find.words and b.find.words.n > 150 for b in [b for b in step.boxes if b.ask and b.ask.answer == 'save_ok'])",
+        "translation.pin.text == {\"usa1\": \"Register Memorial Ticket location\", \"eu1\": \"Register Memorial Ticket location\", \"PTBR-PS2\": \"Registrar localização com Bilhete Memorial\", \"eu3\": \"Gedenkticket-Position speichern\", \"eu4\": \"Enregistrer ce lieu du Billet souvenir\", \"eu5\": \"Registrar lugar de billete de memoria\", \"eu6\": \"Registra posizione del Biglietto ricordo \"}[(settings.translation or release + str(settings.game_language or 1))]"
+      ]
+    },
+    {
+      "press": "0:back,2000:wait",
+      "shot": "map",
+      "note": "the map screen (Back): its own camera, its right edge drawn, and asked: a map titled with the area's name in this language",
+      "ask": {
+        "question": "This should be a game's map screen: a map of rooms drawn in colour, with the area's name at the top right. Is it such a map screen, and what is the area's name at the top right? Answer by the name's language as the choices give it.",
+        "choices": {
+          "en": "a map screen titled Abandoned Castle",
+          "de": "a map screen titled Verlassenes Schloss",
+          "fr": "a map screen titled Château abandonné",
+          "es": "a map screen titled Castillo abandonado",
+          "it": "a map screen titled Castello abbandonato",
+          "pt": "a map screen titled Castelo Abandonado",
+          "other_map": "a map screen with another title, or none",
+          "not_map": "not a map screen (a menu, the game in play, a black or other screen)"
+        }
+      },
+      "luma": {
+        "right": [
+          0.9,
+          0.05,
+          1.0,
+          0.95
+        ]
+      },
+      "expect": [
+        "camera.special == True",
+        "screen.luma.right > 8",
+        "screen.ask.answer == {\"usa1\": \"en\", \"eu1\": \"en\", \"PTBR-PS2\": \"pt\", \"eu3\": \"de\", \"eu4\": \"fr\", \"eu5\": \"es\", \"eu6\": \"it\"}[(settings.translation or release + str(settings.game_language or 1))]"
+      ]
+    },
+    {
+      "press": "0:back,1500:wait",
+      "expect": [
+        "not menu",
+        "camera.special == False"
+      ]
+    },
+    {
+      "press": "0:start,1500:wait",
+      "shot": "pause",
+      "note": "the pause menu",
+      "luma": {
+        "right": [
+          0.9,
+          0.05,
+          1.0,
+          0.95
+        ]
+      },
+      "expect": [
+        "menu",
+        "screen.luma.right > 30"
+      ]
+    },
+    {
+      "press": "0:b,1500:wait",
+      "expect": [
+        "not menu"
+      ]
+    }
   ]
 }
