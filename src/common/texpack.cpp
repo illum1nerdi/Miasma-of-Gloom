@@ -78,6 +78,7 @@ uint32_t g_texture_pack_size = 2048;  // texture_pack_size: the largest side a p
 uint32_t g_button_layout = 0;         // button_layout: 0 Xbox, 1 PS2 (its icons here, its shoulders in keyboard.cpp)
 
 int RoomId();  // telemetry.cpp: map * 256 + room, -1 before the game has one
+uint32_t SceneWord();  // telemetry.cpp: the game's scene word, 0x8000 while a room loads
 
 namespace {
 
@@ -313,6 +314,22 @@ public:
     void Init() {
         on_ = g_texture_pack;
         layout_ = g_button_layout;
+        if (const char* list = std::getenv("CV_TEXPACK_WATCH"); list && Observing()) {  // name=texture-palette,...
+            std::string s = list;
+            for (size_t at = 0; at < s.size();) {
+                size_t end = std::min(s.find(',', at), s.size());
+                std::string item = s.substr(at, end - at);
+                size_t eq = item.find('=');
+                unsigned long long t = 0, p = 0;
+                if (eq != std::string::npos && std::sscanf(item.c_str() + eq + 1, "%llx-%llx", &t, &p) == 2) {
+                    Watch w;
+                    w.name = item.substr(0, eq);
+                    w.key = Key{t, p};
+                    watch_.push_back(std::move(w));
+                }
+                at = end + 1;
+            }
+        }
         if (on_ && !indexing_.exchange(true)) Index();
     }
 
@@ -419,6 +436,7 @@ private:
             beaten += picture.extras_too && !picture.rank.extras;
             index_.emplace(key, uint32_t(files_.size()));
             files_.push_back(std::move(picture.file));
+            keys_.push_back(key);
         }
         LOGR("texpack: %zu pictures in %s, up to %u px", files_.size(), dirs.c_str(), g_texture_pack_size);
         if (beaten) LOGR("texpack: %zu of the HD extras' pictures left for another folder's of the same name", beaten);
@@ -442,7 +460,85 @@ public:
         if (id) matched_.fetch_add(1, std::memory_order_relaxed);
         Census(d, guest, palette, id, tried);
         if (!id && g_button_layout == 1) id = OwnButtons(d, guest, palette);
+        if (Observing()) Uploaded(d, guest, palette, id, tried);
         return id;
+    }
+
+    // CV_TEXPACK_BINDS set (a test's switch: without it nothing here runs): which textures the draws were drawn with
+    // and whether with the pack's picture, by the room and the pack's epoch they were drawn in, for the telemetry's
+    // texpack.room, .watch and .largest (Telemetry). The renderer (the SDK's D3D12Backend::BindGuestTexture, the same on
+    // Linux through vkd3d) asks Replace when a texture's bytes or the epoch change, Replaced while its picture loads,
+    // and binds the picture from the draw where Replaced handed it over until Replace gives it another id (or none);
+    // each bind then tells the extension (Sampled, widescreen.cpp), which tells Drawn: a picture handed over is bound at
+    // the next draw of the texture whose id it is, and every draw of that texture after with the same id is drawn with
+    // it (the renderer's own copy, no Replaced). CV_TEXPACK_BINDS=2 logs each picture's first bind in a room and epoch.
+    // CV_TEXPACK_WATCH=<name>=<texture hash>-<palette hash>,...: the draws of those textures by name since the epoch
+    static bool Observing() {
+        static const bool on = std::getenv("CV_TEXPACK_BINDS") != nullptr;
+        return on;
+    }
+
+    // a draw bound the texture at data (Sampled, not a target); world: a 3D draw of the world (widescreen.cpp's
+    // d_.world). The room's counts are of 3D draws: a 2D sheet the game draws with several palettes is a texture of
+    // the renderer's for each (by the palette's address, D3D12Backend::BindGuestTexture), one address here
+    void Drawn(uint32_t data, bool world) {
+        if (!Observing()) return;
+        std::lock_guard lock(obs_m_);
+        auto it = uploads_.find(data);
+        if (it == uploads_.end()) return;
+        Upload& u = it->second;
+        bool fresh = false;
+        if (handed_.id && u.id == handed_.id) {
+            u.bound = true;
+            u.size = handed_;
+            fresh = true;
+            handed_ = {};
+        }
+        if (!world) return;
+        // the room: started over by another room, another epoch, or a room loaded (the game's scene word 0x8000
+        // while one loads, telemetry.cpp: a new game's first courtyard loads after its title, the same room number)
+        bool loading = (SceneWord() & 0x8000) != 0;
+        if (loading_room_ && !loading) loads_++;
+        loading_room_ = loading;
+        uint32_t epoch = epoch_.load() + (ready_ ? 1u : 0u);
+        int room = RoomId();
+        if (room != scope_.room || epoch != scope_.epoch || loads_ != scope_.load) {
+            scope_ = Scope{};
+            scope_.room = room;
+            scope_.epoch = epoch;
+            scope_.load = loads_;
+        }
+        scope_.draws++;
+        scope_.bound_draws += u.bound;
+        bool pack = u.id && u.id != kOwnButtons;
+        if (u.eligible) {
+            scope_.eligible.insert(u.key);
+            if (pack) scope_.matched.insert(u.key);
+            if (u.bound && scope_.bound.insert(u.key).second) {
+                if (std::max(u.size.raw_w, u.size.raw_h) > std::max(scope_.largest.raw_w, scope_.largest.raw_h))
+                    scope_.largest = u.size;
+                scope_.widest = std::max({scope_.widest, u.size.w, u.size.h});
+                if (Observing2())
+                    LOGR("texpack bind: %d.%d epoch %u load %u %016llx-%016llx %s %ux%u at %ux%u%s", room >> 8,
+                         room & 255, epoch, loads_, (unsigned long long)u.key.texture, (unsigned long long)u.key.palette,
+                         pack ? files_[size_t(u.id - 1)].filename().string().c_str() : "the port's own", u.size.raw_w,
+                         u.size.raw_h, u.size.w, u.size.h, fresh ? " (handed over now)" : "");
+            }
+        }
+        for (Watch& w : watch_) {
+            if (w.epoch != epoch) {
+                w.epoch = epoch;
+                w.draws = w.bound = 0;
+                w.matched = false;
+            }
+            if (u.key == w.key || (pack && u.id <= keys_.size() && keys_[size_t(u.id - 1)] == w.key)) {
+                w.draws++;
+                w.bound += u.bound;
+                w.matched |= pack;
+                if (pack) w.picture = files_[size_t(u.id - 1)].filename().string();
+                if (u.bound) w.size = u.size;
+            }
+        }
     }
 
     // the PS2 layout's icons where the pack has none for the button sheet (or is off): the Xbox sheet as the game
@@ -510,6 +606,7 @@ public:
         std::lock_guard lock(m_);
         if (state_[i].stage == Stage::Idle) {
             state_[i].stage = Stage::Queued;
+            loading_.fetch_add(1, std::memory_order_relaxed);
             queue_.push_back(i);
             cv_.notify_one();
         }
@@ -518,11 +615,21 @@ public:
 
     std::shared_ptr<const gpu::Replacement> Replaced(uint64_t id) {
         std::lock_guard lock(m_);
-        if (id == kOwnButtons) return own_buttons_;
+        if (id == kOwnButtons) {
+            if (own_buttons_ && Observing()) {
+                std::lock_guard obs(obs_m_);
+                handed_ = {id, 256, 256, 256, 256};
+            }
+            return own_buttons_;
+        }
         Entry& e = state_[size_t(id - 1)];
         if (e.stage == Stage::Failed) return std::make_shared<gpu::Replacement>();  // empty: drawn as it was
         if (e.stage != Stage::Ready) return nullptr;
         e.stage = Stage::Idle;  // the renderer keeps it now; loaded again should it drop it
+        if (Observing()) {
+            std::lock_guard obs(obs_m_);
+            handed_ = {id, e.raw_w, e.raw_h, e.pixels->width, e.pixels->height};
+        }
         // CV_TEXPACK_TRACE: every picture handed over, not only the first ones
         static const bool trace = std::getenv("CV_TEXPACK_TRACE") != nullptr;
         if (trace) LOGR("texpack: %s at %ux%u", files_[size_t(id - 1)].filename().string().c_str(), e.pixels->width, e.pixels->height);
@@ -531,6 +638,35 @@ public:
     }
 
 private:
+    static bool Observing2() {
+        static const bool on = Observing() && std::string(std::getenv("CV_TEXPACK_BINDS")) == "2";
+        return on;
+    }
+
+    // Replace's answer for the texture at d.data, kept for its draws (Drawn): its name as a pack's picture of it would
+    // have it, whether a pack could have one (a P8 texture: its colours, its indices read), the id given. The renderer
+    // drops a texture's picture when Replace gives it another id, keeps it when the same (D3D12Backend), and so here
+    void Uploaded(const gpu::TextureDesc& d, const uint8_t* guest, const uint32_t* palette, uint64_t id, Key tried) {
+        bool eligible = palette && guest;
+        if (eligible && !tried.texture) {  // not looked for (the pack off, or not indexed yet): its name all the same
+            std::vector<uint8_t> idx;
+            eligible = gpu::PaletteIndices(d, guest, idx) && !idx.empty();
+            if (eligible) {
+                tried = Key{TextureHash(idx, d.width, d.height, false), PaletteHash(palette, 256)};
+                if (*std::max_element(idx.begin(), idx.end()) < 16 && !Find(tried, false))
+                    tried = Key{TextureHash(idx, d.width, d.height, true), PaletteHash(palette, 16)};
+            }
+        }
+        std::lock_guard lock(obs_m_);
+        Upload& u = uploads_[d.data];
+        if (u.id != id) u.bound = false;
+        u.id = id;
+        u.key = tried;
+        u.eligible = eligible && tried.texture;
+    }
+    // with the pack's index there: whether it has a picture of key (else its 4 bit name is the one to keep, as Match)
+    bool Find(const Key& key, bool) const { return ready_ && Find(key) != index_.end(); }
+
     // a material manifest: each material whose picture the pack has, by that picture
     void ReadManifest(const fs::path& file) {
         std::ifstream f(file, std::ios::binary);
@@ -824,6 +960,7 @@ private:
     struct Entry {
         Stage stage = Stage::Idle;
         std::shared_ptr<gpu::Replacement> pixels;
+        uint32_t raw_w = 0, raw_h = 0;  // its file's size, before the size cap (LoadPicture)
     };
 
     // the textures folder; CV_TEXTURES set, its folders instead (separated by ;), a picture in an earlier one taking
@@ -867,7 +1004,8 @@ private:
                 i = queue_.front();
                 queue_.pop_front();
             }
-            std::shared_ptr<gpu::Replacement> r = Load(codec, files_[i]);
+            uint32_t raw_w = 0, raw_h = 0;
+            std::shared_ptr<gpu::Replacement> r = Load(codec, files_[i], raw_w, raw_h);
             if (!r) LOGW("texpack: %s does not load", files_[i].filename().string().c_str());
             if (r && material_of_[i] >= 0) {
                 const MaterialEntry& e = materials_[size_t(material_of_[i])];
@@ -897,6 +1035,9 @@ private:
             std::lock_guard lock(m_);
             state_[i].pixels = std::move(r);
             state_[i].stage = state_[i].pixels ? Stage::Ready : Stage::Failed;
+            state_[i].raw_w = raw_w;
+            state_[i].raw_h = raw_h;
+            loading_.fetch_sub(1, std::memory_order_relaxed);
         }
     }
 
@@ -935,9 +1076,9 @@ private:
 #endif
 
     // BGRA, PS2 alpha (128 opaque) to the Xbox's, halved to the size set, then every level below
-    static std::shared_ptr<gpu::Replacement> Load(Codec codec, const fs::path& file) {
+    static std::shared_ptr<gpu::Replacement> Load(Codec codec, const fs::path& file, uint32_t& raw_w, uint32_t& raw_h) {
         auto r = std::make_shared<gpu::Replacement>();
-        if (!LoadPicture(codec, file, true, *r)) return nullptr;
+        if (!LoadPicture(codec, file, true, *r, &raw_w, &raw_h)) return nullptr;
         return r;
     }
 
@@ -996,10 +1137,13 @@ private:
     }
 
     // a picture as BGRA levels; ps2_alpha: its alpha is the PS2's (128 opaque), a material map's is not
-    static bool LoadPicture(Codec codec, const fs::path& file, bool ps2_alpha, gpu::Picture& out) {
+    static bool LoadPicture(Codec codec, const fs::path& file, bool ps2_alpha, gpu::Picture& out,
+                            uint32_t* raw_w = nullptr, uint32_t* raw_h = nullptr) {
         std::vector<uint8_t> px;
         uint32_t w = 0, h = 0;
         if (!Decode(codec, file, px, w, h)) return false;
+        if (raw_w) *raw_w = w;
+        if (raw_h) *raw_h = h;
         // the PS2's alpha doubled; all but none (3 of 128 or less) none at all. A pack's transparent parts keep
         // some 1s from its compression, and 1 doubled passed the game's alpha test of its walls (2 or more): those
         // texels, drawn at 1% and writing depth, hid what is behind them. The save room's window (5.27) lost its
@@ -1028,20 +1172,94 @@ private:
 public:
     // telemetry's "texpack" (telemetry.cpp): on, its pictures indexed, and the textures that asked for a picture and
     // got one since the start, the materials its manifests list and the pictures loaded with theirs
-    std::string Telemetry() const {
-        return std::string("{\"on\":") + (g_texture_pack ? "true" : "false") + ",\"ready\":" +
-               (ready_ ? "true" : "false") + ",\"asked\":" + std::to_string(asked_.load()) +
-               ",\"matched\":" + std::to_string(matched_.load()) +
-               ",\"materials\":" + std::to_string(ready_ ? materials_.size() : 0) +
-               ",\"mapped\":" + std::to_string(mapped_.load()) + "}";
+    // With CV_TEXPACK_BINDS (Drawn) also: epoch, the replacements' (Epoch's), loading, the pictures queued or loading;
+    // room, the textures the 3D draws drew in the room since it loaded, in this epoch (map, room, epoch, load: any of
+    // them changed starts it over), by their names: eligible (P8, a pack could have a picture of it), matched (the pack
+    // has one) and bound (drawn with it), the draws (with a picture bound), largest, of the pictures bound the one
+    // whose file is the largest (its file's size raw_w, raw_h, and w, h as bound: the size cap's), and widest, the
+    // largest side of a picture bound; watch, each of CV_TEXPACK_WATCH's names in this epoch: its 3D draws, those
+    // with its picture bound (bound), whether the pack had one (matched), its file (picture) and sizes
+    std::string Telemetry() {
+        std::string s = std::string("{\"on\":") + (g_texture_pack ? "true" : "false") + ",\"ready\":" +
+                        (ready_ ? "true" : "false") + ",\"asked\":" + std::to_string(asked_.load()) +
+                        ",\"matched\":" + std::to_string(matched_.load()) +
+                        ",\"materials\":" + std::to_string(ready_ ? materials_.size() : 0) +
+                        ",\"mapped\":" + std::to_string(mapped_.load());
+        if (Observing()) {
+            std::lock_guard lock(obs_m_);
+            char b[768];
+            std::string name = scope_.largest.id && scope_.largest.id != kOwnButtons && scope_.largest.id <= files_.size()
+                                   ? files_[size_t(scope_.largest.id - 1)].filename().string()
+                                   : std::string();
+            std::snprintf(b, sizeof(b),
+                          ",\"epoch\":%u,\"loading\":%d,\"room\":{\"map\":%d,\"room\":%d,\"epoch\":%u,\"load\":%u,"
+                          "\"eligible\":%zu,\"matched\":%zu,\"bound\":%zu,\"draws\":%llu,\"bound_draws\":%llu,"
+                          "\"largest\":{\"picture\":\"%s\",\"raw_w\":%u,\"raw_h\":%u,\"w\":%u,\"h\":%u},\"widest\":%u}",
+                          epoch_.load() + (ready_ ? 1u : 0u), loading_.load(), scope_.room < 0 ? -1 : scope_.room >> 8,
+                          scope_.room < 0 ? -1 : scope_.room & 255, scope_.epoch, scope_.load, scope_.eligible.size(),
+                          scope_.matched.size(), scope_.bound.size(), (unsigned long long)scope_.draws,
+                          (unsigned long long)scope_.bound_draws, name.c_str(), scope_.largest.raw_w,
+                          scope_.largest.raw_h, scope_.largest.w, scope_.largest.h, scope_.widest);
+            s += b;
+            s += ",\"watch\":{";
+            for (size_t i = 0; i < watch_.size(); i++) {
+                const Watch& w = watch_[i];
+                std::snprintf(b, sizeof(b),
+                              "%s\"%s\":{\"key\":\"%016llx-%016llx\",\"epoch\":%u,\"draws\":%llu,\"bound\":%llu,"
+                              "\"matched\":%s,\"picture\":\"%s\",\"raw_w\":%u,\"raw_h\":%u,\"w\":%u,\"h\":%u}",
+                              i ? "," : "", w.name.c_str(), (unsigned long long)w.key.texture,
+                              (unsigned long long)w.key.palette, w.epoch, (unsigned long long)w.draws,
+                              (unsigned long long)w.bound, w.matched ? "true" : "false", w.picture.c_str(), w.size.raw_w,
+                              w.size.raw_h, w.size.w, w.size.h);
+                s += b;
+            }
+            s += "}";
+        }
+        return s + "}";
     }
 
 private:
     std::atomic<uint64_t> asked_{0}, matched_{0};
     std::atomic<uint64_t> mapped_{0};  // pictures loaded with their material maps
+    std::atomic<int> loading_{0};      // pictures queued or loading
     bool on_ = false;                     // g_texture_pack as Epoch last saw it
     uint32_t layout_ = 0;                 // g_button_layout as Epoch last saw it
-    uint32_t epoch_ = 0;
+    std::atomic<uint32_t> epoch_{0};
+    // CV_TEXPACK_BINDS's (Uploaded, Drawn, Telemetry), under obs_m_
+    struct Handed {
+        uint64_t id = 0;
+        uint32_t raw_w = 0, raw_h = 0, w = 0, h = 0;  // its file's size, and as handed over (the size cap's)
+    };
+    struct Upload {
+        Key key{};
+        uint64_t id = 0;
+        bool eligible = false, bound = false;
+        Handed size;  // the picture bound
+    };
+    struct Scope {
+        int room = -1;
+        uint32_t epoch = 0, load = 0;
+        std::set<Key> eligible, matched, bound;
+        uint64_t draws = 0, bound_draws = 0;
+        Handed largest;       // of the pictures bound, the one whose file is the largest
+        uint32_t widest = 0;  // the largest side of a picture bound
+    };
+    struct Watch {
+        std::string name, picture;
+        Key key{};
+        uint32_t epoch = 0;
+        uint64_t draws = 0, bound = 0;
+        bool matched = false;
+        Handed size;
+    };
+    std::mutex obs_m_;
+    std::unordered_map<uint32_t, Upload> uploads_;  // by the texture's address
+    Handed handed_;                                   // the picture Replaced last handed over, until its draw
+    bool loading_room_ = false;                       // the game loading a room at the last 3D draw
+    uint32_t loads_ = 0;                              // rooms loaded
+    Scope scope_;
+    std::vector<Watch> watch_;
+    std::vector<Key> keys_;  // by picture, its name
     std::atomic<bool> indexing_{false};   // Index started, once
     std::atomic<bool> ready_{false};      // and done: index_, files_ and the workers there
     std::map<Key, uint32_t> index_;
@@ -1076,3 +1294,4 @@ bool TexturePackCensus() { return !Pack::CensusDir().empty(); }
 void TexturePackUsed(uint32_t data, bool world, bool skinned, bool additive) { g_pack.Used(data, world, skinned, additive); }
 std::string TexturePackName(uint32_t data) { return g_pack.NameOf(data); }
 void TexturePackCensusFlush() { g_pack.CensusFlush(); }
+void TexturePackDrawn(uint32_t data, bool world) { g_pack.Drawn(data, world); }

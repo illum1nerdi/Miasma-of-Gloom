@@ -2,13 +2,18 @@
   "name": "texpack",
   "after": "newgame.json",
   "needs": ["textures"],
-  "env": {"CV_TEXPACK_CENSUS": "1"},
-  "note": "The HD texture pack (src/common/texpack.cpp): its pictures indexed at the start (.dds packs too), and in the first courtyard three in four or more of the textures the pack can have (the P8 ones; the rest are the pack's known gaps, such as the save frame) drawn with its picture (CV_TEXPACK_CENSUS lists what each texture got). With --set texture_pack=false none is; --set texture_pack_size=1024 loads the pictures at that size at most.",
+  "env": {"CV_TEXPACK_CENSUS": "1", "CV_TEXPACK_BINDS": "1",
+          "CV_TEXPACK_WATCH": "balustrade=73c8bae3126a92bb-aa65f4bac6d2642d,door=95c68dfb3a1920bb-dd99437f1aab367c,plaque=904d4d0bd067f24e-cd2e03876b6c48d9,puffs=0fa7bae89574efee-fd73371508b03e98"},
+  "note": "The HD texture pack (src/common/texpack.cpp) in the first courtyard (5.1), counted since the room loaded by the textures its 3D draws drew (CV_TEXPACK_BINDS: telemetry texpack.room): P8 textures a pack can have a picture of (eligible; the census's unpaletted 'not looked for' left out), those the pack has (matched) and those drawn with the pack's picture as the renderer bound it (bound: a picture handed over, and every draw of that texture after). Four named fixtures of the courtyard (CV_TEXPACK_WATCH): its balustrade, its door, its plaque (256x256, 4 bit) and a sheet of puffs (256x512, its picture 1024x2048). With the pack, three in four or more of the eligible matched and bound and the fixtures drawn with their pictures; with --set texture_pack=false none matched or bound, the fixtures drawn with their own; with --set texture_pack_size=1024 the puffs' 1024x2048 picture bound at 512x1024 and none wider than 1024.",
   "steps": [
+    {"until": "texpack.room.map == 5 and texpack.room.room == 1 and texpack.loading == 0 and texpack.room.eligible >= 20 and (not texpack.on or (texpack.watch.balustrade.bound > 0 and texpack.watch.door.bound > 0 and texpack.watch.plaque.bound > 0 and texpack.watch.puffs.bound > 0))",
+     "timeout": 30, "poll": "30f:wait", "note": "the room loaded, the pictures it asked for loaded and the fixtures drawn (with the pack; an until sees no settings)"},
     {"press": "0f:wait:30f", "shot": "courtyard",
      "expect": ["(total(runlog, r'texpack: (\\d+) pictures') >= 1000) if settings.texture_pack else not found(runlog, r'texpack: \\d+ pictures')",
-                "(len(found(runlog, r'census: P8 .*: picture')) >= 0.75 * len(found(runlog, r'census: P8 .*: (picture|none)'))) if settings.texture_pack else not found(runlog, r'census: .*: picture')",
-                "len(found(runlog, r'census: P8 ')) >= 20",
-                "not settings.texture_pack or found(runlog, 'up to %d px' % (2048 if settings.texture_pack_size is None else settings.texture_pack_size))"]}
+                "not settings.texture_pack or found(runlog, 'up to %d px' % (2048 if settings.texture_pack_size is None else settings.texture_pack_size))",
+                "texpack.room.map == 5 and texpack.room.room == 1 and texpack.room.epoch == texpack.epoch and texpack.room.eligible >= 20",
+                "(texpack.room.matched >= 0.75 * texpack.room.eligible and texpack.room.bound >= 0.75 * texpack.room.eligible) if settings.texture_pack else (texpack.room.matched == 0 and texpack.room.bound == 0 and texpack.room.bound_draws == 0)",
+                "all(w.bound > 0 and w.matched for w in (texpack.watch.balustrade, texpack.watch.door, texpack.watch.plaque, texpack.watch.puffs)) if settings.texture_pack else all(w.draws > 0 and w.bound == 0 and not w.matched for w in (texpack.watch.balustrade, texpack.watch.door, texpack.watch.plaque, texpack.watch.puffs))",
+                "not settings.texture_pack or (texpack.watch.puffs.raw_w == 1024 and texpack.watch.puffs.raw_h == 2048 and texpack.watch.puffs.h == min(2048, 2048 if settings.texture_pack_size is None else settings.texture_pack_size) and texpack.room.widest <= (2048 if settings.texture_pack_size is None else settings.texture_pack_size))"]}
   ]
 }

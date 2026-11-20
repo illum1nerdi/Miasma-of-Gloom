@@ -244,6 +244,12 @@ def tests():
         scenario("texpack", needs=["textures"]),
         scenario("texpack", "--set", "texture_pack=false", test="texpack-off"),
         scenario("texpack", "--set", "texture_pack_size=1024", test="texpack-1024", needs=["textures"]),
+        # 1.15: the courtyard's checks on the European release too (its textures and their names are the USA's)
+        scenario("texpack", *eu, "--set", "game_language=1", test="texpack-eu", needs=["eu", "textures"]),
+        scenario("texpack", *eu, "--set", "game_language=1", "--set", "texture_pack=false", test="texpack-off-eu",
+                 needs=["eu"]),
+        scenario("texpack", *eu, "--set", "game_language=1", "--set", "texture_pack_size=1024", test="texpack-1024-eu",
+                 needs=["eu", "textures"]),
         # the pack switched off and on while the game runs, and on in a game started without it
         scenario("texpack-live", needs=["textures"]),
         scenario("texpack-live-on", "--set", "texture_pack=false", needs=["textures"]),

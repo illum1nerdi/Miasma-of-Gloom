@@ -67,6 +67,11 @@
   picture in a `CastlevaniaCOD-PC-HD-extras` folder gives way to any other of the same name, wherever it is (the
   extras fill what a pack lacks, never its own art), and of two others the first by path is drawn, the same on
   Windows and Linux (`texpack-extras`).
+  `CV_TEXPACK_BINDS=1` has the telemetry's `texpack` say which textures the room's 3D draws drew since it
+  loaded, how many of them the pack matched and how many the renderer drew with its picture (`room`), and the largest
+  picture bound and at what size; `CV_TEXPACK_WATCH=<name>=<texture>-<palette>,...` follows those textures by name
+  (`watch.<name>`: draws, those with the picture bound since the pack was last switched, the picture and its sizes);
+  `CV_TEXPACK_BINDS=2` also logs each picture's first bind in a room.
 - `CV_MODS=<folder>` looks for the translations in that folder instead of `mods` beside the game (the suite's
   `translation`, `translation-nodub` and `translation-eu` play the Brazilian Portuguese pack from the folder
   `out\test\suite.json` names as `translation`). The game logs the pack's files as each is first read in place of

@@ -104,6 +104,7 @@ std::string TexturePackName(uint32_t data);  // texpack.cpp: the census's name o
 int RoomId();  // telemetry.cpp: map * 256 + room, -1 before the game has one
 void TexturePackCensusFlush();                                                           // texpack.cpp
 uint32_t TexturePackEpoch();  // texpack.cpp: moves on when the pack is switched on or off
+void TexturePackDrawn(uint32_t data, bool world);  // texpack.cpp: a draw bound that texture (CV_TEXPACK_BINDS)
 // the game's movies (movies.cpp): their frames from a movie pack's HD versions, and drawn larger
 void MoviesFrame(uint64_t presents);
 uint64_t MoviesReplace(const gpu::TextureDesc& d, const uint8_t* guest);
@@ -596,6 +597,7 @@ public:
     bool GuestPicture(const gpu::TextureDesc& d) override { return MoviesGuestPicture(d); }
 
     void Sampled(const gpu::TextureDesc& d, const gpu::Target* t, uint8_t, gpu::TexInfo&) override {
+        if (!t) TexturePackDrawn(d.data, d_.world);
         if (stage_ >= 0 && stage_ < 4) d_.stages[stage_] = {t, d.linear, float(d.width)};
         stage_ = -1;
         // a target the GPU drew: the frame, or a pass over it. One whose picture the CPU wrote is a picture (the
