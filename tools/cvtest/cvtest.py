@@ -50,7 +50,8 @@ A step plays one of
                                           the expressions see settings, shots and release as expects do, and prev
                                           is the state before the step; "why": "<expression>" (or the scenario's)
                                           is said with its value in the last state when it times out (where the
-                                          game was instead)
+                                          game was instead); "stable": n, the polls in a row it must hold (a page
+                                          settled: 1 by default)
   "sweep": {"maps": [m, ...]}             warps to every room of those maps (all when left out), from the room
                                           table the game wrote (rooms.json), and keeps a screenshot of each; a room
                                           that fails does not stop the sweep. "rooms": ["m.r", ...] warps to those
@@ -1167,16 +1168,17 @@ def judge_warnings(j, state, screen, cut=None):
 
 
 def poll_until(game, expr, timeout, poll, poll_by, state, settings=None, shots=None, extra=None, why=None,
-               deadline=None):
+               deadline=None, stable=1):
     """plays poll (or the poll_by entries whose expression holds) until expr holds; the state, seconds, an error.
     The expressions see the state after each poll, prev (the state before the first), and as a step's expects do,
     settings, shots (the run's shots so far) and extra (release). A timeout's error says why's value in the last
     state (where the game was instead: its screen, say); deadline (time.monotonic()) is the scenario's watchdog,
-    which ends the wait first when it comes before the timeout"""
+    which ends the wait first when it comes before the timeout. stable: the polls in a row expr must hold after
+    (a page settled, not one passed through)"""
     limit = time.monotonic() + timeout
     watchdog = deadline is not None and deadline < limit
     limit = min(limit, deadline) if deadline is not None else limit
-    seconds, prev = 0, state
+    seconds, prev, run = 0, state, 0
 
     def held(e, st):
         return holds(e, st, prev, {}, {}, settings, shots, extra)[0]
@@ -1188,7 +1190,8 @@ def poll_until(game, expr, timeout, poll, poll_by, state, settings=None, shots=N
                 break
         state, s, err = game.play(entries)
         seconds += s or 0
-        if err or held(expr, state):
+        run = run + 1 if not err and held(expr, state) else 0
+        if err or run >= stable:
             return state, seconds, err
         if time.monotonic() > limit:
             said = ""
@@ -1791,7 +1794,7 @@ def play_steps(game, scenario, settings, shots, run, results):
             state, seconds, err = poll_until(game, step["until"], step.get("timeout", 60), step.get("poll"),
                                              step.get("poll_by", []), prev, settings, screens,
                                              {"release": scenario.get("release") or "usa"},
-                                             step.get("why", scenario.get("why")), deadline)
+                                             step.get("why", scenario.get("why")), deadline, step.get("stable", 1))
         elif "route" in step:
             route = json.loads((ROUTES / f"{step['route']}.json").read_text())
             state, seconds, err, notes = play_route(game, route, step, prev,

@@ -20,7 +20,8 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
               value their median, a moved one registered; one frame twice or a capture missing fails the step;
               "play" played between the frames
   until       an until that never holds fails its step and stops the run; one on the settings, an earlier shot
-              (shots["<shot>"]) or the release holds as the same expect would (until saw no settings: always None)
+              (shots["<shot>"]) or the release holds as the same expect would (until saw no settings: always None);
+              "stable": 2 takes a page held two polls in a row, not one passed through
   watchdog    a scenario's "watchdog" ends an until waiting past it and fails it; a timed-out until says its "why"
 
 --cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
@@ -369,6 +370,14 @@ def case_until(cv, folder):
     if not ok:
         return ("an until on the settings, an earlier shot and the release did not hold where an expect would: "
                 + str(rows[-1]["errors"]))
+    # "stable": 2: a page passed through in one poll (the 2nd) is not taken; the 4th and 5th in a row are
+    pages = {1: "a", 2: "b", 3: "a", 4: "b", 5: "b", 6: "b"}
+    game = FakeGame(folder / "p", lambda n: dict(STATE, frame=100 + n, ui={"screen": pages.get(n, "b")}),
+                    pictures=picture(120))
+    ok, rows = steps(cv, game, {"steps": [{"until": "ui.screen == 'b'", "stable": 2, "timeout": 5,
+                                           "poll": "0f:wait:1f"}]}, folder / "p")
+    if not ok or rows[0]["state"]["frame"] != 105:
+        return f"an until with \"stable\": 2 did not wait for two polls in a row: {rows[0].get('state', {}).get('frame')}"
     return None
 
 
