@@ -144,7 +144,7 @@ def scenario(name, *args, test=None, quick=False, needs=(), before=None, env=Non
 # lockon and widescreen never share a game: the first-save route kills the Executioner lockon locks on to for good,
 # and once lockon has let him out of his wall that route is stuck in his corridor
 SESSIONS = {
-    "usa": ["newgame", "texpack", "texpack-live", "fps", "fps-uncapped", "stick", "widescreen", "route", "moai-off", "moai-on", "bot",
+    "usa": ["newgame", "texpack", "texpack-live", "fps", "fps-uncapped", "stick", "widescreen", "route", "moai-off", "moai-on",
             "buttons-xbox", "buttons-live", "shadow", "warp", "rooms", "keyboard", "speed", "menu-fit", "menu-scroll", "menu"],
     # ao plays in a game of its own: its regions are a new game's view of the courtyard (a session's warp back leaves
     # Hector by the fountain, its water scrolling where ao looks for still ground)
@@ -171,6 +171,7 @@ def tests():
         scenario("rooms", quick=True),
         scenario("rooms", *eu, test="rooms-eu"),
         scenario("bot"),
+        scenario("bot", *eu, "--set", "game_language=1", test="bot-eu", needs=["eu"]),
         scenario("route"),
         scenario("first-save"),
         # a save made by one release loads in the other, both ways
