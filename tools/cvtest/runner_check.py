@@ -12,6 +12,8 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
   retries     a click played again is counted (only warned of)
   kill        a game that does not close is killed: a failure in a test about closing ("clean_exit"), a warning
               in the report's end row elsewhere (said nowhere)
+  bars        a step's "bars": shots of a still scene registered (a moved one found, one with nothing to register
+              by not), a grille's bars strong over the sky between them, 1 without them
 
 --cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
 exit code is 1 if any is a gap. The kill case waits the 8 s cvtest gives a game to close.
@@ -209,8 +211,48 @@ def case_find(cv, folder):
     return None
 
 
+def bar_picture(shift=0, bars=True, plain=False):
+    """a scene of 128x72: a light block (the registration's edges) and three dark bars 2 pixels wide in rows 20 to
+    49, all moved right by shift; plain: one grey, nothing to register by"""
+    w, h = 128, 72
+    px = bytearray()
+    for y in range(h):
+        for x in range(w):
+            v = 100
+            if not plain and 10 + shift <= x < 30 + shift and 8 <= y < 60:
+                v = 200 if (x - shift) % 7 else 160
+            if bars and not plain and 20 <= y < 50 and (x - shift) in (60, 61, 70, 71, 80, 81):
+                v = 60
+            px += bytes((v, v, v, 255))
+    return w, h, bytes(px)
+
+
+def case_bars(cv, folder):
+    """a step's "bars": shots registered against a reference (one moved 2 pixels is found there, one with nothing to
+    register by is not), and the bars' contrast over the sky between them: strong with the bars, 1 without"""
+    pics = {1: bar_picture(), 2: bar_picture(2), 3: bar_picture(0, False), 4: bar_picture(plain=True)}
+    game = FakeGame(folder, lambda n: dict(STATE, frame=100 + n), pictures=lambda n: pics.get(n, pics[1]))
+    spec = {"ref": "a", "register": [0.0, 0.05, 0.4, 0.9], "search": 0.04, "band": [0.28, 0.69],
+            "at": [60 / 128, 70 / 128, 80 / 128], "half": 1 / 128, "seek": 1 / 128,
+            "sky": [[64 / 128, 66 / 128], [74 / 128, 76 / 128]]}
+    ok, rows = steps(cv, game, {"steps": [
+        {"press": "0f:wait:1f", "shot": "a"}, {"press": "0f:wait:1f", "shot": "b"},
+        {"press": "0f:wait:1f", "shot": "c"}, {"press": "0f:wait:1f", "shot": "d", "bars": {
+            "both": dict(spec, shots=["a", "b"]), "none": dict(spec, shots=["c"]), "lost": dict(spec, shots=["d"]),
+            "noref": dict(spec, ref="x", shots=["a"])},
+         "expect": [
+             "screen.bars.both.registered == 2 and screen.bars.both.frame[1].dx == 2 and screen.bars.both.low > 10",
+             "all(abs(o) <= 1 for o in screen.bars.both.offsets)",
+             "screen.bars.none.registered == 1 and screen.bars.none.low == 1",
+             "screen.bars.lost.registered == 0 and screen.bars.lost.low is None", "screen.bars.noref is None"]}]},
+        folder)
+    if not ok:
+        return "bars measured otherwise: " + str(rows[-1].get("screen", {}).get("bars")) + " " + str(rows[-1]["errors"])
+    return None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
-         ("retries", case_retries), ("kill", case_kill), ("find", case_find)]
+         ("retries", case_retries), ("kill", case_kill), ("find", case_find), ("bars", case_bars)]
 
 
 def main():

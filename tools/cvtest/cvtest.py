@@ -79,6 +79,18 @@ and may have
                                           and y ([lo, hi] as fractions of the window, the outermost 2% of them left
                                           out) and middle cx, cy; None when there are none (a HUD piece found where it
                                           was drawn)
+  "bars": {"<name>": {"shots": [...], "ref": "<shot>", "register": [x0, y0, x1, y1], "band": [y0, y1],
+            "at": [x, ...], "sky": [[x0, x1], ...]}}   thin upright shapes (a grille's bars) over several shots of a
+                                          scene held still (fractions of the window): each shot (this step's own
+                                          among them) registered against ref by the edges in "register" (the shift,
+                                          up to "search" 0.008 of the width, whose edges correlate best; under
+                                          "min_corr" 0.5 the shot is not registered), then per bar at "at" the mean
+                                          brightness step across its columns ("half" 0.003 either side) over that
+                                          across the "sky" columns between the bars, in the rows of "band" (each plus
+                                          a quarter step: no bar is 1): screen.bars.<name> has frames, registered,
+                                          frame (each shot's dx, dy, corr), bars (each bar's median over the shots),
+                                          offsets (from each bar's place to its strongest column, "seek" 0.0024),
+                                          contrast (their median) and low (the lowest); None without ref
   "click": "<control>" or [...]          clicks the in-game settings menu's controls first, by their names as it
                                           says where they are (CV_MENU_STATE, src/common/menu.cpp): made by the
                                           game as ImGui input (the live entry click=<control>), whatever window
@@ -600,6 +612,88 @@ def find(w, h, bgra, spec):
     xl, xh, yl, yh = xs[k], xs[-1 - k] + 1, ys[k], ys[-1 - k] + 1
     return {"n": len(xs), "x": [round(xl / w, 4), round(xh / w, 4)], "y": [round(yl / h, 4), round(yh / h, 4)],
             "cx": round((xl + xh) / 2 / w, 4), "cy": round((yl + yh) / 2 / h, 4)}
+
+
+def bar_rows(w, h, bgra, x0, y0, x1, y1):
+    """brightness (0 to 255) of the pixels x0..x1-1, y0..y1-1, row by row"""
+    rows = []
+    for y in range(y0, y1):
+        row = bgra[(y * w + x0) * 4:(y * w + x1) * 4]
+        rows.append([(row[k + 2] * 299 + row[k + 1] * 587 + row[k] * 114) / 1000 for k in range(0, len(row), 4)])
+    return rows
+
+
+def bar_edges(rows):
+    """the mean step to the right of each column over the rows, and the mean step down of each row"""
+    cols = [0.0] * (len(rows[0]) - 1)
+    down = []
+    for j, r in enumerate(rows):
+        for x in range(len(r) - 1):
+            cols[x] += abs(r[x + 1] - r[x])
+        if j + 1 < len(rows):
+            down.append(sum(abs(a - b) for a, b in zip(rows[j + 1], r)) / len(r))
+    return [c / len(rows) for c in cols], down
+
+
+def bar_shift(ref, cur, search):
+    """the shift of cur against ref (profiles) within +-search correlating them best (Pearson), and the correlation"""
+    best = (-2.0, 0)
+    for s in range(-search, search + 1):
+        a, b = ref[max(0, -s):len(ref) - max(0, s)], cur[max(0, s):len(cur) - max(0, -s)]
+        n = min(len(a), len(b))
+        a, b = a[:n], b[:n]
+        ma, mb = sum(a) / n, sum(b) / n
+        va, vb = sum((x - ma) ** 2 for x in a) ** 0.5, sum((x - mb) ** 2 for x in b) ** 0.5
+        c = sum((x - ma) * (y - mb) for x, y in zip(a, b)) / (va * vb) if va and vb else -1.0
+        if c > best[0]:
+            best = (c, s)
+    return best
+
+
+def bars(pictures, spec):
+    """a step's "bars" (the scenario format above): thin upright shapes over shots of a still scene, each shot
+    registered against spec["ref"] first; None without that picture"""
+    ref = pictures.get(spec["ref"])
+    if ref is None:
+        return None
+    w, h, _ = ref
+    px = lambda f, n: int(round(f * n))
+    rx0, ry0, rx1, ry1 = (px(f, n) for f, n in zip(spec["register"], (w, h, w, h)))
+    search = max(1, px(spec.get("search", 0.008), w))
+    rc, rr = bar_edges(bar_rows(*ref, rx0, ry0, rx1, ry1))
+    b0, b1 = px(spec["band"][0], h), px(spec["band"][1], h)
+    half, seek = px(spec.get("half", 0.003), w), px(spec.get("seek", 0.0024), w)
+    sky = [(px(a, w), px(b, w)) for a, b in spec["sky"]]
+    at = [px(x, w) for x in spec["at"]]
+    frames, per_bar, offsets = [], [[] for _ in at], [[] for _ in at]
+    for name in spec["shots"]:
+        pic = pictures.get(name)
+        if pic is None or pic[:2] != (w, h):
+            frames.append({"shot": name, "registered": False})
+            continue
+        cc, cr = bar_edges(bar_rows(*pic, rx0, ry0, rx1, ry1))
+        (cx, dx), (cy, dy) = bar_shift(rc, cc, search), bar_shift(rr, cr, search)
+        ok = min(cx, cy) >= spec.get("min_corr", 0.5)
+        frames.append({"shot": name, "registered": ok, "dx": dx, "dy": dy, "corr": round(min(cx, cy), 3)})
+        if not ok:
+            continue
+        lo = min([min(at) - half - seek] + [a for a, _ in sky]) + dx
+        hi = max([max(at) + half + seek] + [b for _, b in sky]) + dx + 2
+        g, _ = bar_edges(bar_rows(*pic, max(0, lo), max(0, b0 + dy), min(w, hi), min(h, b1 + dy)))
+        step = lambda x: g[x - max(0, lo)] if 0 <= x - max(0, lo) < len(g) else 0.0
+        between = [step(c + dx) for a, b in sky for c in range(a, b + 1)]
+        floor = sum(between) / len(between)
+        for i, x in enumerate(at):
+            x += dx
+            offsets[i].append(max(range(x - seek, x + seek + 1), key=step) - x)
+            on = sum(step(c) for c in range(x - half, x + half + 1)) / (2 * half + 1)
+            per_bar[i].append((on + 0.25) / (floor + 0.25))
+    median = lambda v: sorted(v)[len(v) // 2] if len(v) % 2 else sum(sorted(v)[len(v) // 2 - 1:len(v) // 2 + 1]) / 2
+    med = [round(median(v), 3) if v else None for v in per_bar]
+    good = [m for m in med if m is not None]
+    return {"frames": len(frames), "registered": sum(f["registered"] for f in frames), "frame": frames, "bars": med,
+            "offsets": [median(v) if v else None for v in offsets],
+            "contrast": round(median(good), 3) if good else None, "low": min(good) if good else None}
 
 
 # --- expressions over the state ---------------------------------------------------------------------------------
@@ -1561,6 +1655,8 @@ def play_steps(game, scenario, settings, shots, run, results):
                     screen["find"] = {k: find(*img, spec) for k, spec in step["find"].items()}
                 if step.get("shot"):
                     pictures[step["shot"]] = img
+                if step.get("bars"):
+                    screen["bars"] = {k: bars(pictures, spec) for k, spec in step["bars"].items()}
                 shot = shots / f"{i:03d}_{(step.get('shot') or 'step')}.png"
                 write_png(shot, *img)
                 if judge_model and step.get("judge", True):
