@@ -630,6 +630,19 @@ def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(errors="replace")
     args = sys.argv[1:]
+    # a word the suite does not know (--help, a mistyped flag) must not start a run: it prints the usage instead
+    known = {"--quick", "--list", "--no-packages", "--alone", "--linux", "--check"}
+    valued = {"--only", "--from", "--retry-failed"}
+    i = 0
+    while i < len(args):
+        if args[i] in valued and i + 1 < len(args):
+            i += 2
+        elif args[i] in known:
+            i += 1
+        else:
+            print(__doc__.split("\n\n")[1] if args[i] in ("--help", "-h") else f"suite.py: unknown argument {args[i]!r}\n\n"
+                  + __doc__.split("\n\n")[1])
+            return 0 if args[i] in ("--help", "-h") else 2
     if "--check" in args:
         return check()
     all_tests = tests()
