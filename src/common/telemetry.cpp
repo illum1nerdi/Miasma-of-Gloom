@@ -216,7 +216,7 @@ extern uint32_t g_sprint;       // keyboard.cpp
 extern bool g_sprint_stays;     // keyboard.cpp
 extern uint32_t g_speed_up;     // keyboard.cpp
 extern uint32_t g_evo_crystals;  // menu.cpp
-extern std::atomic<uint32_t> g_evo_taken, g_evo_added;  // game/hooks.cpp
+extern std::atomic<uint32_t> g_evo_taken, g_evo_added, g_evo_refused;  // game/hooks.cpp
 extern std::atomic<uint32_t> g_glows, g_last_glow_frame, g_glow_effects, g_glow_skipped, g_glow_attacks;  // game/hooks.cpp
 bool MenuOpen();         // menu.cpp
 float MenuScroll();      // menu.cpp
@@ -469,12 +469,14 @@ std::string GameStateJson() {
     // sprints (keyboard.cpp)
     out += ",\"sprint\":{\"setting\":" + std::to_string(g_sprint) + ",\"stays\":" + (g_sprint_stays ? "true" : "false") +
            ",\"active\":" + (SprintOn() ? "true" : "false") + "}";
-    // Evo Crystals (game/hooks.cpp): the setting, the crystals devils have taken and what they added, and each devil's
+    // Evo Crystals (game/hooks.cpp): the setting, the crystals devils have taken and what they added, those a test's
+    // CV_TEST_EVO_ONE_PICKUP refused, and each devil's
     // kind (its form: a new one when it evolves) and five counts: the records after Hector's (cv::kAttributes is his
     // +4), 0x238 bytes each, their count after the gold; a devil's kind at +4, its ID at +8, its counts at +0xA8
     out += ",\"evo\":{\"setting\":" + std::to_string(g_evo_crystals) + ",\"taken\":" +
            std::to_string(g_evo_taken.load(std::memory_order_relaxed)) + ",\"added\":" +
-           std::to_string(g_evo_added.load(std::memory_order_relaxed)) + ",\"devils\":[";
+           std::to_string(g_evo_added.load(std::memory_order_relaxed)) + ",\"refused\":" +
+           std::to_string(g_evo_refused.load(std::memory_order_relaxed)) + ",\"devils\":[";
     if (uint32_t count = 0; Read(cv::kGold + 4, count) && count <= 60) {
         for (uint32_t i = 1; i < count; i++) {
             uint32_t at = cv::kAttributes - 4 + i * 0x238, kind = 0, id = 0;

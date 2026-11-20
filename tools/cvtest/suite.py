@@ -233,9 +233,16 @@ def tests():
         scenario("hud-panel", needs=["save:user19eu"]),
         scenario("hud-panel", "--set", "translation=PTBR-PS2", test="hud-panel-ptbr",
                  needs=["save:user19eu", "translation"], env=folder_env("translation", "CV_MODS")),
-        # 1.13.0: one Evo Crystal from DJBLOPA's save (issue 18)
+        # 1.13.0: one Evo Crystal from DJBLOPA's save (issue 18), each setting on both releases; CV_TEST_EVO_ONE_PICKUP
+        # (the scenarios' env) lets only the first crystal add, so the crystals lying near it do not count
         scenario("evo-crystals-usa", "--set", "evo_crystals=1", needs=["save:user19eu"]),
+        scenario("evo-crystals-usa", "--set", "evo_crystals=2", test="evo-crystals-usa-2x", needs=["save:user19eu"]),
+        scenario("evo-crystals-usa", "--set", "evo_crystals=4", test="evo-crystals-usa-4x", needs=["save:user19eu"]),
         scenario("evo-crystals-usa", "--set", "evo_crystals=8", test="evo-crystals-usa-8x", needs=["save:user19eu"]),
+        scenario("evo-crystals", *eu, "--set", "game_language=1", "--set", "evo_crystals=1",
+                 needs=["eu", "save:user19eu"]),
+        scenario("evo-crystals", *eu, "--set", "game_language=1", "--set", "evo_crystals=2",
+                 test="evo-crystals-2x", needs=["eu", "save:user19eu"]),
         scenario("evo-crystals", *eu, "--set", "game_language=1", "--set", "evo_crystals=4",
                  test="evo-crystals-4x", needs=["eu", "save:user19eu"]),
         scenario("evo-crystals", *eu, "--set", "game_language=1", "--set", "evo_crystals=8",

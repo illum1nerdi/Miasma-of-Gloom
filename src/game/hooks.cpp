@@ -230,8 +230,17 @@ X86_FUNC(CV_HOOK(CV_LAMENT_FLAG)) {
 // its evolution is looked at after that (sub_00151A20). A crystal the summoned devil takes adds 1 to its kind's count;
 // with evo_crystals at 2, 4 or 8 it adds that many, so an evolution that wants 70 or 100 of a kind comes sooner. What
 // takes crystals away, and Hector's own attributes of those numbers, are left alone. g_evo_taken and g_evo_added count
-// them for tests (telemetry.cpp)
-std::atomic<uint32_t> g_evo_taken{0}, g_evo_added{0};
+// them for tests (telemetry.cpp). CV_TEST_EVO_ONE_PICKUP=1, a test's fixture: once a crystal has been taken, a later
+// one adds 0 (the game's add and its evolution check still run, and change nothing), so a test sees exactly one pickup
+// however many crystals lie about; g_evo_refused counts those. Nothing changes without it.
+std::atomic<uint32_t> g_evo_taken{0}, g_evo_added{0}, g_evo_refused{0};
+
+namespace {
+const bool kEvoOnePickup = [] {
+    const char* v = std::getenv("CV_TEST_EVO_ONE_PICKUP");
+    return v && std::atoi(v) == 1;
+}();
+}  // namespace
 
 X86_EXTERN_FUNC(CV_ORIGINAL(CV_ADD_ATTRIBUTE));
 X86_FUNC(CV_HOOK(CV_ADD_ATTRIBUTE)) {
@@ -240,7 +249,14 @@ X86_FUNC(CV_HOOK(CV_ADD_ATTRIBUTE)) {
     std::memcpy(&who, base + ctx.esp + 4, 4);
     std::memcpy(&attribute, base + ctx.esp + 8, 4);
     std::memcpy(&amount, base + ctx.esp + 12, 4);
-    if (who != 0 && attribute >= 0x29 && attribute <= 0x2D && amount > 0) {
+    if (who != 0 && attribute >= 0x29 && attribute <= 0x2D && amount > 0 && kEvoOnePickup &&
+        g_evo_taken.load(std::memory_order_relaxed) >= 1) {
+        uint32_t n = g_evo_refused.fetch_add(1, std::memory_order_relaxed) + 1;
+        LOGR("evo: crystal %u refused (CV_TEST_EVO_ONE_PICKUP): devil %u, attribute 0x%X, %d, frame %u", n, who, attribute,
+             amount, d3d::Swaps());
+        amount = 0;
+        std::memcpy(base + ctx.esp + 12, &amount, 4);
+    } else if (who != 0 && attribute >= 0x29 && attribute <= 0x2D && amount > 0) {
         int32_t times = g_evo_crystals == 2 || g_evo_crystals == 4 || g_evo_crystals == 8 ? int32_t(g_evo_crystals) : 1;
         amount = std::min(amount * times, 999);
         std::memcpy(base + ctx.esp + 12, &amount, 4);
