@@ -1,7 +1,8 @@
 """A release installed and played as a player would: what works on a PC with the build tools should work on one with
 nothing but Windows.
 
-usage: python -I tools/cvtest/install.py <release.zip> <game> [<scenario.json>] [--keep]
+usage: python -I tools/cvtest/install.py <release.zip, or a build folder> <game> [<scenario.json>] [--mods <folder>]
+                                        [--keep]
 On Linux (from WSL too) the release is the .tar.xz of tools/linux/release.sh, installed into /tmp; each ELF file's
 libraries are checked to be in lib beside it or a part of any desktop Linux, and none to want a glibc newer than the
 release's build machine has (2.35); the copy is linked into assets with a symbolic link.
@@ -17,6 +18,11 @@ else copied). Then
   - the scenario plays (scenarios/newgame.json by default), as cvtest.py plays it
 The report is cvtest's, in out/test/install-<scenario>-<time>, the checks and the first start before the steps.
 The install is deleted after a run that passed, unless --keep.
+
+A build folder in place of the zip: its programs and both releases' game code (built: no first start builds it)
+copied into the install, without the package's checks. --mods <folder>: the packs of a mods folder (a fan translation)
+put in mods beside the game, which the game finds there by itself. XBE_MUTE set here passes to the game (no sound
+out of the PC's speakers); none of this PC's other XBE_ and CV_ settings do.
 """
 import json
 import os
@@ -155,6 +161,33 @@ def put_game(game, assets):
         place(game, assets / game.name)
 
 
+def put_mods(mods, pkg):
+    """a mods folder's packs into mods beside the game, as a player unpacks one there (hard links, else copies; on
+    Linux each pack's folder a symbolic link): the game finds them itself, no CV_MODS"""
+    (pkg / "mods").mkdir(exist_ok=True)
+    for pack in (p for p in mods.iterdir() if p.is_dir()):
+        if cvtest.LINUX:
+            (pkg / "mods" / pack.name).symlink_to(pack)
+        else:
+            put_game(pack, pkg / "mods" / pack.name)
+
+
+def from_build(build, root):
+    """a build folder's programs as a package's, in root/CastlevaniaCOD-PC: both releases' executables and game code
+    (built already: no first start builds it), the launcher, its fonts and lib folders. The package's own checks (its
+    contents, each DLL's) are the release package's, not made here"""
+    pkg = root / "CastlevaniaCOD-PC"
+    (pkg / "assets").mkdir(parents=True)
+    (pkg / "textures").mkdir()
+    for f in build.iterdir():
+        if f.is_file() and (f.suffix.lower() in (".exe", ".dll", ".so")
+                            or f.name in ("Castlevania", "CastlevaniaEU", "CastlevaniaLauncher")):
+            shutil.copy2(f, pkg / f.name)  # dates kept: an executable takes a game code not older than itself
+        elif f.is_dir() and f.name in ("fonts", "lib"):
+            shutil.copytree(f, pkg / f.name)
+    return pkg
+
+
 
 
 # --- Linux ------------------------------------------------------------------------------------------------------
@@ -255,18 +288,24 @@ def check_contents_linux(pkg):
             "errors": errors, "warnings": []}
 
 
-def main_linux(release, game, scenario):
-    root = Path("/tmp") / f"cvtest-install-{time.strftime('%Y%m%d-%H%M%S')}"
-    with tarfile.open(release) as tf:
-        tf.extractall(root, filter="tar")
-    exes = list(root.rglob("Castlevania"))
-    exes = [e for e in exes if e.is_file()]
-    if len(exes) != 1:
-        print(f"{release} has {len(exes)} Castlevania")
-        return None, None
-    pkg = exes[0].parent
+def main_linux(release, game, scenario, mods=None):
+    root = Path(tempfile.gettempdir()) / f"cvtest-install-{time.strftime('%Y%m%d-%H%M%S')}"  # /tmp, or TMPDIR
+    if release.is_dir():
+        pkg = from_build(release, root)
+        checks = []
+    else:
+        with tarfile.open(release) as tf:
+            tf.extractall(root, filter="tar")
+        exes = list(root.rglob("Castlevania"))
+        exes = [e for e in exes if e.is_file()]
+        if len(exes) != 1:
+            print(f"{release} has {len(exes)} Castlevania")
+            return None, None
+        pkg = exes[0].parent
+        checks = [check_contents_linux(pkg), check_package_linux(pkg)]
     print(f"installed into {pkg}")
-    checks = [check_contents_linux(pkg), check_package_linux(pkg)]
+    if mods:
+        put_mods(mods, pkg)
     if game.is_dir():
         for e in game.iterdir():
             (pkg / "assets" / e.name).symlink_to(e)
@@ -279,6 +318,8 @@ def main_linux(release, game, scenario):
     env = {k: os.environ[k] for k in ("HOME", "USER", "LANG", "XDG_RUNTIME_DIR", "PULSE_SERVER", "VK_DRIVER_FILES",
                                       "VK_ICD_FILENAMES", "GALLIUM_DRIVER", "SDL_AUDIODRIVER") if k in os.environ}
     env["PATH"] = "/usr/local/bin:/usr/bin:/bin"
+    if os.environ.get("XBE_MUTE"):
+        env["XBE_MUTE"] = os.environ["XBE_MUTE"]
     checks.append(check_fonts(pkg / "CastlevaniaLauncher", env))
     if json.loads(scenario.read_text(encoding="utf-8")).get("vendor"):
         checks.append(download_dlss(pkg / "CastlevaniaLauncher", env))
@@ -287,14 +328,15 @@ def main_linux(release, game, scenario):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    mods = Path(sys.argv[sys.argv.index("--mods") + 1]).resolve() if "--mods" in sys.argv else None
+    args = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] != "--mods"]
     if len(args) < 2:
         print(__doc__)
         return 2
     release, game = Path(args[0]).resolve(), Path(args[1]).resolve()
     scenario = Path(args[2]).resolve() if len(args) > 2 else Path(__file__).resolve().parent / "scenarios" / "newgame.json"
     if cvtest.LINUX:
-        ok, root = main_linux(release, game, scenario)
+        ok, root = main_linux(release, game, scenario, mods)
         if ok is None:
             return 1
         if ok and "--keep" not in sys.argv:
@@ -309,19 +351,27 @@ def main():
             if (up / kind).is_dir():
                 print(f"{up / kind} would be found by the installed game; set TEMP to another folder")
                 return 2
-    with zipfile.ZipFile(release) as z:
-        z.extractall(root)
-    exes = list(root.rglob("Castlevania.exe"))
-    if len(exes) != 1:
-        print(f"{release} has {len(exes)} Castlevania.exe")
-        return 1
-    pkg = exes[0].parent
+    if release.is_dir():
+        pkg = from_build(release, root)
+        checks = []
+    else:
+        with zipfile.ZipFile(release) as z:
+            z.extractall(root)
+        exes = list(root.rglob("Castlevania.exe"))
+        if len(exes) != 1:
+            print(f"{release} has {len(exes)} Castlevania.exe")
+            return 1
+        pkg = exes[0].parent
+        checks = [check_contents(pkg), check_package(pkg)]
     print(f"installed into {pkg}")
-    checks = [check_contents(pkg), check_package(pkg)]
     put_game(game, pkg / "assets")
+    if mods:
+        put_mods(mods, pkg)
     env = {k: os.environ[k] for k in WINDOWS_VARS if k in os.environ}
     windows = os.environ.get("SystemRoot", r"C:\Windows")
     env["PATH"] = ";".join([str(SYSTEM32), windows, str(SYSTEM32 / "Wbem"), str(SYSTEM32 / "WindowsPowerShell" / "v1.0")])
+    if os.environ.get("XBE_MUTE"):
+        env["XBE_MUTE"] = os.environ["XBE_MUTE"]
     checks.append(check_fonts(pkg / "CastlevaniaLauncher.exe", env))
     ok = cvtest.run(str(scenario), None, False, install=pkg, env=env, checks=checks)
     if ok and "--keep" not in sys.argv:

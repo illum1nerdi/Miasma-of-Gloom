@@ -158,6 +158,15 @@ def empty_shader_cache():
     shutil.rmtree(OUT / "shader-cache" / "suite", ignore_errors=True)
 
 
+def extract_eu_folder():
+    """the European disc's files in out/test/eu-folder (default.xbe with its data, movie and sound), as build.bat
+    extracts a disc image (tools/extract_iso.ps1), once"""
+    eu = discs().get("eu")
+    if eu and not (OUT / "eu-folder" / "default.xbe").is_file():
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                        str(REPO / "tools" / "extract_iso.ps1"), str(eu), str(OUT / "eu-folder")], check=True)
+
+
 def tests():
     """the suite, in the order it runs: the dev build's scenarios, then the packages"""
     eu = ["--release", "eu"]
@@ -588,6 +597,20 @@ def tests():
         {"name": "install-usa", "cmd": [str(HERE / "install.py"), pkgs, str(d.get("usa", ""))], "quick": True,
          "needs": ["package", "usa"]},
         {"name": "install-eu", "cmd": [str(HERE / "install.py"), pkgs, str(d.get("eu", ""))], "needs": ["package", "eu"]},
+        # the European release from its extracted files and from the whole disc, played in German: Castlevania hands
+        # it to CastlevaniaEU, whose own match is the European xbe, and the German file's message shows
+        {"name": "install-eu-folder", "cmd": [str(HERE / "install.py"), pkgs, str(OUT / "eu-folder"),
+                                              str(HERE / "scenarios" / "installed-eu-folder.json")],
+         "needs": ["package", "eu"], "before": extract_eu_folder, "platforms": ["windows"]},
+        {"name": "install-eu-de", "cmd": [str(HERE / "install.py"), pkgs, str(d.get("eu", "")),
+                                          str(HERE / "scenarios" / "installed-eu-disc.json")], "needs": ["package", "eu"]},
+        # the Brazilian Portuguese pack in mods beside the installed game, found there (no CV_MODS), its words shown;
+        # and chosen in the launcher (in Russian, its own language), Play: the game plays with it
+        {"name": "install-ptbr", "cmd": [str(HERE / "install.py"), pkgs, str(d.get("usa", "")),
+                                         str(HERE / "scenarios" / "installed-ptbr.json"), "--mods",
+                                         str(folder("translation") or "")], "needs": ["package", "usa", "translation"]},
+        {"name": "launcher-ptbr", "cmd": [str(HERE / "launcher_play.py"), pkgs, str(d.get("usa", "")),
+                                          str(folder("translation") or "")], "needs": ["package", "usa", "translation"]},
         # Linux: NVIDIA DLSS's files downloaded by the installed launcher, the bridge to NGX built by the package's own
         # clang and ld.lld, then played (DLSS where NVIDIA's driver is, else AMD FSR in its place)
         {"name": "install-dlss", "cmd": [str(HERE / "install.py"), pkgs, str(d.get("usa", "")),

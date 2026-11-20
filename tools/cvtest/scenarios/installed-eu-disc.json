@@ -1,0 +1,21 @@
+{
+ "name": "installed-eu-disc",
+ "after": "pctext.json",
+ "release": "eu",
+ "settings": {
+  "game_language": 3
+ },
+ "note": "The European release installed from a whole disc's image (the redump of the dual-layer disc, its game partition at 0xFD90000), played in German: install.py <package or build> <European whole disc .iso> scenarios/installed-eu-disc.json. As installed-eu-folder.json, the image in place of the folder: handed to CastlevaniaEU, whose own match is the image's xbe with the European SHA-1; then the German no-data message from global2eg.dar (pctext.json's steps).",
+ "steps": [
+  {
+   "press": "0f:wait:2f",
+   "note": "the final executable: CastlevaniaEU's own match of the image's xbe, after one handover",
+   "expect": [
+    "len(found(runlog, r'^Game: default\\.xbe in .*, sha1 b1910aaa4897cc9ca9627190289bf18d6a0943bd, the release of another executable$')) == 1",
+    "len(found(runlog, r'^Game: another release.s, handed to CastlevaniaEU(\\.exe)?$')) == 1",
+    "[l for l in runlog if l.startswith('Game: ')][-1].endswith(', sha1 b1910aaa4897cc9ca9627190289bf18d6a0943bd')",
+    "len(found(runlog, r'^Game: default\\.xbe in .*\\.iso, sha1 b1910aaa4897cc9ca9627190289bf18d6a0943bd$')) == 1"
+   ]
+  }
+ ]
+}

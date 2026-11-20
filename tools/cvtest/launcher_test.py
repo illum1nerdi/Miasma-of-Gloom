@@ -320,7 +320,8 @@ def setup(release, kind):
     """the release installed as a player installs it, in TEMP or /tmp (cvtest-<kind>-<time>): its folder there, the
     package's folder in it, the environment of a desktop session alone, and how a copy of the game goes into its
     assets (a hard link or copy on Windows, a symbolic link on Linux); None where the game would find this PC's"""
-    root = (Path("/tmp") if LINUX else Path(tempfile.gettempdir()).resolve()) / f"cvtest-{kind}-{time.strftime('%Y%m%d-%H%M%S')}"
+    # TEMP's on Windows, /tmp (or TMPDIR) on Linux
+    root = Path(tempfile.gettempdir()).resolve() / f"cvtest-{kind}-{time.strftime('%Y%m%d-%H%M%S')}"
     if not LINUX:  # the game looks for assets up to six folders above it: none of this PC's on the way
         for up in list(root.parents)[:6]:
             if (up / "assets").is_dir():

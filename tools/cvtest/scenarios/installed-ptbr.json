@@ -1,0 +1,23 @@
+{
+ "name": "installed-ptbr",
+ "after": "pctext.json",
+ "settings": {
+  "translation": "PTBR-PS2"
+ },
+ "note": "The USA release installed with the Brazilian Portuguese pack in mods beside the game, as a player unpacks it there, and chosen (translation = PTBR-PS2): install.py <package or build> <USA disc> scenarios/installed-ptbr.json --mods <a mods folder with PTBR-PS2>. No CV_MODS: the game finds the pack in its own mods folder. Castlevania.exe plays the USA disc itself (no handover; the USA xbe, as it is or its certificate put back), opens the pack (its files and its catalog's texts, the string table English and so translated), and pctext.json's steps read the PT-BR cell: the catalog's text 1631 in the port's Brazilian Portuguese PC words and the load page's header without the PS2's slot labels. The pack missing from mods fails (the game as it is, the English PC message).",
+ "steps": [
+  {
+   "press": "0f:wait:2f",
+   "note": "the USA executable played its own disc, and the pack was found beside it and read",
+   "expect": [
+    "not found(runlog, 'handed to')",
+    "len([l for l in runlog if l.startswith('Game: ')]) == 1",
+    "len(found(runlog, r'^Game: default\\.xbe in .*, sha1 423bc19b7ced263570dce5e7cd5d81954dfbe13c$')) + len(found(runlog, r'^Game: default\\.xbe in .*, sha1 [0-9a-f]{40}, this release with its certificate patched, put back$')) == 1",
+    "not found(runlog, r'^translation: PTBR-PS2 is not in ')",
+    "len(found(runlog, r'^translation: PTBR-PS2, [1-9]\\d* files in place of the disc.s \\(voices its own, \\d+ of them\\), [1-9]\\d* texts$')) == 1",
+    "len(found(runlog, r'^translation: the string table at 0x[0-9A-F]+, English: translated$')) > 0",
+    "len(found(runlog, r'^translation: data\\\\global2ue\\.dar from the pack$')) == 1"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "name": "installed-eu-folder",
+ "after": "pctext.json",
+ "release": "eu",
+ "settings": {
+  "game_language": 3
+ },
+ "note": "The European release installed from its extracted disc (default.xbe with its data, movie and sound folders in assets), played in German: install.py <package or build> <extracted European disc> scenarios/installed-eu-folder.json. Castlevania.exe, which a player starts, finds the European xbe in assets and hands the game to CastlevaniaEU, the release that plays it (the log: the folder's xbe first as the release of another executable, then handed over, then the same folder's xbe with the European SHA-1 and nothing after it, the final executable's own match); pctext.json's steps then read the German no-data message from the German file the game loaded (global2eg.dar). The USA disc in its place, which plays itself in English, fails.",
+ "steps": [
+  {
+   "press": "0f:wait:2f",
+   "note": "the final executable: CastlevaniaEU's own match of the folder's xbe, after one handover",
+   "expect": [
+    "len(found(runlog, r'^Game: default\\.xbe in .*, sha1 b1910aaa4897cc9ca9627190289bf18d6a0943bd, the release of another executable$')) == 1",
+    "len(found(runlog, r'^Game: another release.s, handed to CastlevaniaEU(\\.exe)?$')) == 1",
+    "[l for l in runlog if l.startswith('Game: ')][-1].endswith(', sha1 b1910aaa4897cc9ca9627190289bf18d6a0943bd')",
+    "len(found(runlog, r'^Game: default\\.xbe in [^,]*[\\\\/]assets, sha1 b1910aaa4897cc9ca9627190289bf18d6a0943bd$')) == 1",
+    "not found(runlog, r'^Game: default\\.xbe in .*\\.iso, ')"
+   ]
+  }
+ ]
+}
