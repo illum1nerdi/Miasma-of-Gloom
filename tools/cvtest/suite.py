@@ -388,6 +388,9 @@ def tests():
         scenario("movie-brightness", "--release", "eu", test="movie-brightness-eu"),
         # 1.14.1 (issue 32): a movie's subtitles down with its picture's bottom edge (the European release in Spanish)
         scenario("subtitles", "--release", "eu"),
+        # and the other European languages with subtitles: German, French, Italian (their own opening crawl too)
+        *(scenario("subtitles", *eu, "--set", f"game_language={language}", test=f"subtitles-eu-{code}", needs=["eu"])
+          for code, language in (("de", 3), ("fr", 4), ("it", 6))),
         # 1.11.1: the volumes, the whole sound and the music and the sound effects apart (issue 24)
         scenario("volume"),
         scenario("surface", needs=["materials"], env=folder_env("materials", "CV_TEXTURES")),
