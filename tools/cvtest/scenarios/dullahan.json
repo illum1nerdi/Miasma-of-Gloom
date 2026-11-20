@@ -6,8 +6,11 @@
     {"press": "0:warp=9.14,10f:wait:20f", "note": "into the Dullahan's room: its entrance plays"},
     {"until": "map == 9 and room == 14 and player.active and not loading and not modal and not cutscene", "timeout": 90,
      "poll": "0:heal,30f:wait", "poll_by": [["cutscene", "0:start,45f:wait"], ["menu", "0:b,30f:wait"]], "shot": "arena"},
+    {"until": "boss.glows > prev.boss.glows", "poll": "0:heal,0f:wait:10f", "timeout": 240, "shot": "glow",
+     "expect": ["map == 9 and room == 14", "boss.last_glow_frame > shots['arena'].state.frame", "player.active"]},
     {"until": "frame >= prev.frame + 9000", "poll": "0:heal,0f:wait:10f", "timeout": 240, "shot": "fought",
      "note": "150 s of its attacks, Hector healed every 10 frames",
-     "expect": ["map == 9 and room == 14", "player.active", "found(runlog, r\"a boss's health bar up\")"]}
+     "expect": ["map == 9 and room == 14", "player.active", "found(runlog, r\"a boss's health bar up\")",
+                "frame >= shots['glow'].state.frame + 9000"]}
   ]
 }
