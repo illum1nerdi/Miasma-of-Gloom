@@ -131,10 +131,11 @@ namespace {
 // for tests (telemetry.cpp: "wide"): the lock-on marker as last drawn (the HUD's sheet at a point of the world) and
 // the HUD as the last whole frame that drew it had it (its sheet's widest draw, the health bar's frame: read halfway
 // through a frame, the bar may not be drawn yet), each on the console frame, its move across in clip space and the
-// frame it was drawn in
+// frame it was drawn in, and the Name of that draw's texture (which language's sheet it was: kHudSheet)
 struct Seen2D {
     uint64_t frame = 0;
     float x0 = 0, x1 = 0, move = 0;
+    uint64_t sheet = 0;
 };
 std::mutex g_seen_m;
 Seen2D g_marker, g_hud;
@@ -1026,10 +1027,10 @@ public:
         if (back_buffer_ && HudSheet(d_.name) && !d_.x.Empty() && !boss_bar) {
             if (d_.at_point) {
                 std::lock_guard lock(g_seen_m);
-                g_marker = {frame_, d_.x.lo, d_.x.hi, ext[3]};
+                g_marker = {frame_, d_.x.lo, d_.x.hi, ext[3], d_.name};
                 g_frame = frame_;
             } else if (hud_seen_.frame != frame_ || d_.x.hi - d_.x.lo >= hud_seen_.x1 - hud_seen_.x0) {
-                hud_seen_ = {frame_, d_.x.lo, d_.x.hi, ext[3]};
+                hud_seen_ = {frame_, d_.x.lo, d_.x.hi, ext[3], d_.name};
             }
         }
         // CV_WIDE_TRACE=<n>: every draw of a frame in n, the target it goes into ("device": the back buffer)
@@ -2027,19 +2028,20 @@ private:
 
 }  // namespace
 
-// "wide" for telemetry.cpp: {"marker": {"x": [lo, hi], "move": m, "ago": frames since drawn}, "hud": {...}}, each
-// once drawn, and "sky": the frame before's draws of a sky given back the room's own fog, those held back, the doors'
-// arrows held back (parked past the far plane) and the doors' arrows drawn; "apart": the frame before's pictures of
-// the 3D drawn apart laid over the whole frame, at the screen's shape and squeezed
+// "wide" for telemetry.cpp: {"marker": {"x": [lo, hi], "move": m, "ago": frames since drawn, "sheet": that draw's
+// texture's Name, 16 lowercase hex digits}, "hud": {...}}, each once drawn, and "sky": the frame before's draws of a
+// sky given back the room's own fog, those held back, the doors' arrows held back (parked past the far plane) and the
+// doors' arrows drawn; "apart": the frame before's pictures of the 3D drawn apart laid over the whole frame, at the
+// screen's shape and squeezed
 std::string WideJson() {
     std::lock_guard lock(g_seen_m);
     std::string out;
     for (auto [name, seen] : {std::pair{"marker", &g_marker}, std::pair{"hud", &g_hud}}) {
         if (!seen->frame) continue;
-        char b[160];
-        std::snprintf(b, sizeof(b), "%s\"%s\":{\"x\":[%.1f,%.1f],\"move\":%.4f,\"ago\":%llu}",
+        char b[192];
+        std::snprintf(b, sizeof(b), "%s\"%s\":{\"x\":[%.1f,%.1f],\"move\":%.4f,\"ago\":%llu,\"sheet\":\"%016llx\"}",
                       out.empty() ? "" : ",", name, seen->x0, seen->x1, seen->move,
-                      (unsigned long long)(g_frame - seen->frame));
+                      (unsigned long long)(g_frame - seen->frame), (unsigned long long)seen->sheet);
         out += b;
     }
     if (g_frame) {
