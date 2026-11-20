@@ -465,6 +465,12 @@ def tests():
         *(scenario("translation-name", *eu, "--set", f"game_language={language}", "--set", "translation=PTBR-PS2",
                    test=f"translation-name-eu-{code}", needs=["translation", "eu"], env=folder_env("translation", "CV_MODS"))
           for code, language in (("en", 1), ("de", 3), ("fr", 4), ("es", 5), ("it", 6))),
+        # the map screen's area name read whole with it (the pack's Spanish-layout pictures cut as that layout wants),
+        # and as it is in the USA release and the European one in German
+        scenario("translation-map", "--set", "translation=PTBR-PS2", test="translation-map-ptbr", needs=["translation"],
+                 env=folder_env("translation", "CV_MODS")),
+        scenario("translation-map", test="translation-map-usa"),
+        scenario("translation-map", *eu, "--set", "game_language=3", test="translation-map-eu-de", needs=["eu"]),
         # 1.15: its status page says Destreza, Maldição and Gelo, the pack's sprite table put right as it is read
         scenario("status-labels-ptbr", needs=["translation"], env=folder_env("translation", "CV_MODS")),
         # 1.10.1: the Dullahan's fight (the Infinite Corridor's boss) in both releases: the European one closed at
