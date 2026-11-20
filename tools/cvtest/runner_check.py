@@ -188,8 +188,29 @@ def case_kill(cv, folder):
     return None
 
 
+def case_find(cv, folder):
+    """a step's "find": the bounds of a colour in a box, as fractions of the window; none of it, None"""
+    w, h = 64, 36
+    px = bytearray()
+    for y in range(h):
+        for x in range(w):
+            px += bytes((40, 40, 200, 255)) if 8 <= x < 24 and 9 <= y < 27 else bytes((90, 90, 90, 255))
+    game = FakeGame(folder, [dict(STATE, frame=110)], pictures=(w, h, bytes(px)))
+    red = {"min": [150, 0, 0], "max": [255, 80, 80]}
+    ok, rows = steps(cv, game, {"steps": [{"press": "0f:wait:10f", "find": {
+        "red": dict(red, box=[0, 0, 0.5, 1]), "none": dict(red, box=[0.5, 0, 1, 1]),
+        "lead": {"box": [0, 0, 1, 1], "lead": ["r", 150]}, "nolead": {"box": [0, 0, 1, 1], "lead": ["r", 161]}},
+        "expect": [
+        "screen.find.red.x == [0.125, 0.375] and screen.find.red.y == [0.25, 0.75]",
+        "screen.find.red.cx == 0.25 and screen.find.red.n == 288", "screen.find.none is None",
+        "screen.find.lead.n == 288 and screen.find.nolead is None"]}]}, folder)
+    if not ok:
+        return "find measured otherwise: " + str(rows[-1].get("screen", {}).get("find")) + " " + str(rows[-1]["errors"])
+    return None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
-         ("retries", case_retries), ("kill", case_kill)]
+         ("retries", case_retries), ("kill", case_kill), ("find", case_find)]
 
 
 def main():

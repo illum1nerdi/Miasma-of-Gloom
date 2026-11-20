@@ -72,6 +72,13 @@ and may have
   "differs": {"<name>": ["<shot>", x0, y0, x1, y1]}   the mean brightness difference (0 to 255) of those parts from
                                           the same parts of an earlier step's shot: screen.differs.<name> (the same
                                           picture 0)
+  "find": {"<name>": {"box": [x0, y0, x1, y1], "min": [r, g, b], "max": [r, g, b], "lead": ["g", 30]}}   the
+                                          pixels of those parts whose colour lies within min..max (each of red, green
+                                          and blue, 0 to 255) and, with "lead", whose named channel is over each of the
+                                          other two by that much: screen.find.<name> has their count n, their bounds x
+                                          and y ([lo, hi] as fractions of the window, the outermost 2% of them left
+                                          out) and middle cx, cy; None when there are none (a HUD piece found where it
+                                          was drawn)
   "click": "<control>" or [...]          clicks the in-game settings menu's controls first, by their names as it
                                           says where they are (CV_MENU_STATE, src/common/menu.cpp): made by the
                                           game as ImGui input (the live entry click=<control>), whatever window
@@ -564,6 +571,35 @@ def seams(w, h, bgra, box):
     ordered = sorted(steps)
     median = max(ordered[len(ordered) // 2], rows * 500)  # half a brightness level a row at least: a flat box is 0
     return round(ordered[-1] / median, 2)
+
+
+def find(w, h, bgra, spec):
+    """the pixels in spec["box"] (fractions of the window) whose colour lies within spec["min"]..spec["max"] (red,
+    green, blue) and, with spec["lead"] = [channel, by], whose channel ("r", "g" or "b") is over each of the other two
+    by that much: their count, bounds (fractions, the outermost 2% of them on each side left out, so a stray pixel
+    moves nothing) and middle; None for none"""
+    x0, y0, x1, y1 = (round(f * n) for f, n in zip(spec["box"], (w, h, w, h)))
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
+    lo, hi = spec.get("min", (0, 0, 0)), spec.get("max", (255, 255, 255))
+    lead, by = spec.get("lead", ("r", -255))
+    lead = {"r": 2, "g": 1, "b": 0}[lead]
+    others = [c for c in (0, 1, 2) if c != lead]
+    xs, ys = [], []
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            i = (y * w + x) * 4
+            if (lo[0] <= bgra[i + 2] <= hi[0] and lo[1] <= bgra[i + 1] <= hi[1] and lo[2] <= bgra[i] <= hi[2] and
+                    bgra[i + lead] - max(bgra[i + others[0]], bgra[i + others[1]]) >= by):
+                xs.append(x)
+                ys.append(y)
+    if not xs:
+        return None
+    xs.sort()
+    ys.sort()
+    k = len(xs) // 50
+    xl, xh, yl, yh = xs[k], xs[-1 - k] + 1, ys[k], ys[-1 - k] + 1
+    return {"n": len(xs), "x": [round(xl / w, 4), round(xh / w, 4)], "y": [round(yl / h, 4), round(yh / h, 4)],
+            "cx": round((xl + xh) / 2 / w, 4), "cy": round((yl + yh) / 2 / h, 4)}
 
 
 # --- expressions over the state ---------------------------------------------------------------------------------
@@ -1521,6 +1557,8 @@ def play_steps(game, scenario, settings, shots, run, results):
                     screen["seams"] = {k: seams(*img, box) for k, box in step["seams"].items()}
                 if step.get("differs"):
                     screen["differs"] = {k: differs(*img, pictures.get(v[0]), v[1:]) for k, v in step["differs"].items()}
+                if step.get("find"):
+                    screen["find"] = {k: find(*img, spec) for k, spec in step["find"].items()}
                 if step.get("shot"):
                     pictures[step["shot"]] = img
                 shot = shots / f"{i:03d}_{(step.get('shot') or 'step')}.png"
