@@ -291,6 +291,18 @@ def tests():
         # in a game of its own: Hector's level up comes from the knights only at his first level (a session's game may
         # have him at his second)
         scenario("hud-levelup"),
+        scenario("hud-levelup", "--set", "translation=PTBR-PS2", test="hud-levelup-ptbr",
+                 needs=["translation"], env=folder_env("translation", "CV_MODS")),
+        scenario("hud-levelup", *eu, "--set", "game_language=1", test="hud-levelup-eu",
+                 needs=["eu"]),
+        scenario("hud-levelup", *eu, "--set", "game_language=3", test="hud-levelup-eu-de",
+                 needs=["eu"]),
+        scenario("hud-levelup", *eu, "--set", "game_language=4", test="hud-levelup-eu-fr",
+                 needs=["eu"]),
+        scenario("hud-levelup", *eu, "--set", "game_language=5", test="hud-levelup-eu-es",
+                 needs=["eu"]),
+        scenario("hud-levelup", *eu, "--set", "game_language=6", test="hud-levelup-eu-it",
+                 needs=["eu"]),
         scenario("levelup-text"),  # 1.10.2: the "Level up" words in 16:9, not in copies
         # and with the translation and in the European release's English, German, Spanish and Italian: the words read
         # cleanly, the HUD under the box at its corner (French: see SUITE.md, not yet)
