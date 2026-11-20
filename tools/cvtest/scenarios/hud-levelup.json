@@ -28,8 +28,11 @@
         "len(enemies) > 0",
         "not modal",
         "wide.hud.ago < 3",
-        "wide.hud.move < 0"
-      ]
+        "wide.hud.move < 0",
+        "screen.find.crest.cx < 0.07",
+        "screen.find.fill.x[0] < 0.12"
+      ],
+      "find": {"crest": {"box": [0, 0.03, 0.35, 0.16], "min": [180, 0, 0], "lead": ["r", 120]}, "fill": {"box": [0, 0.03, 0.45, 0.16], "min": [190, 150, 50], "max": [255, 215, 130]}}
     },
     {
       "press": "0f:black:5f,5f:wait:10f",
@@ -45,8 +48,11 @@
       "expect": [
         "wide.hud.ago < 3",
         "wide.hud.x[1] - wide.hud.x[0] > 150",
-        "wide.hud.move < 0"
-      ]
+        "wide.hud.move < 0",
+        "screen.find.crest.cx < 0.07",
+        "screen.find.fill.x[0] < 0.12"
+      ],
+      "find": {"crest": {"box": [0, 0.03, 0.35, 0.16], "min": [180, 0, 0], "lead": ["r", 120]}, "fill": {"box": [0, 0.03, 0.45, 0.16], "min": [190, 150, 50], "max": [255, 215, 130]}}
     },
     {
       "press": "0:fight:1000",
@@ -55,8 +61,11 @@
       "expect": [
         "modal",
         "wide.hud.ago < 3",
-        "wide.hud.move < 0"
-      ]
+        "wide.hud.move < 0",
+        "screen.find.crest.cx < 0.07",
+        "screen.find.fill.x[0] < 0.12"
+      ],
+      "find": {"crest": {"box": [0, 0.03, 0.35, 0.16], "min": [180, 0, 0], "lead": ["r", 120]}, "fill": {"box": [0, 0.03, 0.45, 0.16], "min": [190, 150, 50], "max": [255, 215, 130]}}
     },
     {
       "until": "not modal",
@@ -64,8 +73,11 @@
       "timeout": 20,
       "shot": "flag-down",
       "expect": [
-        "wide.hud.move < 0"
-      ]
+        "wide.hud.move < 0",
+        "screen.find.crest.cx < 0.07",
+        "screen.find.fill.x[0] < 0.12"
+      ],
+      "find": {"crest": {"box": [0, 0.03, 0.35, 0.16], "min": [180, 0, 0], "lead": ["r", 120]}, "fill": {"box": [0, 0.03, 0.45, 0.16], "min": [190, 150, 50], "max": [255, 215, 130]}}
     }
   ]
 }
