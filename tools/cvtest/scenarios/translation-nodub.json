@@ -9,9 +9,10 @@
   "translation_dub": false
  },
  "env": {
-  "CV_TEXT_PIN": "73"
+  "CV_TEXT_PIN": "73",
+  "CV_TEXT_TRACE": "1"
  },
- "note": "A fan translation (src/common/translation.cpp): Neguchads' port's Brazilian Portuguese pack, mods\\PTBR-PS2 in the mods folder CV_MODS names, chosen in the settings. A new game by its screens (title-new.json), its opening clip's voices the disc's (translation_dub = false: none of the pack's movie or sound files read), then play: the pause menu, then the first save room (5.27, the test warp) and its statue's menu: its second line is the text 73 the game looks up by its ID (telemetry translation.pin, CV_TEXT_PIN=73), the catalog's 'Registrar localização com Bilhete Memorial' given in place of the table's 'Register Memorial Ticket location', and read so by the judge; the pause menu's labels Portuguese (the pack's statusue.dar), its title, name and status files read from the pack. The catalog left out for text 73 alone fails the menu's check (the judge reads English, the source is the table). '2479 texts' and the pause menu's pictures are not taken for the texts.",
+ "note": "A fan translation (src/common/translation.cpp): Neguchads' port's Brazilian Portuguese pack, mods\\PTBR-PS2 in the mods folder CV_MODS names, chosen in the settings. A new game by its screens (title-new.json), its opening clip's voices the disc's (translation_dub = false: none of the pack's movie or sound files read), then play: the pause menu, then the first save room (5.27, the test warp) and its statue's menu: its second line is the text 73 the game looks up by its ID (telemetry translation.pin, CV_TEXT_PIN=73), the catalog's 'Registrar localização com Bilhete Memorial' given in place of the table's 'Register Memorial Ticket location', and read so by the judge; the pause menu's labels Portuguese (the pack's statusue.dar), its title, name and status files read from the pack. The catalog left out for text 73 alone fails the menu's check (the judge reads English, the source is the table). '2479 texts' and the pause menu's pictures are not taken for the texts. The new game's save boxes (CV_TEXT_TRACE: each ID's first lookup logged) are the port's Brazilian Portuguese PC words for the pack's PS2 memory card ones: 1574 'Não há dados salvos no seu PC. / Criar novos dados salvos?', 1606 'Criando novos dados salvos... / Não desligue o PC.', 1635 'Salvando... / Não desligue o PC.', and no text from the catalog names the Memory Card or the PlayStation.",
  "steps": [
   {
    "until": "movies.name == 'st00_00' and movies.uploads >= 30",
@@ -63,7 +64,11 @@
     "found(runlog, r'translation: data.titleue.dar from the pack')",
     "found(runlog, r'translation: data.nameue.dar from the pack')",
     "found(runlog, r'translation: data.statusue.dar from the pack')",
-    "not found(runlog, r'translation: (movie|sound).* from the pack')"
+    "not found(runlog, r'translation: (movie|sound).* from the pack')",
+    "found(runlog, r'translation: text 1574 from the catalog: Não há dados salvos no seu PC\\.\\|Criar novos dados salvos\\?$')",
+    "found(runlog, r'translation: text 1606 from the catalog: Criando novos dados salvos\\.\\.\\.\\|Não desligue o PC\\.$')",
+    "found(runlog, r'translation: text 1635 from the catalog: Salvando\\.\\.\\.\\|Não desligue o PC\\.$')",
+    "not found(runlog, r'translation: text .* from the catalog: .*(Memory Card|PlayStation)')"
    ]
   },
   {

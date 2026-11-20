@@ -1,6 +1,6 @@
 {
  "name": "pctext",
- "note": "The save and load messages that named the Xbox (src/common/pc_text.cpp: data\\global2ue.dar's and the European global2e?.dar's) as shown: Continue with no save on the hard disk, its load page's message read from the game (telemetry pctext: the box's words in full, which file message they are, and every message of the file read held as its PC words after the reads) and by the judge word for word, in each release's own table: USA and European English 'No game data present on your PC.', German 'Keine Spieldaten am PC gefunden.', French 'Aucun jeu présent sur le PC.', Spanish 'No hay datos de partida en el PC.' (its file's ten changes, the stolen gold's format among them), Italian 'Sul PC non sono presenti dati di gioco.' (--release eu --set game_language=1/3/4/5/6). With the Brazilian Portuguese translation (--set translation=PTBR-PS2) the box is the pack's text 1631, the PS2 game's memory card words (its catalog's, drawn in place of the PC message, which is still changed in the file): what it shows, not what it should. A message left as the release has it fails here (the judge reads Xbox, the words differ, its offset is listed); the start's own no-data box and the new game's question are other messages and do not pass for it.",
+ "note": "The save and load messages that named the Xbox (src/common/pc_text.cpp: data\\global2ue.dar's and the European global2e?.dar's) as shown: Continue with no save on the hard disk, its load page's message read from the game (telemetry pctext: the box's words in full, which file message they are, and every message of the file read held as its PC words after the reads) and by the judge word for word, in each release's own table: USA and European English 'No game data present on your PC.', German 'Keine Spieldaten am PC gefunden.', French 'Aucun jeu présent sur le PC.', Spanish 'No hay datos de partida en el PC.' (its file's ten changes, the stolen gold's format among them), Italian 'Sul PC non sono presenti dati di gioco.' (--release eu --set game_language=1/3/4/5/6). With the Brazilian Portuguese translation (--set translation=PTBR-PS2) the box is the catalog's text 1631, which the port gives in Brazilian Portuguese 'Não há dados do jogo no seu PC.' (src/common/translation.cpp kPcTexts; the pack's own words are the PS2's memory card message, which the judge can answer and which fails), and the page's header reads CARREGAR alone: the device label's place, measured (screen.edges: the HARD DISK picture some 27 in the other cells, the PS2 slot labels the pack's sheet has there 20 and 17 at the bar's end, a plain bar 7 to 9). CV_TRANSLATION_PC_TEXT=0 (the pack as it is) fails the B cell. A message left as the release has it fails here (the judge reads Xbox, the words differ, its offset is listed); the start's own no-data box and the new game's question are other messages and do not pass for it.",
  "steps": [
   {
    "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 0",
@@ -36,6 +36,20 @@
    "why": "ui",
    "shot": "load",
    "judge": false,
+   "measure": {
+    "device": [
+     0.31,
+     0.135,
+     0.5,
+     0.19
+    ],
+    "tail": [
+     0.565,
+     0.135,
+     0.615,
+     0.19
+    ]
+   },
    "note": "the load page's message (telemetry ui: its own message, not the start's nor the new game's question), held two polls (its box drawn in full 10 frames after it is put up; it closes by itself some 85 frames on): the judge reads its words",
    "ask": {
     "question": "This is the game's load page. Read the message in the box in the middle of the screen word for word (its line breaks aside). Which of these is it exactly?",
@@ -45,6 +59,7 @@
      "french_pc": "Aucun jeu présent sur le PC.",
      "spanish_pc": "No hay datos de partida en el PC.",
      "italian_pc": "Sul PC non sono presenti dati di gioco.",
+     "portuguese_pc": "Não há dados do jogo no seu PC.",
      "portuguese_memory_card": "Não há dados do jogo no Memory Card (cartão de memória) (8MB) (para PlayStation®2) no slot para MEMORY CARD (cartão de memória) 1.",
      "xbox": "one of these messages, but naming the Xbox or the Xbox console where these name the PC",
      "create": "a question offering to create new save data (there is no save data, create new save data?)",
@@ -53,12 +68,15 @@
     }
    },
    "expect": [
-    "pctext.shown == {'U': 'No game data present on your PC.', 'B': 'Não há dados do jogo no Memory Card (cartão de\\nmemória) (8MB) (para PlayStation®2) no slot para\\nMEMORY CARD (cartão de memória) 1.', 1: 'No game data present on your PC.', 3: 'Keine Spieldaten am PC gefunden.', 4: 'Aucun jeu présent sur le PC.', 5: 'No hay datos de partida en el PC.', 6: 'Sul PC non sono presenti dati di gioco.'}[(settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U')]",
+    "pctext.shown == {'U': 'No game data present on your PC.', 'B': 'Não há dados do jogo no seu PC.', 1: 'No game data present on your PC.', 3: 'Keine Spieldaten am PC gefunden.', 4: 'Aucun jeu présent sur le PC.', 5: 'No hay datos de partida en el PC.', 6: 'Sul PC non sono presenti dati di gioco.'}[(settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U')]",
     "pctext.shown_is == {k: v and 'pc ' + v for k, v in {'U': '0x98918', 'B': None, 1: '0xA95A0', 3: '0xA9C30', 4: '0xAA018', 5: '0xAA0D0', 6: '0xA9B08'}.items()}[(settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U')]",
     "[f.name for f in pctext.files] == [{'U': 'global2ue.dar', 'B': 'global2ue.dar', 1: 'global2ee.dar', 3: 'global2eg.dar', 4: 'global2ef.dar', 5: 'global2ep.dar', 6: 'global2ei.dar'}[(settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U')]]",
     "all(f.pc == f.of and f.left == [] for f in pctext.files)",
     "screen.ask is not None",
-    "screen.ask.answer == {'U': 'english_pc', 'B': 'portuguese_memory_card', 1: 'english_pc', 3: 'german_pc', 4: 'french_pc', 5: 'spanish_pc', 6: 'italian_pc'}[(settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U')]"
+    "screen.ask.answer == {'U': 'english_pc', 'B': 'portuguese_pc', 1: 'english_pc', 3: 'german_pc', 4: 'french_pc', 5: 'spanish_pc', 6: 'italian_pc'}[(settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U')]",
+    "(screen.edges.device < 12 and screen.edges.tail < 13) if (settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U') == 'B' else screen.edges.device > 20",
+    "(settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U') != 'B' or len(found(runlog, r'translation: 11 save and load messages say PC')) > 0",
+    "(settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U') != 'B' or len(found(runlog, r'translation: the save and load pages. header without the PS2.s slot labels')) > 0"
    ]
   },
   {
