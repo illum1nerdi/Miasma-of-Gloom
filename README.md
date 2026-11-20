@@ -343,7 +343,8 @@ Maldiçã, Gel) are drawn whole: the pack's table of where each word lies in its
 for that pack's file alone. Its save and load messages, which the pack has in the PS2's words (a Memory Card, its
 slots), say PC in Portuguese as the English game's do ("Não há dados do jogo no seu PC."), and the save and load pages'
 header shows CARREGAR or SALVAR alone, without the PS2's slot labels the pack's picture has in the English HARD DISK's
-place: again for that pack's catalog and files alone. Nothing on your disc or in your saves changes, and with
+place: again for that pack's catalog and files alone. The map screen's area names, which the pack drew in the
+European Spanish release's layout, are cut as that layout wants ("Castelo abandonado", not "Verlassen...ndonado"). Nothing on your disc or in your saves changes, and with
 **Translation** off the game is as it was. The pack's files are the USA release's, so the European release plays
 without it.
 

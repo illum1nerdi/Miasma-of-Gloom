@@ -329,6 +329,108 @@ void WatchHeader() {
     };
 }
 
+// The Brazilian Portuguese pack's map screen. Its area titles are pictures, cut from data\stmap_2due.dar's sheets by
+// that file's sprite table (record 0x3cdf at 0x83300: an icon and one to five pieces a title, 20 bytes a part as
+// kLabels' table, the part's sheet in its flags' second byte). The pack drew its titles over the European release's
+// Spanish sheets, in their layout, and kept the USA table, which cuts the English layout: the first area read
+// "Verlassen..ndonado" (a German word the Spanish sheet keeps where the English one has "Abandon"), "Cidade de Cordova"
+// read "Castelo aba..ova", and nine of the twelve titles were cut short or mixed; a faint "...ova" showed under the map.
+// The Spanish release's own table cuts that layout: its parts for the eleven titles the pack translated (Eneomaos
+// Machine Tower it left in English, on the USA sheet: the USA parts kept) and the blank it cuts under the map are
+// written over the USA table's, a title with more pieces than the USA one in the table's zeros after its end, where its
+// index entry then points. Only in that pack's file, known by its SHA-1; CV_TRANSLATION_MAP=0 leaves it as the pack has
+// it. The floor labels (S1, 1P...7P: the Spanish sheet's, subsolo and piso in Portuguese too) are the pack's, untouched.
+struct MapIndex {
+    uint32_t at;  // the sprite's index entry in the file (its count at +4, its parts' offset from the table at +8)
+    uint32_t was_n, was_off, n, off;
+};
+constexpr MapIndex kMapIndex[] = {
+    {0x834b8, 3, 0x7d4, 4, 0xb58},  // sprite 34
+    {0x834dc, 5, 0x888, 6, 0xba8},  // sprite 37
+    {0x834e8, 3, 0x8ec, 2, 0x8ec},  // sprite 38
+    {0x8350c, 3, 0x98c, 2, 0x98c},  // sprite 41
+    {0x83518, 3, 0x9c8, 2, 0x9c8},  // sprite 42
+    {0x83524, 3, 0xa04, 2, 0xa04},  // sprite 43
+    {0x83530, 3, 0xa40, 2, 0xa40},  // sprite 44
+};
+struct MapPart {
+    uint32_t at;     // the part in the file
+    int16_t rect[8]; // x, y, w, h, u, v, uw, vh
+    uint32_t flags;  // its four flag bytes, little-endian (the second the sheet, times 4)
+};
+constexpr MapPart kMapParts[] = {
+    {0x83688, {228, 352, 56, 16, 0, 240, 56, 16}, 0x00001c00u},  // was (228, 352, 56, 16, 200, 208, 56, 16) 00040006
+    {0x83a98, {296, 48, 32, 32, 0, 64, 32, 32}, 0x00001c00u},  // was (360, 48, 80, 32, 176, 0, 80, 32) 0004000e
+    {0x83aac, {360, 48, 96, 32, 160, 32, 96, 32}, 0x0e000400u},  // was (304, 48, 32, 32, 0, 64, 32, 32) 001c0000
+    {0x83ac0, {448, 48, 80, 32, 88, 160, 80, 32}, 0x0e000400u},  // was (444, 48, 88, 32, 80, 160, 88, 32) 0004000e
+    {0x83b10, {284, 48, 32, 32, 64, 64, 32, 32}, 0x00001c00u},  // was (312, 48, 32, 32, 64, 64, 32, 32) 001c0000
+    {0x83b24, {396, 48, 192, 32, 64, 64, 192, 32}, 0x0e000400u},  // was (408, 48, 160, 32, 64, 64, 160, 32) 0004000e
+    {0x83b38, {348, 68, 16, 8, 0, 216, 16, 8}, 0x0e000400u},  // was (464, 68, 16, 8, 224, 64, 16, 8) 0004000e
+    {0x83b4c, {272, 48, 32, 32, 96, 64, 32, 32}, 0x00001c00u},  // was (306, 48, 32, 32, 96, 64, 32, 32) 001c0000
+    {0x83b60, {376, 48, 176, 32, 0, 0, 176, 32}, 0x0e000400u},  // was (404, 48, 168, 32, 0, 0, 168, 32) 0004000e
+    {0x83b74, {476, 48, 24, 32, 16, 224, 24, 32}, 0x0e000400u},  // was (424, 68, 16, 8, 0, 192, 16, 8) 0004000e
+    {0x83bec, {301, 48, 32, 32, 160, 64, 32, 32}, 0x00001c00u},  // was (400, 48, 96, 32, 160, 32, 96, 32) 0004000e
+    {0x83c00, {405, 48, 176, 32, 0, 208, 176, 32}, 0x0e001c00u},  // was (336, 48, 32, 32, 160, 64, 32, 32) 001c0000
+    {0x83c64, {321, 48, 32, 32, 224, 64, 32, 32}, 0x00001c00u},  // was (352, 48, 32, 32, 224, 64, 32, 32) 001c0000
+    {0x83c78, {414, 48, 160, 32, 0, 128, 160, 32}, 0x0e000400u},  // was (428, 48, 120, 32, 0, 128, 120, 32) 0004000e
+    {0x83c8c, {344, 48, 32, 32, 0, 96, 32, 32}, 0x00001c00u},  // was (388, 48, 104, 32, 0, 96, 104, 32) 0004000e
+    {0x83ca0, {425, 48, 128, 32, 0, 96, 128, 32}, 0x0e000400u},  // was (320, 48, 32, 32, 0, 96, 32, 32) 001c0000
+    {0x83cc8, {288, 48, 32, 32, 64, 96, 32, 32}, 0x00001c00u},  // was (376, 48, 112, 32, 0, 0, 112, 32) 001c000e
+    {0x83cdc, {400, 48, 192, 32, 0, 128, 192, 32}, 0x0e001c00u},  // was (304, 48, 32, 32, 64, 96, 32, 32) 001c0000
+    {0x83d04, {281, 48, 32, 32, 64, 96, 32, 32}, 0x00001c00u},  // was (368, 48, 112, 32, 112, 0, 112, 32) 001c000e
+    {0x83d18, {392, 52, 192, 40, 0, 168, 192, 40}, 0x0e001c00u},  // was (296, 48, 32, 32, 64, 96, 32, 32) 001c0000
+    {0x83d40, {304, 48, 32, 32, 32, 96, 32, 32}, 0x00001c00u},  // was (408, 48, 128, 32, 104, 96, 128, 32) 0004000e
+    {0x83d54, {404, 48, 168, 32, 88, 224, 168, 32}, 0x0e000400u},  // was (328, 48, 32, 32, 32, 96, 32, 32) 001c0000
+    {0x83e58, {288, 48, 32, 32, 32, 64, 32, 32}, 0x00001c00u},  // was (0, 0, 0, 0, 0, 0, 0, 0) 00000000
+    {0x83e6c, {384, 48, 160, 32, 0, 32, 160, 32}, 0x0e000400u},  // was (0, 0, 0, 0, 0, 0, 0, 0) 00000000
+    {0x83e80, {456, 68, 16, 8, 0, 208, 16, 8}, 0x0e000400u},  // was (0, 0, 0, 0, 0, 0, 0, 0) 00000000
+    {0x83e94, {476, 48, 24, 32, 48, 224, 24, 32}, 0x0e000400u},  // was (0, 0, 0, 0, 0, 0, 0, 0) 00000000
+    {0x83ea8, {348, 48, 88, 32, 168, 128, 88, 32}, 0x0e000400u},  // was (0, 0, 0, 0, 0, 0, 0, 0) 00000000
+    {0x83ebc, {288, 48, 32, 32, 128, 64, 32, 32}, 0x00001c00u},  // was (0, 0, 0, 0, 0, 0, 0, 0) 00000000
+    {0x83ed0, {408, 68, 32, 8, 0, 192, 32, 8}, 0x0e000400u},  // was (0, 0, 0, 0, 0, 0, 0, 0) 00000000
+    {0x83ee4, {436, 48, 88, 32, 0, 160, 88, 32}, 0x0e000400u},  // was (0, 0, 0, 0, 0, 0, 0, 0) 00000000
+    {0x83ef8, {484, 48, 8, 32, 40, 224, 8, 32}, 0x0e000400u},  // was (0, 0, 0, 0, 0, 0, 0, 0) 00000000
+    {0x83f0c, {344, 68, 16, 8, 200, 160, 16, 8}, 0x0e000400u},  // was (0, 0, 0, 0, 0, 0, 0, 0) 00000000
+};
+constexpr uintmax_t kMapSize = 542720;
+constexpr char kMapSha1[] = "ce2c56a5ce48114812e1e6a58d89bec22f15ef99";
+std::atomic<bool> g_map_logged{false};
+
+// the pack's map screen known: each read of its file has the title parts and index entries above written in
+void WatchMap() {
+    const char* off = std::getenv("CV_TRANSLATION_MAP");
+    if (off && std::strcmp(off, "0") == 0) {
+        LOGR("translation: the map screen's titles as the pack has them (CV_TRANSLATION_MAP=0)");
+        return;
+    }
+    auto it = g_files.find("data\\stmap_2due.dar");
+    if (it == g_files.end() || !SameSha1(it->second, kMapSize, kMapSha1)) return;
+    kernel::g_file_read = [before = kernel::g_file_read](const std::string& path, uint64_t offset, uint8_t* data,
+                                                         size_t size) {
+        if (before) before(path, offset, data, size);
+        if (!EndsWithLower(path, "\\stmap_2due.dar")) return;
+        // the bytes [at, at + n) given as now, where this read holds them
+        auto put = [&](uint32_t at, const uint8_t* now, size_t n) {
+            uint64_t lo = std::max<uint64_t>(offset, at), hi = std::min<uint64_t>(offset + size, uint64_t(at) + n);
+            if (lo < hi) std::memcpy(data + (lo - offset), now + (lo - at), size_t(hi - lo));
+            return lo < hi;
+        };
+        int changed = 0;
+        for (const MapIndex& m : kMapIndex) {
+            uint32_t now[2] = {m.n, m.off};
+            changed += put(m.at + 4, reinterpret_cast<const uint8_t*>(now), sizeof(now));
+        }
+        for (const MapPart& p : kMapParts) {
+            uint8_t now[20];
+            std::memcpy(now, p.rect, 16);
+            std::memcpy(now + 16, &p.flags, 4);
+            changed += put(p.at, now, sizeof(now));
+        }
+        if (changed && !g_map_logged.exchange(true))
+            LOGR("translation: the map screen's area titles cut as the pack drew them (%s)", path.c_str());
+    };
+}
+
 // Tests only (a game a test plays, CV_PAD_LIVE; tools/cvtest translation.json): the texts the game looks up by their
 // ID as it gets them. CV_TEXT_PIN=<id>: that ID's lookups, "translation" in the game state (TranslationJson below): how
 // many, the last one's source (catalog: the pack's text given in place of the table's; table: the table's own) and
@@ -416,6 +518,7 @@ void TranslationInit() {
     if (!g_files.empty()) kernel::g_disc_file = DiscFile;
     if (auto status = g_files.find("data\\statusue.dar"); status != g_files.end()) WatchLabels(status->second);
     WatchHeader();
+    WatchMap();
     // its texts
     fs::path catalog = pack / cv::kCatalogFile;
     bool texts = false;
