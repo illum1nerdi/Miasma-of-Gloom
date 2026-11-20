@@ -8,7 +8,7 @@
   "platforms": [
     "windows"
   ],
-  "note": "The doors' arrows' green light with ray tracing on: the three pyramids by the courtyard's door, drawn adding their light, light the door and the floor before it green. 1.9.2 took their texture for Hector's coat (widescreen.cpp kCloth), a character's glow, which the ray tracing makes no light of, so with Ray tracing on the door had none of their green (its tint about 7, as with it off; 28 with it). Measured as the door's green (screen.tint.door) with ray tracing off, on, and on with the draw distance and fog at 150. On a card with ray tracing (DXR), with AMD FSR (ray tracing needs anti-aliasing) from CV_VENDOR_DIR.",
+  "note": "The doors' arrows' green light with ray tracing on: the three pyramids by the courtyard's door, drawn adding their light, light the door and the floor before it green. 1.9.2 took their texture for Hector's coat (widescreen.cpp kCloth), a character's glow, which the ray tracing makes no light of, so with Ray tracing on the door had none of their green (its tint about 7, as with it off; 28 with it). Measured as the door's green (screen.tint.door) with ray tracing off, on, and on with the draw distance and fog at 150. On a card with ray tracing (DXR), with AMD FSR (ray tracing needs anti-aliasing) from CV_VENDOR_DIR. The European release's too (door-arrows-rt-eu): the same door, its arrows the same texture. The on step requires the six arrows counted and ray tracing's own lines in its log (its guides made at the frame's size, its lighting drawn) beside the green, so ray_tracing left at 0 there keeps the six arrows and fails on the light.",
   "settings": {
     "width": 1920,
     "height": 1080,
@@ -71,7 +71,9 @@
       "shot": "on",
       "note": "ray tracing on, path traced: the arrows' green on the door",
       "tint": {"door": [0.25, 0.1, 0.5625, 0.4]},
-      "expect": ["screen.tint.door > 18", "screen.tint.door > shots['off'].tint.door + 10"]
+      "expect": ["wide.sky.arrows == 6", "found(log, r'ray tracing: guides made at 1920x1080')",
+                 "found(log, r'ray tracing: (bounce|path traced) lighting drawn')",
+                 "screen.tint.door > 18", "screen.tint.door > shots['off'].tint.door + 10"]
     },
     {
       "press": "0:set=fog_distance=150,0:set=draw_distance=150,0f:wait:240f",

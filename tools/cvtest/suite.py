@@ -536,6 +536,9 @@ def tests():
         # 1.9.3: the doors' arrows' green light with ray tracing on (1.9.2 took their texture for Hector's coat's)
         scenario("door-arrows-rt", needs=["vendor", "rtx"], env=folder_env("vendor", "CV_VENDOR_DIR"),
                  platforms=["windows"]),
+        # and the European release's: the same door, the same arrows' texture (no ray tracing claim on Linux)
+        scenario("door-arrows-rt", *eu, test="door-arrows-rt-eu", needs=["vendor", "rtx", "eu"],
+                 env=folder_env("vendor", "CV_VENDOR_DIR"), platforms=["windows"]),
         # 1.8.5: Linux's HDR output, made whatever the desktop (XBE_HDR_FORCE), its frame measured
         scenario("hdr-linux", platforms=["linux"]),
         # 1.8.6: Linux's anti-aliasing and upscaling by AMD FSR 3 on Vulkan
