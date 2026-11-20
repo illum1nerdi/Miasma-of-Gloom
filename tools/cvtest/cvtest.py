@@ -95,6 +95,29 @@ and may have
                                           frame (each shot's dx, dy, corr), bars (each bar's median over the shots),
                                           offsets (from each bar's place to its strongest column, "seek" 0.0024),
                                           contrast (their median) and low (the lowest); None without ref
+  "column": {"<name>": {"band": [y0, y1], "inner": 4, "step": 25}}   the screen's last physical column (x = the
+                                          capture's width - 1, nothing trimmed) against one "inner" console pixels in
+                                          (w / 640 wide each), over the rows of "band" (fractions of the height): the
+                                          inner column's row transitions (steps of "step" brightness levels or more,
+                                          a run counted once) each looked for at the same row in the last column.
+                                          screen.column.<name> has w, h, x, inner, rows (pixels), edges (the inner
+                                          column's transitions), matched (those the last column has at the same row,
+                                          same sign, half the size or more), own (the last column's transitions),
+                                          shift (the rows its profile lies best moved by, None for a flat column),
+                                          contrast (its brightness spread over the inner one's: 0 black or flat) and
+                                          diff (their mean difference); None under 64 pixels
+  "samples": {"n": 5, "every": 2, "register": [x0, y0, x1, y1], "ref": "<shot>", "search": 0.008}   opt-in: the
+                                          step's picture and n - 1 more, each after "0f:wait:<every>f", each a frame
+                                          presented after the one before (the state's frame), else the step fails, as
+                                          for a capture missing, of another size or a box empty at that size. Every
+                                          box measure of the step (measure, luma, tint, differs, column) is taken of
+                                          each: screen.samples has n, frames ([{i, frame}], with "register" also each
+                                          one's dx, dy and corr against ref's picture, or the step's first, as "bars"
+                                          registers), boxes (each box in pixels) and the values by measure and name,
+                                          a list in the frames' order (screen.samples.luma.<name>[i]); screen.luma,
+                                          .edges, .tint and .differs are their medians (median() in expects), column
+                                          the first's. The pictures are kept as "<shot>#<i>" (for differs, bars) and
+                                          written as <step>_<shot>#<i>.png
   "click": "<control>" or [...]          clicks the in-game settings menu's controls first, by their names as it
                                           says where they are (CV_MENU_STATE, src/common/menu.cpp): made by the
                                           game as ImGui input (the live entry click=<control>), whatever window
@@ -713,6 +736,131 @@ def bars(pictures, spec):
             "contrast": round(median(good), 3) if good else None, "low": min(good) if good else None}
 
 
+def column(w, h, bgra, spec):
+    """a step's "column": the screen's last physical column (x = w - 1, the capture's own width: nothing trimmed) against
+    a column inside it, over the rows spec["band"] (fractions of the height). The inside column is spec["inner"]
+    console pixels in (one w / 640 wide; 4: beyond a frame pass a console pixel short of the edge, inside a status bar
+    that reaches it). The rows' transitions (steps of spec["step"] brightness levels or more, a run of them counted
+    once, at its strongest) are found in the inside column, each looked for at the same row in the last column: the
+    same sign, half its size or more. edges: the inside column's transitions; matched: those the last column has at
+    the same row; own: the last column's own transitions; shift: the rows the last column's profile lies best moved by
+    (a console pixel and a half each way, Pearson; None for a flat column); contrast: the last column's spread of
+    brightness over the inside one's (0 for a black or flat column); diff: their mean difference. None for a picture
+    under 64 pixels"""
+    if w < 64 or h < 64:
+        return None
+    b0, b1 = max(0, int(round(spec["band"][0] * h))), min(h, int(round(spec["band"][1] * h)))
+    x, xi = w - 1, w - 1 - max(2, -(-spec.get("inner", 4) * w // 640))
+    lum = lambda x, y: (bgra[(y * w + x) * 4 + 2] * 299 + bgra[(y * w + x) * 4 + 1] * 587
+                        + bgra[(y * w + x) * 4] * 114) / 1000
+    p, q = [lum(xi, y) for y in range(b0, b1)], [lum(x, y) for y in range(b0, b1)]
+    t = spec.get("step", 25)
+
+    def transitions(v):
+        steps = [v[k + 1] - v[k] for k in range(len(v) - 1)]
+        found, k = [], 0
+        while k < len(steps):
+            if abs(steps[k]) < t:
+                k += 1
+                continue
+            j = k
+            while j + 1 < len(steps) and abs(steps[j + 1]) >= t and (steps[j + 1] > 0) == (steps[k] > 0):
+                j += 1
+            found.append(max(range(k, j + 1), key=lambda m: abs(steps[m])))
+            k = j + 1
+        return steps, found
+
+    (ps, pt), (qs, qt) = transitions(p), transitions(q)
+    mean = lambda v: sum(v) / len(v)
+    sd = lambda v: (sum((a - mean(v)) ** 2 for a in v) / len(v)) ** 0.5
+    shift = bar_shift(p, q, max(1, -(-3 * h // 960)))[1] if sd(p) > 0.5 and sd(q) > 0.5 else None
+    return {"w": w, "h": h, "x": x, "inner": xi, "rows": [b0, b1], "edges": len(pt),
+            "matched": sum(1 for k in pt if qs[k] * ps[k] > 0 and abs(qs[k]) >= abs(ps[k]) / 2), "own": len(qt),
+            "shift": shift, "contrast": round(sd(q) / sd(p), 3) if sd(p) > 0.5 else None,
+            "diff": round(mean([abs(a - b) for a, b in zip(p, q)]), 1)}
+
+
+def median(values):
+    """the middle of the values that are not None (the mean of the two middle ones of an even count); None for none"""
+    v = sorted(x for x in values if x is not None)
+    if not v:
+        return None
+    return v[len(v) // 2] if len(v) % 2 else (v[len(v) // 2 - 1] + v[len(v) // 2]) / 2
+
+
+BOX_MEASURES = (("measure", "edges", edges), ("luma", "luma", luma), ("tint", "tint", tint))
+
+
+def sample_shots(game, step, img, state, pictures, r):
+    """a step's "samples" (opt-in): {"n": frames, "every": frames between them, "register": box, "ref": shot,
+    "search": fraction}: the step's own picture and n - 1 more, each after "0f:wait:<every>f" played, each a frame
+    presented after the one before it (the state's frame, the swaps counted), else an error. Each sample's box
+    measures (measure, luma, tint, differs, column) are kept by its index with its frame and its boxes in pixels; the
+    step's own values (screen.edges, screen.luma, ...) become their medians over the samples (column: the first's).
+    With "register", each sample's shift against ref's picture (the step's own first sample without it) over the box,
+    as the bars step registers its shots (bar_edges, bar_shift): dx, dy, corr. The samples are kept as pictures
+    "<shot>#<index>" for later steps (shot#0 the step's own)"""
+    spec = step["samples"]
+    taken = [(0, state.get("frame") if state else None, img)]
+    for k in range(1, spec.get("n", 5)):
+        st, _, err = game.play(f"0f:wait:{spec.get('every', 2)}f")
+        if err:
+            r["errors"].append(f"sample {k}: {err}")
+            break
+        taken.append((k, st.get("frame") if st else None, game.screen()))
+    for line in game.new_log_lines():
+        if "error: " in line or "guest trap" in line:
+            r["errors"].append("log: " + line.strip())
+    w, h, _ = img
+    out = {"n": 0, "frames": []}
+    values = {}
+    ref = pictures.get(spec["ref"]) if spec.get("ref") else img
+    reg = None
+    if spec.get("register") and ref is not None and ref[:2] == (w, h):
+        px = lambda f, n: int(round(f * n))
+        box = [px(f, n) for f, n in zip(spec["register"], (w, h, w, h))]
+        reg = (box, max(1, px(spec.get("search", 0.008), w)), bar_edges(bar_rows(*ref, *box)))
+    elif spec.get("register"):
+        r["errors"].append(f"samples: no picture {spec.get('ref')!r} of {w}x{h} to register against")
+    last = None
+    for k, frame, pic in taken:
+        if pic is None or pic[:2] != (w, h):
+            r["errors"].append(f"sample {k}: " + ("no screenshot" if pic is None else f"{pic[0]}x{pic[1]}, not {w}x{h}"))
+            continue
+        if frame is None or (last is not None and frame <= last):
+            r["errors"].append(f"sample {k}: not a new presented frame (frame {frame} after {last})")
+        last = frame if frame is not None else last
+        row = {"i": k, "frame": frame}
+        if reg:
+            cc, cr = bar_edges(bar_rows(*pic, *reg[0]))
+            (cx, dx), (cy, dy) = bar_shift(reg[2][0], cc, reg[1]), bar_shift(reg[2][1], cr, reg[1])
+            row.update(dx=dx, dy=dy, corr=round(min(cx, cy), 3))
+        out["frames"].append(row)
+        if step.get("shot"):
+            pictures[f"{step['shot']}#{k}"] = pic
+        for key, name, fn in BOX_MEASURES:
+            for b, box in (step.get(key) or {}).items():
+                values.setdefault(name, {}).setdefault(b, []).append(fn(*pic, box))
+        for b, v in (step.get("differs") or {}).items():
+            values.setdefault("differs", {}).setdefault(b, []).append(differs(*pic, pictures.get(v[0]), v[1:]))
+        for b, cs in (step.get("column") or {}).items():
+            values.setdefault("column", {}).setdefault(b, []).append(column(*pic, cs))
+    out["n"] = len(out["frames"])
+    if out["n"] < spec.get("n", 5):
+        r["errors"].append(f"samples: {out['n']} of {spec.get('n', 5)} frames measured")
+    boxes = {}
+    for key, _, _ in BOX_MEASURES + (("differs", None, None),):
+        for b, box in (step.get(key) or {}).items():
+            box = box[1:] if key == "differs" else box
+            x0, y0, x1, y1 = (max(0, min(m, round(f * m))) for f, m in zip(box, (w, h, w, h)))
+            boxes[b] = [x0, y0, x1, y1]
+            if x1 <= x0 or y1 <= y0:
+                r["errors"].append(f"samples: box {b} {box} is empty at {w}x{h}")
+    out["boxes"] = boxes
+    out.update(values)
+    return out
+
+
 # --- expressions over the state ---------------------------------------------------------------------------------
 
 class View:
@@ -741,7 +889,7 @@ def holds(expr, state, prev, screen, step, settings=None, shots=None, extra=None
     names = {k: view(v) for k, v in (state or {}).items()}
     names.update(prev=View(prev), screen=View(screen), step=View(step), settings=View(settings),
                  shots={k: View(v) for k, v in (shots or {}).items()}, abs=abs, min=min, max=max, round=round, len=len,
-                 any=any, all=all, int=int, float=float, str=str)
+                 any=any, all=all, int=int, float=float, str=str, zip=zip, sorted=sorted, median=median)
     names.update({k: view(v) for k, v in (extra or {}).items()})
     names.update(found=lambda lines, pattern: [l for l in lines if re.search(pattern, l)],
                  total=lambda lines, pattern: sum(float(m.group(1)) for m in (re.search(pattern, l) for l in lines) if m))
@@ -1674,6 +1822,17 @@ def play_steps(game, scenario, settings, shots, run, results):
                     pictures[step["shot"]] = img
                 if step.get("bars"):
                     screen["bars"] = {k: bars(pictures, spec) for k, spec in step["bars"].items()}
+                if step.get("column"):
+                    screen["column"] = {k: column(*img, spec) for k, spec in step["column"].items()}
+                if step.get("samples"):  # more frames, each measured, the step's own values their medians
+                    screen["samples"] = sample_shots(game, step, img, state, pictures, r)
+                    for key in ("edges", "luma", "tint", "differs"):
+                        if key in screen["samples"]:
+                            screen[key] = {b: median(v) for b, v in screen["samples"][key].items()}
+                    for k in (row["i"] for row in screen["samples"]["frames"][1:]):
+                        pic = pictures.get(f"{step.get('shot')}#{k}")
+                        if step.get("shot") and pic:
+                            write_png(shots / f"{i:03d}_{step['shot']}#{k}.png", *pic)
                 shot = shots / f"{i:03d}_{(step.get('shot') or 'step')}.png"
                 write_png(shot, *img)
                 if judge_model and step.get("judge", True):

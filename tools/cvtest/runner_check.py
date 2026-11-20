@@ -14,6 +14,10 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
               in the report's end row elsewhere (said nowhere)
   bars        a step's "bars": shots of a still scene registered (a moved one found, one with nothing to register
               by not), a grille's bars strong over the sky between them, 1 without them
+  column      a step's "column": the screen's last physical column in step with the rows a column inside it ends,
+              and not when it alone is a row lower, the bars stop short of it or it is black
+  samples     a step's "samples": several frames, each measured and kept by its index and frame number, the step's
+              value their median, a moved one registered; one frame twice or a capture missing fails the step
 
 --cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
 exit code is 1 if any is a gap. The kill case waits the 8 s cvtest gives a game to close.
@@ -258,8 +262,86 @@ def case_bars(cv, folder):
     return None
 
 
+def status_picture(last="good", w=320, h=180):
+    """a status page's right edge, 320x180: rows of bars 12 pixels apart (dark at a row's top, light at its bottom)
+    over a grey backdrop. last: "good" (the last column as the rest), "stepped" (it alone a row lower), "short"
+    (the bars end 6 columns before the edge, the backdrop's grey there), "black" (the last column black)"""
+    px = bytearray()
+    for y in range(h):
+        for x in range(w):
+            yy = y - 1 if last == "stepped" and x == w - 1 else y
+            v = 40 + 12 * (yy % 12) if 20 <= yy < 150 else 90
+            if last == "short" and x >= w - 6:
+                v = 90 + (x + y) % 3
+            if last == "black" and x == w - 1:
+                v = 0
+            px += bytes((v, v, v, 255))
+    return w, h, bytes(px)
+
+
+def case_column(cv, folder):
+    """a step's "column": the last physical column in step with the rows a column inside it ends (each transition at
+    the same row), stepped a row down (none matched, shift 1), the bars short of it (flat: contrast low) or black
+    (contrast 0)"""
+    pics = {1: status_picture(), 2: status_picture("stepped"), 3: status_picture("short"), 4: status_picture("black")}
+    spec = {"band": [0.08, 0.86], "inner": 16}
+    game = FakeGame(folder, lambda n: dict(STATE, frame=100 + n), pictures=lambda n: pics.get(n, pics[1]))
+    good = "screen.column.c.edges >= 8 and screen.column.c.matched == screen.column.c.edges and screen.column.c.shift == 0"
+    ok, rows = steps(cv, game, {"steps": [
+        {"press": "0f:wait:1f", "column": {"c": spec}, "expect": [
+            good, "screen.column.c.x == 319 and screen.column.c.inner == 311 and screen.column.c.contrast > 0.95"], "stop_on_fail": False},
+        {"press": "0f:wait:1f", "column": {"c": spec}, "expect": [
+            "screen.column.c.matched == 0 and screen.column.c.shift == 1 and screen.column.c.own >= 8"],
+         "stop_on_fail": False},
+        {"press": "0f:wait:1f", "column": {"c": spec}, "expect": [
+            "screen.column.c.edges >= 8 and screen.column.c.own == 0 and screen.column.c.contrast < 0.3"],
+         "stop_on_fail": False},
+        {"press": "0f:wait:1f", "column": {"c": spec}, "expect": [
+            "screen.column.c.matched == 0 and screen.column.c.contrast == 0 and screen.column.c.shift is None"],
+         "stop_on_fail": False}]}, folder)
+    if not ok:
+        return "column measured otherwise: " + "; ".join(f"{r.get('screen', {}).get('column')} {r['errors']}"
+                                                         for r in rows if not r["ok"])
+    return None
+
+
+def case_samples(cv, folder):
+    """a step's "samples": five frames, each measured and kept by its index with its frame, the step's own value
+    their median, a sample moved 2 pixels registered by that; a frame not presented anew (the same frame number) or
+    a capture missing fails the step"""
+    levels = {1: 50, 2: 60, 3: 70, 4: 200, 5: 80}
+    pics = lambda n: bar_picture(2) if n == 3 else picture(levels.get(n, 50), 128, 72) if n != 3 else None
+    game = FakeGame(folder / "a", lambda n: dict(STATE, frame=100 + 2 * n),
+                    pictures=lambda n: bar_picture(2 if n == 3 else 0) if n in (1, 3) else picture(levels[n], 128, 72))
+    ok, rows = steps(cv, game, {"steps": [{"press": "0f:wait:1f", "shot": "s", "luma": {"all": [0, 0, 1, 1]},
+                                           "samples": {"n": 5, "every": 2, "register": [0.0, 0.05, 0.4, 0.9],
+                                                       "search": 0.04}, "expect": [
+        "screen.samples.n == 5 and [f.i for f in screen.samples.frames] == [0, 1, 2, 3, 4]",
+        "[f.frame for f in screen.samples.frames] == [102, 104, 106, 108, 110]",
+        "len(screen.samples.luma.all) == 5 and screen.luma.all == median(screen.samples.luma.all)",
+        "screen.samples.frames[2].dx == 2 and screen.samples.frames[0].dx == 0",
+        "screen.samples.boxes.all == [0, 0, 128, 72]"]}]}, folder / "a")
+    if not ok:
+        return "samples measured otherwise: " + str(rows[-1].get("screen", {}).get("samples")) + " " + str(rows[-1]["errors"])
+    game = FakeGame(folder / "b", lambda n: dict(STATE, frame=100 + (n if n < 3 else 3)), pictures=picture(80, 128, 72))
+    ok, rows = steps(cv, game, {"steps": [{"press": "0f:wait:1f", "shot": "s", "luma": {"all": [0, 0, 1, 1]},
+                                           "samples": {"n": 4, "every": 1}, "expect": ["screen.luma.all > 0"]}]},
+                     folder / "b")
+    if ok:
+        return "samples of one frame again (no new frame presented) passed"
+    game = FakeGame(folder / "c", lambda n: dict(STATE, frame=100 + n),
+                    pictures=lambda n: None if n == 2 else picture(80, 128, 72))
+    ok, rows = steps(cv, game, {"steps": [{"press": "0f:wait:1f", "shot": "s", "luma": {"all": [0, 0, 1, 1]},
+                                           "samples": {"n": 3, "every": 1}, "expect": ["screen.luma.all > 0"]}]},
+                     folder / "c")
+    if ok:
+        return "samples with a capture missing passed"
+    return None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
-         ("retries", case_retries), ("kill", case_kill), ("find", case_find), ("bars", case_bars)]
+         ("retries", case_retries), ("kill", case_kill), ("find", case_find), ("bars", case_bars),
+         ("column", case_column), ("samples", case_samples)]
 
 
 def main():
