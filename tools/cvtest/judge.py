@@ -106,6 +106,13 @@ def codex_exec(pngs, prompt, schema, model=LUNA, effort="medium", timeout=600):
         return subprocess.run(["wslpath", "-w", str(path)], capture_output=True, text=True).stdout.strip()
 
     temp_root = Path(__file__).resolve().parents[2] / "out" / "test" if wsl else None
+    # a checkout in WSL's own files is \\wsl.localhost\... to Windows, where codex.exe will not write its answer ("path
+    # contains a reparse point"): then Windows's TEMP as WSL mounts it, the pictures copied in beside the answer
+    inside = wsl and not str(temp_root).startswith("/mnt/")
+    if inside:
+        win = subprocess.run(["cmd.exe", "/c", "echo %TEMP%"], capture_output=True, text=True, cwd="/mnt/c").stdout
+        temp_root = Path(subprocess.run(["wslpath", "-u", win.strip().splitlines()[-1]], capture_output=True,
+                                        text=True).stdout.strip())
     if temp_root:
         temp_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=temp_root) as tmp:
@@ -115,6 +122,8 @@ def codex_exec(pngs, prompt, schema, model=LUNA, effort="medium", timeout=600):
                "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-C", host(tmp),
                "--output-schema", host(Path(tmp) / "schema.json"), "-o", host(last), "--color", "never"]
         for p in pngs:
+            if inside:
+                p = shutil.copy(p, tmp)
             cmd += ["-i", host(Path(p).resolve())]
         start = time.time()
         r = subprocess.run(cmd + ["-"], input=prompt, capture_output=True, text=True, encoding="utf-8",
