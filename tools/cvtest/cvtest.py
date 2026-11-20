@@ -87,7 +87,10 @@ and may have
                                           "min_corr" 0.5 the shot is not registered), then per bar at "at" the mean
                                           brightness step across its columns ("half" 0.003 either side) over that
                                           across the "sky" columns between the bars, in the rows of "band" (each plus
-                                          a quarter step: no bar is 1): screen.bars.<name> has frames, registered,
+                                          a quarter step: no bar is 1); with "anchor", the bars and sky columns
+                                          are first found in ref, moved up to that far (fraction of the width) to
+                                          where its bars stand out most (the camera a little elsewhere):
+                                          screen.bars.<name> has frames, registered, anchor (that move, pixels),
                                           frame (each shot's dx, dy, corr), bars (each bar's median over the shots),
                                           offsets (from each bar's place to its strongest column, "seek" 0.0024),
                                           contrast (their median) and low (the lowest); None without ref
@@ -665,6 +668,18 @@ def bars(pictures, spec):
     half, seek = px(spec.get("half", 0.003), w), px(spec.get("seek", 0.0024), w)
     sky = [(px(a, w), px(b, w)) for a, b in spec["sky"]]
     at = [px(x, w) for x in spec["at"]]
+    anchor, ax = px(spec.get("anchor", 0), w), 0
+    if anchor:  # where in ref the whole pattern's bars stand out most over its sky columns
+        lo = min([min(at) - half] + [a for a, _ in sky]) - anchor
+        g, _ = bar_edges(bar_rows(*ref, max(0, lo), b0, min(w, max([max(at) + half] + [b for _, b in sky]) + anchor + 2),
+                                  b1))
+        col = lambda x: g[x - max(0, lo)] if 0 <= x - max(0, lo) < len(g) else 0.0
+
+        def score(d):
+            floor = sum(col(c + d) for a, b in sky for c in range(a, b + 1)) / sum(b - a + 1 for a, b in sky)
+            return min(sum(col(c) for c in range(x + d - half, x + d + half + 1)) / (2 * half + 1) for x in at) - floor
+        ax = max(range(-anchor, anchor + 1), key=lambda d: (score(d), -abs(d)))
+    at, sky = [x + ax for x in at], [(a + ax, b + ax) for a, b in sky]
     frames, per_bar, offsets = [], [[] for _ in at], [[] for _ in at]
     for name in spec["shots"]:
         pic = pictures.get(name)
@@ -691,7 +706,8 @@ def bars(pictures, spec):
     median = lambda v: sorted(v)[len(v) // 2] if len(v) % 2 else sum(sorted(v)[len(v) // 2 - 1:len(v) // 2 + 1]) / 2
     med = [round(median(v), 3) if v else None for v in per_bar]
     good = [m for m in med if m is not None]
-    return {"frames": len(frames), "registered": sum(f["registered"] for f in frames), "frame": frames, "bars": med,
+    return {"frames": len(frames), "registered": sum(f["registered"] for f in frames), "anchor": ax, "frame": frames,
+            "bars": med,
             "offsets": [median(v) if v else None for v in offsets],
             "contrast": round(median(good), 3) if good else None, "low": min(good) if good else None}
 
