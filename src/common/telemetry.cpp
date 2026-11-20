@@ -217,6 +217,7 @@ extern bool g_sprint_stays;     // keyboard.cpp
 extern uint32_t g_speed_up;     // keyboard.cpp
 extern uint32_t g_evo_crystals;  // menu.cpp
 extern std::atomic<uint32_t> g_evo_taken, g_evo_added;  // game/hooks.cpp
+extern std::atomic<uint32_t> g_glows, g_last_glow_frame, g_glow_effects, g_glow_skipped, g_glow_attacks;  // game/hooks.cpp
 bool MenuOpen();         // menu.cpp
 float MenuScroll();      // menu.cpp
 unsigned MenuTextOverflow();  // menu.cpp
@@ -486,6 +487,16 @@ std::string GameStateJson() {
         }
     }
     out += "]}";
+    // the Dullahan's sword glow (game/hooks.cpp): glows drawn in its room, the frame of the latest, the effects made
+    // there, those CV_TEST_SKIP_DULLAHAN_GLOW kept from being drawn, and the attacks whose first glow was drawn
+    {
+        uint32_t glows = g_glows.load(std::memory_order_acquire);
+        out += ",\"boss\":{\"glows\":" + std::to_string(glows) + ",\"last_glow_frame\":" +
+               std::to_string(g_last_glow_frame.load(std::memory_order_relaxed)) + ",\"glow_effects\":" +
+               std::to_string(g_glow_effects.load(std::memory_order_relaxed)) + ",\"glow_skipped\":" +
+               std::to_string(g_glow_skipped.load(std::memory_order_relaxed)) + ",\"glow_attacks\":" +
+               std::to_string(g_glow_attacks.load(std::memory_order_relaxed)) + "}";
+    }
     // the speed-up: the setting (0 off, 2, 4) and the game's speed now (keyboard.cpp, the SDK's app::Speed)
     out += ",\"speed\":{\"setting\":" + std::to_string(g_speed_up) + ",\"times\":" + std::to_string(app::Speed()) +
            ",\"shown\":" + std::to_string(gpu::g_frames_shown.load(std::memory_order_relaxed)) + "}";

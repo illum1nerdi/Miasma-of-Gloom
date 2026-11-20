@@ -13,11 +13,15 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
+#include <mutex>
 
 #include "app/app.h"
 #include "common/release.h"
+#include "core/log.h"
 #include "cpu/x86_ops.h"
+#include "xdk/d3d8.h"
 
 extern bool g_lament_save;  // menu.cpp
 extern bool g_ps2_stick;    // menu.cpp
@@ -320,4 +324,89 @@ X86_FUNC(CV_HOOK(CV_NAME_CODE)) {
             return;
         }
     }
+}
+
+// The Dullahan's sword glow, for tests (tools/cvtest: dullahan). The glow is an effect of its own, which the fight's
+// state machine (the actor type sub_000D09F0 makes, whose motion handler sub_000912C0 follows two of its bones) asks for
+// at 0x2205FE, 0x2209B5 and 0x220A88, all through sub_00220510: the effect made (sub_00276140), its update set
+// (sub_0021F5B0, which ends it once the state that asked passes 2) and its draw callback (sub_0021F610, rings of 8 and
+// 16 pieces), which the draw list calls each frame the effect lives. The callers take nothing back from it. That
+// callback is the one the European release's analysis missed through 1.10.0 (EU 0x21FE40, config/game_eu.toml): its
+// first call trapped, the game closed. Here an effect made in the Dullahan's room (9.14) counts as one glow when its
+// draw callback has run to its end for the first time: the state's boss.glows (telemetry.cpp), boss.last_glow_frame
+// the frame of the latest (d3d::Swaps), boss.glow_effects the effects made there. An attack asks for one from the
+// motion handler's call (0x2205FE: the sword lights up) and some 60 frames later for one every other frame from
+// 0x220A88 for about three seconds (seen in play, 2026-11-20): boss.glow_attacks counts the first kind drawn, one an
+// attack. CV_TEST_SKIP_DULLAHAN_GLOW=1, a
+// test's red control: in that room the draw callback returns at once, so the effect is made and lives its time and the
+// fight goes on, but nothing of it is drawn and no glow counts (boss.glow_skipped those effects). Nothing changes
+// without it.
+std::atomic<uint32_t> g_glows{0}, g_last_glow_frame{0}, g_glow_effects{0}, g_glow_skipped{0}, g_glow_attacks{0};
+
+namespace {
+
+const bool kSkipGlow = [] {
+    const char* v = std::getenv("CV_TEST_SKIP_DULLAHAN_GLOW");
+    return v && std::atoi(v) == 1;
+}();
+std::mutex g_glow_m;
+struct NewGlow {
+    uint32_t effect = 0;  // made and not yet drawn, by address
+    bool start = false;   // asked for at an attack's start
+};
+NewGlow g_glow_new[8];
+uint32_t g_glow_at = 0;
+constexpr uint32_t kGlowStart = CV_PICK(0x2205FE, 0x220E2E);  // the motion handler's call (sub_002205E0's)
+
+bool GlowRoom(const uint8_t* base) { return base[cv::kMapRoom] == 9 && base[cv::kMapRoom + 1] == 14; }
+
+}  // namespace
+
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_GLOW_SPAWN));
+X86_FUNC(CV_HOOK(CV_GLOW_SPAWN)) {
+    uint32_t back = 0;
+    std::memcpy(&back, base + ctx.esp, 4);
+    CV_ORIGINAL(CV_GLOW_SPAWN)(ctx, base);
+    if (!ctx.eax) return;
+    if (!GlowRoom(base)) {  // never seen: the log says where
+        LOGR("dullahan glow effect outside 9.14: %08X, asked at %08X, room %d.%d", ctx.eax, back - 5,
+             int(int8_t(base[cv::kMapRoom])), int(int8_t(base[cv::kMapRoom + 1])));
+        return;
+    }
+    std::lock_guard lock(g_glow_m);
+    g_glow_new[g_glow_at++ % 8] = {ctx.eax, back - 5 == kGlowStart};
+    uint32_t n = g_glow_effects.fetch_add(1, std::memory_order_relaxed) + 1;
+    LOGR("dullahan glow effect %u: %08X, asked at %08X, frame %u", n, ctx.eax, back - 5, d3d::Swaps());
+}
+
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_GLOW_DRAW));
+X86_FUNC(CV_HOOK(CV_GLOW_DRAW)) {
+    uint32_t effect = 0, back = 0;
+    std::memcpy(&back, base + ctx.esp, 4);
+    std::memcpy(&effect, base + ctx.esp + 4, 4);
+    bool room = GlowRoom(base);
+    if (room && kSkipGlow) {
+        ctx.esp += 4;  // its ret: the caller takes its argument back
+        std::lock_guard lock(g_glow_m);
+        for (NewGlow& e : g_glow_new)
+            if (e.effect == effect) {
+                e = {};
+                uint32_t n = g_glow_skipped.fetch_add(1, std::memory_order_relaxed) + 1;
+                LOGR("dullahan glow skipped %u: %08X (CV_TEST_SKIP_DULLAHAN_GLOW), frame %u", n, effect, d3d::Swaps());
+            }
+        return;
+    }
+    CV_ORIGINAL(CV_GLOW_DRAW)(ctx, base);
+    if (!room) return;
+    std::lock_guard lock(g_glow_m);
+    for (NewGlow& e : g_glow_new)
+        if (e.effect == effect) {
+            uint32_t frame = d3d::Swaps();
+            g_last_glow_frame.store(frame, std::memory_order_relaxed);
+            if (e.start) g_glow_attacks.fetch_add(1, std::memory_order_relaxed);
+            uint32_t n = g_glows.fetch_add(1, std::memory_order_release) + 1;
+            LOGR("dullahan glow %u: %08X drawn%s, called from %08X, frame %u", n, effect, e.start ? " (an attack's first)" : "",
+                 back, frame);
+            e = {};
+        }
 }

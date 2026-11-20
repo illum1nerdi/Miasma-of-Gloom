@@ -50,6 +50,8 @@
 #define CV_CAMERA_MOVE CV_PICK(00301FE0, 003037B0)      // the play camera's first collision pass (camera.cpp)
 #define CV_CAMERA_SIGHT CV_PICK(00302220, 003039F0)     // and its second
 #define CV_SEGMENT CV_PICK(002FEFC0, 00300790)          // a segment tested against the room's walls (camera.cpp)
+#define CV_GLOW_SPAWN CV_PICK(00220510, 00220D40)       // the Dullahan's sword glow made (hooks.cpp, tests)
+#define CV_GLOW_DRAW CV_PICK(0021F610, 0021FE40)        // and drawn, its draw callback (hooks.cpp, tests)
 
 namespace cv {
 
