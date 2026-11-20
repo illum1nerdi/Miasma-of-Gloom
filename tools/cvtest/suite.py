@@ -431,6 +431,9 @@ def tests():
         scenario("fps"),
         scenario("fps", "--set", "fps_cap=0", "--set", "vsync=false", test="fps-uncapped"),
         scenario("language", "--set", "game_language=3", test="language-usa"),
+        # the title's menu in Portuguese with the Brazilian Portuguese translation (its titleue.dar)
+        scenario("language", "--set", "translation=PTBR-PS2", test="language-ptbr", needs=["translation"],
+                 env=folder_env("translation", "CV_MODS")),
         # the save and load messages as shown at Continue with no save (pctext.json): the USA release's PC words, and with
         # the Brazilian Portuguese translation its own box (its catalog's)
         scenario("pctext", test="pctext-usa"),

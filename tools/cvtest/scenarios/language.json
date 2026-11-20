@@ -1,13 +1,22 @@
 {
   "name": "language",
   "settings": {"game_language": 1},
-  "note": "The title screen's menu in the game's language, asked of the judge: the European release's game_language (1 English, 3 German, 4 French, 5 Spanish, 6 Italian: --set game_language=4 --release eu), the USA release English whatever it is set to (its disc's other languages are empty).",
+  "note": "The title screen's menu in the game's language, read word for word by the judge: the European release's game_language (1 English, 3 German, 4 French, 5 Spanish, 6 Italian: --set game_language=4 --release eu), the USA release English whatever it is set to (its disc's other languages are empty), Portuguese with the Brazilian Portuguese translation (--set translation=PTBR-PS2, its titleue.dar). The judge names the set of the menu's three entries it reads, each set the title's own words (Neues Spiel, Fortsetzen, Optionen in German), or other (readable words that are none of them) or unreadable (no menu, or words that cannot be read). Two expects: the judge answered (an outage of the judge, its CLI or sign-in, fails the first alone, said as such: screen.ask is None), and its answer is the cell's set.",
   "steps": [
-    {"press": "0:wait:11000", "note": "the logos to the title"},
-    {"until": "frame >= 640", "timeout": 60, "shot": "title", "note": "the title drawn: a slow start (a cold shader cache) draws its frames later, and the presses after go by them",
-     "ask": {"question": "What language are the words of the title screen's menu in: the entries under the logo, such as New Game, Continue and Options in English?",
-             "choices": {"english": "English", "french": "French", "german": "German", "spanish": "Spanish", "italian": "Italian"}},
+    {"until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 0", "timeout": 120, "poll": "10f:wait",
+     "stable": 2, "why": "ui", "shot": "title",
+     "note": "the title's menu up and taking input (telemetry ui), drawn in full",
+     "ask": {"question": "Read the three entries of the title screen's menu under the logo, word for word (the first one is highlighted). Which of these sets are they exactly?",
+             "choices": {"english": "New Game, Continue, Options",
+                         "german": "Neues Spiel, Fortsetzen, Optionen",
+                         "french": "Nouv. partie, Continuer, Options",
+                         "spanish": "Part. nueva, Continuar, Opciones",
+                         "italian": "Nuova partita, Continua, Opzioni",
+                         "portuguese": "Novo Jogo, Continuar, Opções",
+                         "other": "menu words that can be read but are not exactly one of the sets above",
+                         "unreadable": "no menu under the logo, or its words cannot be read (blank, black, blurred or covered)"}},
      "expect": ["not player.active",
-                "screen.ask.answer == ({1: 'english', 3: 'german', 4: 'french', 5: 'spanish', 6: 'italian'}[settings.game_language] if release == 'eu' else 'english')"]}
+                "screen.ask is not None",
+                "screen.ask.answer == ({1: 'english', 3: 'german', 4: 'french', 5: 'spanish', 6: 'italian'}[settings.game_language] if release == 'eu' else 'portuguese' if settings.translation == 'PTBR-PS2' else 'english')"]}
   ]
 }
