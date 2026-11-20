@@ -107,7 +107,8 @@ and may have
                                           contrast (its brightness spread over the inner one's: 0 black or flat) and
                                           diff (their mean difference); None under 64 pixels
   "samples": {"n": 5, "every": 2, "register": [x0, y0, x1, y1], "ref": "<shot>", "search": 0.008}   opt-in: the
-                                          step's picture and n - 1 more, each after "0f:wait:<every>f", each a frame
+                                          step's picture and n - 1 more, each after "0f:wait:<every>f" (or "play":
+                                          the entries played between frames, a camera turned a little), each a frame
                                           presented after the one before (the state's frame), else the step fails, as
                                           for a capture missing, of another size or a box empty at that size. Every
                                           box measure of the step (measure, luma, tint, differs, column) is taken of
@@ -793,7 +794,8 @@ BOX_MEASURES = (("measure", "edges", edges), ("luma", "luma", luma), ("tint", "t
 
 def sample_shots(game, step, img, state, pictures, r):
     """a step's "samples" (opt-in): {"n": frames, "every": frames between them, "register": box, "ref": shot,
-    "search": fraction}: the step's own picture and n - 1 more, each after "0f:wait:<every>f" played, each a frame
+    "search": fraction, "play": entries}: the step's own picture and n - 1 more, each after "0f:wait:<every>f" (or
+    the entries of "play") played, each a frame
     presented after the one before it (the state's frame, the swaps counted), else an error. Each sample's box
     measures (measure, luma, tint, differs, column) are kept by its index with its frame and its boxes in pixels; the
     step's own values (screen.edges, screen.luma, ...) become their medians over the samples (column: the first's).
@@ -803,7 +805,7 @@ def sample_shots(game, step, img, state, pictures, r):
     spec = step["samples"]
     taken = [(0, state.get("frame") if state else None, img)]
     for k in range(1, spec.get("n", 5)):
-        st, _, err = game.play(f"0f:wait:{spec.get('every', 2)}f")
+        st, _, err = game.play(spec.get("play") or f"0f:wait:{spec.get('every', 2)}f")
         if err:
             r["errors"].append(f"sample {k}: {err}")
             break

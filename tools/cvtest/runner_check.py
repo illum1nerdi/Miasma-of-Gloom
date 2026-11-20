@@ -17,7 +17,8 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
   column      a step's "column": the screen's last physical column in step with the rows a column inside it ends,
               and not when it alone is a row lower, the bars stop short of it or it is black
   samples     a step's "samples": several frames, each measured and kept by its index and frame number, the step's
-              value their median, a moved one registered; one frame twice or a capture missing fails the step
+              value their median, a moved one registered; one frame twice or a capture missing fails the step;
+              "play" played between the frames
 
 --cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
 exit code is 1 if any is a gap. The kill case waits the 8 s cvtest gives a game to close.
@@ -336,6 +337,15 @@ def case_samples(cv, folder):
                      folder / "c")
     if ok:
         return "samples with a capture missing passed"
+    game = FakeGame(folder / "d", lambda n: dict(STATE, frame=100 + n), pictures=picture(80, 128, 72))
+    played = []
+    plain = game.play
+    game.play = lambda entries: (played.append(entries), plain(entries))[1]
+    ok, rows = steps(cv, game, {"steps": [{"press": "0f:wait:1f", "shot": "s", "luma": {"all": [0, 0, 1, 1]},
+                                           "samples": {"n": 3, "play": "0f:rs=0.25/0:2f,0f:wait:4f"},
+                                           "expect": ["screen.samples.n == 3"]}]}, folder / "d")
+    if not ok or played[1:] != ["0f:rs=0.25/0:2f,0f:wait:4f"] * 2:
+        return f"samples with \"play\" did not play it between the frames: {played} {rows[-1]['errors']}"
     return None
 
 
