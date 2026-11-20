@@ -29,6 +29,8 @@
 //   0:devil=<id>/<offset>/<value>     an int32 of the Innocent Devil with that ID written, its record found by the
 //                                     ID in this release's (telemetry.cpp PokeDevil; offset in hex, the value as C
 //                                     reads it): an error when no record has the ID
+//   0:textfill=<id>/<name>            the text of ID <id> given with its %s filled by the text of ID <name>
+//                                     (translation.cpp; a steal's words as for that item); 0/0 ends it
 //   0:memcopy=<to>/<from>/<bytes>     guest memory copied (all in hex): a state a test needs that its save lacks
 //   0:capture                         the frame after the command's start into XBE_CAPTURE_DIR, as F3 captures one:
 //                                     each draw's state and textures (the SDK's gpu/d3d12.cpp)
@@ -121,6 +123,7 @@ void HealPlayer();                               // telemetry.cpp
 void SetPlayTime(uint32_t seconds);              // telemetry.cpp
 void PokeGuest(uint32_t va, uint32_t value);     // telemetry.cpp
 void PokeDevil(uint32_t id, uint32_t offset, int32_t value);  // telemetry.cpp
+void TextFill(uint32_t id, uint32_t name);       // translation.cpp
 bool PlayCameraFree();                           // telemetry.cpp: the play camera up, nothing over it
 bool TurnPlayCamera(float heading, float pitch); // telemetry.cpp: the play camera turned by the mouse
 void CopyGuest(uint32_t to, uint32_t from, uint32_t bytes);
@@ -254,6 +257,7 @@ struct Step {
     int64_t play_time = -1;             // playtime=<seconds>: the pause menu's play time set
     std::vector<uint32_t> pokes;        // poke=<va>/<value>: va, value pairs
     std::vector<uint32_t> devils;       // devil=<id>/<offset>/<value>: triples
+    int64_t fill = -1, fill_name = 0;   // textfill=<id>/<name>
     std::vector<uint32_t> copies;       // memcopy=<to>/<from>/<bytes>: triples
     bool capture = false;               // capture, a live command's too
     int plug = -1;                      // unplug 0, plug 1: the virtual controller
@@ -337,6 +341,10 @@ std::vector<Step> ParseScript(std::string text) {
                     s.devils.insert(s.devils.end(), {id, offset, uint32_t(std::strtol(end + 1, nullptr, 0))});
                 else
                     LOGE("live: %s is not devil=<id>/<offset>/<value>", b.c_str());
+            } else if (b.rfind("textfill=", 0) == 0) {
+                unsigned id = 0, name = 0;
+                if (std::sscanf(b.c_str() + 9, "%u/%u", &id, &name) == 2) s.fill = id, s.fill_name = name;
+                else LOGE("live: %s is not textfill=<id>/<name>", b.c_str());
             } else if (b.rfind("memcopy=", 0) == 0) {
                 unsigned to = 0, from = 0, n = 0;
                 if (std::sscanf(b.c_str() + 8, "%x/%x/%x", &to, &from, &n) == 3) s.copies.insert(s.copies.end(), {to, from, n});
@@ -585,6 +593,7 @@ void LiveWait() {
                 if (s.heal) HealPlayer();
                 for (size_t i = 0; i + 1 < s.pokes.size(); i += 2) PokeGuest(s.pokes[i], s.pokes[i + 1]);
                 for (size_t i = 0; i + 2 < s.devils.size(); i += 3) PokeDevil(s.devils[i], s.devils[i + 1], int32_t(s.devils[i + 2]));
+                if (s.fill >= 0) TextFill(uint32_t(s.fill), uint32_t(s.fill_name));
                 for (size_t i = 0; i + 2 < s.copies.size(); i += 3) CopyGuest(s.copies[i], s.copies[i + 1], s.copies[i + 2]);
                 if (s.play_time >= 0) SetPlayTime(uint32_t(s.play_time));
                 if (s.capture) gpu::g_capture = true, g_wide_trace_frame = true;  // as the F10 menu's capture

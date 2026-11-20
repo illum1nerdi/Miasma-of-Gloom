@@ -285,7 +285,14 @@ def tests():
         # and on the European release: the devil's record found by its ID there (telemetry evo.devils, live devil=)
         *(scenario(name, *eu, test=name + "-eu", needs=["eu", "save:user19eu", "vendor"],
                    env=folder_env("vendor", "CV_VENDOR_DIR")) for name in ("chain-punch", "invincible-vase")),
-        scenario("steal-words", *eu, needs=["save:user19eu"]),
+        scenario("steal-words", *eu, "--set", "game_language=5", needs=["save:user19eu"]),
+        # and in every release, language and the translation: the words of a steal of the Ceremonial Tool (its name
+        # long in each), by the test hook textfill (translation.cpp), never written over the game's texts
+        scenario("steal-words", test="steal-words-usa", needs=["save:user19eu"]),
+        scenario("steal-words", "--set", "translation=PTBR-PS2", test="steal-words-ptbr",
+                 needs=["save:user19eu", "translation"], env=folder_env("translation", "CV_MODS")),
+        *(scenario("steal-words", *eu, "--set", f"game_language={language}", test=f"steal-words-eu-{code}",
+                   needs=["eu", "save:user19eu"]) for code, language in (("en", 1), ("de", 3), ("fr", 4), ("it", 6))),
         # 1.14.0: the Innocent Devil's panel at the screen's corner once the health bar has faded, in English and with
         # the Brazilian Portuguese translation, whose HUD has a sheet of its own (a report on Reddit)
         scenario("hud-panel", needs=["save:user19eu"]),

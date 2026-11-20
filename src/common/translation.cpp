@@ -448,10 +448,64 @@ static uint32_t Lookup(uint8_t* base, uint32_t id, uint32_t original) {
     return g_guest[id];
 }
 
+// Tests only (a game a test plays, CV_PAD_LIVE; tools/cvtest steal-words.json): the live entry textfill=<id>/<name>
+// has the text of ID <id> given with its first %s filled by the text of ID <name>, both as the game would have them
+// (the string table's, a translation's where it has one): a steal's words (2884, "Stole\n%s !") as a steal of that
+// item (1364, "Ceremonial Tool") draws them, in whatever release and language plays, without writing over the
+// game's texts (the text made is put in guest memory of its own, once). textfill=0/0 ends it. "fill" in the
+// translation's state (TranslationJson): the IDs, the text made, how many times it was given
+std::atomic<uint32_t> g_fill_id{0}, g_fill_name{0}, g_fill_given{0}, g_fill_at{0};
+
+static uint32_t TableText(const uint8_t* base, uint32_t id) {
+    uint32_t table = mem::IsCommitted(cv::kStringTable) ? R32(base, cv::kStringTable) : 0;
+    if (!table || !mem::IsCommitted(table + 0x10 + 4 * id)) return 0;
+    uint32_t count = R32(base, table + 4);
+    return id < count && count < 0x10000 ? R32(base, table + 0x10 + 4 * id) : 0;
+}
+
+static uint32_t Filled(uint8_t* base, uint32_t id, uint32_t given) {
+    uint32_t fill = g_fill_id.load(std::memory_order_relaxed), name_id = g_fill_name.load(std::memory_order_relaxed);
+    if (!fill || id != fill) return given;
+    uint32_t table_name = TableText(base, name_id);
+    std::string format = GuestText(base, given), name = GuestText(base, Lookup(base, name_id, table_name));
+    size_t at = format.find("%s");
+    if (!table_name || name.empty() || at == std::string::npos) {
+        static std::atomic<bool> said{false};
+        if (!said.exchange(true))
+            LOGE("translation: textfill %u/%u: no %%s in the text or no text %u (test)", id, name_id, name_id);
+        return given;
+    }
+    std::string text = format.substr(0, at) + name + format.substr(at + 2);
+    static std::mutex m;
+    static std::unordered_map<std::string, uint32_t> made;
+    std::lock_guard lock(m);
+    uint32_t& va = made[text];
+    if (!va) {
+        va = mem::AllocSystem(uint32_t(text.size() + 1));
+        if (!va) return given;
+        std::memcpy(base + va, text.c_str(), text.size() + 1);
+        LOGR("translation: text %u given with text %u in its %%s (test): %s", id, name_id, Printable(text).c_str());
+    }
+    g_fill_given.fetch_add(1, std::memory_order_relaxed);
+    g_fill_at.store(va, std::memory_order_relaxed);
+    return va;
+}
+
+void TextFill(uint32_t id, uint32_t name) {
+    g_fill_name = name;
+    g_fill_id = id;
+    g_fill_given = 0;
+    g_fill_at = 0;
+    LOGR("translation: textfill %u/%u (test)", id, name);
+}
+
 // what the game gets (hooks.cpp, CV_TEXT), seen by a test (Observe)
 uint32_t TranslatedText(uint8_t* base, uint32_t id, uint32_t original) {
     uint32_t given = Lookup(base, id, original);
-    if (Testing()) Observe(base, id, original, given);
+    if (Testing()) {
+        Observe(base, id, original, given);
+        given = Filled(base, id, given);
+    }
     return given;
 }
 
@@ -463,6 +517,14 @@ std::string GuestTextJson(const char* s, size_t n);  // pc_text.cpp
 std::string TranslationJson() {
     std::string out = std::string("{\"active\":") + (g_active.load() ? "true" : "false") +
                       ",\"english\":" + (g_english.load() ? "true" : "false") + ",\"pin\":";
+    if (uint32_t fill = g_fill_id.load(); fill) {
+        uint32_t at = g_fill_at.load();
+        std::string made = at ? GuestText(mem::Base(), at) : std::string();
+        // "pin": taken off the end, the fill put before it
+        out = out.substr(0, out.size() - 6) + "\"fill\":{\"id\":" + std::to_string(fill) + ",\"name\":" +
+              std::to_string(g_fill_name.load()) + ",\"given\":" + std::to_string(g_fill_given.load()) +
+              ",\"text\":" + GuestTextJson(made.data(), made.size()) + "},\"pin\":";
+    }
     std::lock_guard lock(g_seen_m);
     if (g_pin.id < 0) return out + "null}";
     std::string text = GuestText(mem::Base(), g_pin.text), table = GuestText(mem::Base(), g_pin.table);
