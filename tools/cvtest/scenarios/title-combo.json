@@ -1,12 +1,27 @@
 {
   "name": "title-combo",
-  "after": "newgame.json",
+  "after": "title-new.json",
   "clean_exit": true,
   "env": {
     "XBE_VIRTUAL_PAD": "1"
   },
   "note": "Back to the title (keyboard.cpp TitleCombo, the SDK's kernel::Relaunch), by a controller as SDL reads one: with the setting off, Back and Start held do what the game does with them (its pause menu, closed again); on, held half a second nothing happens and the game gets neither button (no pause menu); held over a second, the game starts again (the same log goes on, cvtest follows the new process and its window) and reaches its title; Continue then loads the new game's save, so the game plays on after it.",
   "steps": [
+    {
+      "until": "player.active and camera.special == False and not cutscene and not loading and not menu",
+      "timeout": 90,
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ],
+      "shot": "gameplay"
+    },
     {
       "press": "0:set=title_combo=false,0f:back+start:80f,0f:wait:30f",
       "note": "off: the game's own",
@@ -19,9 +34,18 @@
       "timeout": 30,
       "poll": "30f:wait",
       "poll_by": [
-        ["menu", "0:start,40f:wait"],
-        ["camera.special", "0:back,40f:wait"],
-        ["modal", "0:a,40f:wait"]
+        [
+          "menu",
+          "0:start,40f:wait"
+        ],
+        [
+          "camera.special",
+          "0:back,40f:wait"
+        ],
+        [
+          "modal",
+          "0:a,40f:wait"
+        ]
       ],
       "note": "its pause menu or map closed"
     },
@@ -44,10 +68,14 @@
       ]
     },
     {
-      "until": "frame >= 640",
-      "timeout": 60,
-      "shot": "title",
-      "note": "its title, drawn",
+      "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 1",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the title's menu up and taking input, Continue under the cursor (a save on the disk)",
+      "shot": "relaunched-title",
+      "judge": false,
       "expect": [
         "not player.active",
         "not screen.flat",
@@ -55,17 +83,57 @@
       ]
     },
     {
-      "until": "player.active and not cutscene and not loading and not menu",
+      "press": "0f:a:4f",
+      "note": "Continue"
+    },
+    {
+      "until": "ui.screen == 'load_slots'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the hard disk's slot list, read (after \"Loading...\")",
+      "shot": "slots",
+      "judge": false
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "the first slot"
+    },
+    {
+      "until": "ui.screen == 'load_confirm' and ui.yes_no == 0",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "\"Is this save data correct?\" with Yes under the cursor",
+      "shot": "confirm",
+      "judge": false
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "Yes: the save loads"
+    },
+    {
+      "until": "player.active and camera.special == False and not cutscene and not loading and not menu",
       "timeout": 90,
-      "poll": "0:a,90f:wait",
       "poll_by": [
-        ["cutscene", "0:start,45f:wait"]
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
       ],
       "shot": "loaded",
-      "note": "Continue: the save the new game made, played",
+      "note": "Continue loads the new game's save",
       "expect": [
-        "map == 5"
+        "map == 5",
+        "name == 'AAA'"
       ]
     }
-  ]
+  ],
+  "watchdog": 360
 }

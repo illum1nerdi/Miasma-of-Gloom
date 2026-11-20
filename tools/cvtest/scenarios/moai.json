@@ -9,8 +9,8 @@
              "choices": {"moai": "yes, a stone Moai head floats somewhere on the screen", "none": "no stone head anywhere, only other items such as the blue and gold pot"}},
      "expect": ["screen.ask.answer == ('moai' if settings.lament_save else 'none')"]},
     {"press": "0:walk=-23726/-2396/80:6000", "shot": "picked", "note": "over the spot: the pickup's notice",
-     "ask": {"question": "Is there an item pickup notice on the screen (a small framed label at the bottom with an item's name)? Which item?",
-             "choices": {"moai": "a notice reading Moai", "potion": "a notice reading Potion", "none": "no pickup notice"}},
+     "ask": {"question": "Look for the item pickup notice, a small framed label at the bottom. If it is visible, read the item name in the game's language. Which item does it name?",
+             "choices": {"moai": "a legible notice naming the Moai item in the game's language", "potion": "a legible notice naming a potion in the game's language", "none": "no pickup notice is visible", "unknown": "a notice is visible but illegible or names another item"}},
      "expect": ["screen.ask.answer == ('moai' if settings.lament_save else 'none')"]}
   ]
 }
