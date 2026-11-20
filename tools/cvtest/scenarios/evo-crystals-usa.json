@@ -1,0 +1,106 @@
+{
+  "name": "evo-crystals-usa",
+  "save": "user19eu",
+  "needs": [
+    "save:user19eu"
+  ],
+  "telemetry": 30,
+  "note": "Issue 18: the summoned devil in DJBLOPA's user19eu save is kind 38 with 6 crystals of the first kind. Set its first count to 62 in memory, then fight the skeletons of 5.3 until the devil takes one crystal. With evo_crystals at 1, 2 or 4, the pickup leaves 63, 64 or 66 crystals and kind 38. With 8 it reaches 70, evolves to kind 40, resets the counts and returns to play after the scene.",
+  "steps": [
+    {
+      "press": "0:wait:11000"
+    },
+    {
+      "until": "player.active and not cutscene and not loading and not menu",
+      "timeout": 90,
+      "poll": "0:a,90f:wait",
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ]
+      ]
+    },
+    {
+      "press": "0:warp=5.3,10f:wait:20f",
+      "note": "the hall of skeletons"
+    },
+    {
+      "until": "room == 3 and player.active and not loading and not cutscene",
+      "timeout": 40,
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ]
+    },
+    {
+      "press": "0f:wait:30f",
+      "shot": "arrived",
+      "expect": [
+        "evo.taken == 0",
+        "[d for d in evo.devils if d.id == 5][0].kind == 38",
+        "[d for d in evo.devils if d.id == 5][0].crystals == [6, 0, 0, 0, 0]",
+        "evo.setting == settings.evo_crystals"
+      ],
+      "note": "the devil's counts as saved"
+    },
+    {
+      "press": "0:poke=B2D87C/62,0f:wait:2f",
+      "expect": [
+        "[d for d in evo.devils if d.id == 5][0].crystals == [62, 0, 0, 0, 0]"
+      ],
+      "note": "8 short of its evolution"
+    },
+    {
+      "until": "evo.taken >= 1",
+      "poll": "0:heal,0:fight:500",
+      "timeout": 300,
+      "note": "fought until the devil takes a crystal (a skeleton drops one now and then: a room cleared without one is entered again for six more)",
+      "poll_by": [
+        [
+          "room == 3 and len(enemies) == 0 and player.active and not loading and not cutscene",
+          "0:warp=5.3,10f:wait:120f"
+        ],
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ],
+      "expect": [
+        "evo.taken == 1"
+      ]
+    },
+    {
+      "press": "0f:wait:300f",
+      "shot": "taken",
+      "expect": [
+        "evo.taken == 1",
+        "evo.added == settings.evo_crystals",
+        "[d for d in evo.devils if d.id == 5][0].kind == (40 if settings.evo_crystals == 8 else 38)",
+        "[d for d in evo.devils if d.id == 5][0].crystals == ([0,0,0,0,0] if settings.evo_crystals == 8 else [62 + settings.evo_crystals,0,0,0,0])"
+      ],
+      "note": "settle for 300 frames without fighting so the one 8x pickup can evolve the devil"
+    },
+    {
+      "until": "player.active and not modal and not cutscene and not loading and not menu",
+      "timeout": 90,
+      "poll": "0:a,60f:wait",
+      "shot": "played",
+      "note": "the evolution's scene and message gone, play goes on"
+    }
+  ],
+  "settings": {
+    "evo_crystals": 1
+  },
+  "release": "usa"
+}
