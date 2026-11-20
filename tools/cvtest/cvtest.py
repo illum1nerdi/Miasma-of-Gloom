@@ -159,7 +159,9 @@ of the step (any("Rumble" in l for l in log)) and runlog those of the run so far
 lines a regular expression matches and total(lines, pattern) the sum of its first group's numbers over them
 (total(runlog, r"(\d+) shaders compiled")), saved the settings file as the game left it (saved.display_mode),
 window the game window's size (window.w, window.h), menu_controls the names of the settings menu's controls as it
-last drew them (a drop-down's choices while it is open: "aniso.4x" in menu_controls) and release "usa" or "eu". A
+last drew them (a drop-down's choices while it is open: "aniso.4x" in menu_controls) and release "usa" or "eu". With
+"shader_cache", cache.before is its folder's compiled shaders' files (their keys' names) as the game found them and
+cache.now as they are at the check (len(cache.now) - len(cache.before) == total(runlog, r"(\d+) shaders compiled")). A
 field the game did not report is None.
 
 Each step also fails when the game exits, a command does not finish in time, or the log has a new error or guest
@@ -905,9 +907,23 @@ def holds(expr, state, prev, screen, step, settings=None, shots=None, extra=None
         return False, f"{type(e).__name__}: {e}"
 
 
+# the scenario's shader cache ("shader_cache"): its folder, and its compiled shaders' files before the game started
+SHADER_CACHE = {"dir": None, "before": []}
+
+
+def cache_files(folder):
+    """a shader cache's compiled shaders: their files' names (each its key), sorted"""
+    try:
+        return sorted(f.name for f in Path(folder).iterdir() if f.suffix == ".cso")
+    except OSError:
+        return []
+
+
 def value(expr, state, prev, screen, step, settings=None, shots=None, extra=None):
     """the expression's value over the state and the rest as holds sees them (its exceptions raised)"""
     names = {k: view(v) for k, v in (state or {}).items()}
+    if SHADER_CACHE["dir"] and "cache" in expr:
+        names["cache"] = View({"before": SHADER_CACHE["before"], "now": cache_files(SHADER_CACHE["dir"])})
     names.update(prev=View(prev), screen=View(screen), step=View(step), settings=View(settings),
                  shots={k: View(v) for k, v in (shots or {}).items()}, abs=abs, min=min, max=max, round=round, len=len,
                  any=any, all=all, int=int, float=float, str=str, zip=zip, sorted=sorted, median=median)
@@ -1027,6 +1043,7 @@ class Game:
             env["XBE_PERF"] = "1"
         if scenario.get("shader_cache"):
             env["XBE_SHADER_CACHE"] = str(REPO / "out" / "test" / "shader-cache" / scenario["shader_cache"])
+            SHADER_CACHE.update(dir=env["XBE_SHADER_CACHE"], before=cache_files(env["XBE_SHADER_CACHE"]))
         if scenario.get("telemetry"):  # the state every n frames, as a recording would have it
             env.update(CV_TELEMETRY=str(folder / "telemetry.jsonl"), CV_TELEMETRY_EVERY=str(scenario["telemetry"]))
         started = time.time()
