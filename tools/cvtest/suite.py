@@ -243,6 +243,14 @@ def tests():
         # 1.10.3: the HUD's sheet has its words drawn in, one per language; only the English one was known, so in
         # Spanish the marker and the Innocent Devil's panel were not the HUD's (issues 5, 15)
         scenario("lockon", *eu, "--set", "game_language=5", test="lockon-eu-es"),
+        scenario("lockon", "--set", "translation=PTBR-PS2", test="lockon-ptbr",
+                 needs=["translation"], env=folder_env("translation", "CV_MODS")),
+        scenario("lockon", *eu, "--set", "game_language=3", test="lockon-eu-de",
+                 needs=["eu"]),
+        scenario("lockon", *eu, "--set", "game_language=4", test="lockon-eu-fr",
+                 needs=["eu"]),
+        scenario("lockon", *eu, "--set", "game_language=6", test="lockon-eu-it",
+                 needs=["eu"]),
         # 1.12.0: a steal's words in the middle beside the Innocent Devil's panel, not at the left with it (issue 19:
         # with DJBLOPA's save, which stays out of the repository)
         scenario("chain-punch", needs=["save:user19eu", "vendor"], env=folder_env("vendor", "CV_VENDOR_DIR")),
