@@ -215,6 +215,13 @@ def tests():
         scenario("buttons", *eu, "--set", "game_language=6", "--set", "button_layout=1", "--set", "texture_pack=true", test="buttons-ps2-eu-it", needs=["textures", "eu"]),
         # 1.12.0: the PS2 layout's icons with no texture pack
         scenario("buttons", "--set", "button_layout=1", "--set", "texture_pack=false", test="buttons-ps2-own"),
+        scenario("buttons", "--set", "translation=PTBR-PS2", "--set", "button_layout=1", "--set", "texture_pack=false", test="buttons-ps2-own-ptbr", needs=["translation"],
+                 env=folder_env("translation", "CV_MODS")),
+        scenario("buttons", *eu, "--set", "game_language=1", "--set", "button_layout=1", "--set", "texture_pack=false", test="buttons-ps2-own-eu", needs=["eu"]),
+        scenario("buttons", *eu, "--set", "game_language=3", "--set", "button_layout=1", "--set", "texture_pack=false", test="buttons-ps2-own-eu-de", needs=["eu"]),
+        scenario("buttons", *eu, "--set", "game_language=4", "--set", "button_layout=1", "--set", "texture_pack=false", test="buttons-ps2-own-eu-fr", needs=["eu"]),
+        scenario("buttons", *eu, "--set", "game_language=5", "--set", "button_layout=1", "--set", "texture_pack=false", test="buttons-ps2-own-eu-es", needs=["eu"]),
+        scenario("buttons", *eu, "--set", "game_language=6", "--set", "button_layout=1", "--set", "texture_pack=false", test="buttons-ps2-own-eu-it", needs=["eu"]),
         scenario("buttons-live", needs=["textures"]),  # the layout changed while the game runs
         # 1.14.0: a picture's version for the PS2 layout (the HD extras pack's tips with a triangle for the Y)
         scenario("button-pictures"),
