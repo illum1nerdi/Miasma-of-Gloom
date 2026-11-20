@@ -4,7 +4,7 @@
   "env": {
     "CV_TEXT_PIN": "73"
   },
-  "note": "Screens the game draws 4:3 that reach the sides of a wide screen (src/common/widescreen.cpp): the first-save recording with each box on the way kept (the save point's, and the Memorial Ticket's when the enemy drops it: its dimmed panel), then the map screen and the pause menu, their right edge drawn (a 4:3 picture leaves it black). Scored in each release, language and the translation: the save point's menu among the boxes (step.boxes, asked of the judge, its dark blue panel found inside the screen's bounds and centred, its words in the middle), its long line the language's own (text 73 as the game looked it up: translation.pin, CV_TEXT_PIN=73; expected from the discs' tables and the PT-BR catalog); the map asked for its title, the area's name in the language played (Abandoned Castle, Verlassenes Schloss, Château abandonné, Castillo abandonado, Castello abbandonato, Castelo Abandonado). The random ticket's box stays optional.",
+  "note": "Screens the game draws 4:3 that reach the sides of a wide screen (src/common/widescreen.cpp): the first-save recording with each box on the way kept (the save point's, and the Memorial Ticket's when the enemy drops it: its dimmed panel), then the map screen and the pause menu, their right edge drawn (a 4:3 picture leaves it black). Scored in each release, language and the translation: the save point's menu among the boxes (step.boxes, asked of the judge, its dark blue panel found inside the screen's bounds and centred, its words in the middle), its long line the language's own (text 73 as the game looked it up: translation.pin, CV_TEXT_PIN=73; expected from the discs' tables and the PT-BR catalog); the map asked for its title, the area's name in the language played (Abandoned Castle, Verlassenes Schloss, Château abandonné, Castillo abandonado, Castello abbandonato, Castelo abandonado). The random ticket's box stays optional.",
   "steps": [
     {
       "route": "first-save",
@@ -84,7 +84,7 @@
           "fr": "a map screen titled Château abandonné",
           "es": "a map screen titled Castillo abandonado",
           "it": "a map screen titled Castello abbandonato",
-          "pt": "a map screen titled Castelo Abandonado",
+          "pt": "a map screen titled Castelo abandonado",
           "other_map": "a map screen with another title, or none",
           "not_map": "not a map screen (a menu, the game in play, a black or other screen)"
         }
