@@ -21,6 +21,7 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
               "play" played between the frames
   until       an until that never holds fails its step and stops the run; one on the settings, an earlier shot
               (shots["<shot>"]) or the release holds as the same expect would (until saw no settings: always None)
+  watchdog    a scenario's "watchdog" ends an until waiting past it and fails it; a timed-out until says its "why"
 
 --cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
 exit code is 1 if any is a gap. The kill case waits the 8 s cvtest gives a game to close.
@@ -371,9 +372,29 @@ def case_until(cv, folder):
     return None
 
 
+def case_watchdog(cv, folder):
+    """a scenario's "watchdog" ends an until waiting past it (before the until's own timeout) and fails it; a
+    timed-out until says its "why" (where the game was instead)"""
+    import time
+    game = FakeGame(folder / "w", lambda n: dict(STATE, frame=100 + n, ui={"screen": "slots"}), pictures=picture(120))
+    t0 = time.monotonic()
+    ok, rows = steps(cv, game, {"watchdog": 0.3, "steps": [{"until": "map == 99", "timeout": 3, "poll": "0f:wait:1f"}]},
+                     folder / "w")
+    took = time.monotonic() - t0
+    if ok or took > 2 or not any("watchdog" in e for e in rows[0]["errors"]):
+        return f"an until past the scenario's watchdog (0.3 s) was not ended by it ({took:.1f} s): {rows[0]['errors']}"
+    game = FakeGame(folder / "y", lambda n: dict(STATE, frame=100 + n, ui={"screen": "slots"}), pictures=picture(120))
+    ok, rows = steps(cv, game, {"why": "ui.screen", "steps": [{"until": "ui.screen == 'confirm'", "timeout": 0.2,
+                                                                "poll": "0f:wait:1f"}]}, folder / "y")
+    if ok or not any("ui.screen: 'slots'" in e for e in rows[0]["errors"]):
+        return f"a timed-out until did not say where the game was (why): {rows[0]['errors']}"
+    return None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
          ("retries", case_retries), ("kill", case_kill), ("find", case_find), ("bars", case_bars),
-         ("column", case_column), ("samples", case_samples), ("until", case_until)]
+         ("column", case_column), ("samples", case_samples), ("until", case_until),
+         ("watchdog", case_watchdog)]
 
 
 def main():

@@ -27,6 +27,9 @@ A scenario is JSON:
                                           CV_VENDOR_DIR (its DLLs and streamline folder), as the launcher downloads them
    "dump": "<va>:<bytes>,...",            optional: guest memory saved after every command; guest_bytes(va) reads it in an expect
    "telemetry": <frames>,                 optional: the state every that many frames, game/telemetry.jsonl
+   "watchdog": <seconds>,                 optional: the scenario's time in all (a monotonic clock from its first
+                                          step): an until still waiting at it fails, as does a step it ends in
+   "why": "<expression>",                 optional: every until's "why" (below) that has none of its own
    "perf": true,                          optional: the SDK's timings (XBE_PERF, a log line set each second): a
                                           step's own, those of the seconds it played, are its perf, in the report
    "shader_cache": "<name>",              optional: compiled shaders kept in out/test/shader-cache/<name> for the
@@ -45,7 +48,9 @@ A step plays one of
                                           "timeout" seconds (default 60); "poll_by": [["<expression>", "<entries>"],
                                           ...] plays the first whose expression held after the last poll instead;
                                           the expressions see settings, shots and release as expects do, and prev
-                                          is the state before the step
+                                          is the state before the step; "why": "<expression>" (or the scenario's)
+                                          is said with its value in the last state when it times out (where the
+                                          game was instead)
   "sweep": {"maps": [m, ...]}             warps to every room of those maps (all when left out), from the room
                                           table the game wrote (rooms.json), and keeps a screenshot of each; a room
                                           that fails does not stop the sweep. "rooms": ["m.r", ...] warps to those
@@ -890,6 +895,14 @@ def view(v):
 
 
 def holds(expr, state, prev, screen, step, settings=None, shots=None, extra=None):
+    try:
+        return bool(value(expr, state, prev, screen, step, settings, shots, extra)), None
+    except Exception as e:  # a field the game did not report, usually
+        return False, f"{type(e).__name__}: {e}"
+
+
+def value(expr, state, prev, screen, step, settings=None, shots=None, extra=None):
+    """the expression's value over the state and the rest as holds sees them (its exceptions raised)"""
     names = {k: view(v) for k, v in (state or {}).items()}
     names.update(prev=View(prev), screen=View(screen), step=View(step), settings=View(settings),
                  shots={k: View(v) for k, v in (shots or {}).items()}, abs=abs, min=min, max=max, round=round, len=len,
@@ -897,10 +910,8 @@ def holds(expr, state, prev, screen, step, settings=None, shots=None, extra=None
     names.update({k: view(v) for k, v in (extra or {}).items()})
     names.update(found=lambda lines, pattern: [l for l in lines if re.search(pattern, l)],
                  total=lambda lines, pattern: sum(float(m.group(1)) for m in (re.search(pattern, l) for l in lines) if m))
-    try:  # the names as globals: a generator's own scope sees those, not the locals
-        return bool(eval(expr, dict(names, __builtins__={}))), None
-    except Exception as e:  # a field the game did not report, usually
-        return False, f"{type(e).__name__}: {e}"
+    # the names as globals: a generator's own scope sees those, not the locals
+    return eval(expr, dict(names, __builtins__={}))
 
 
 # --- the run ------------------------------------------------------------------------------------------------------
@@ -1155,11 +1166,16 @@ def judge_warnings(j, state, screen, cut=None):
     return out
 
 
-def poll_until(game, expr, timeout, poll, poll_by, state, settings=None, shots=None, extra=None):
+def poll_until(game, expr, timeout, poll, poll_by, state, settings=None, shots=None, extra=None, why=None,
+               deadline=None):
     """plays poll (or the poll_by entries whose expression holds) until expr holds; the state, seconds, an error.
     The expressions see the state after each poll, prev (the state before the first), and as a step's expects do,
-    settings, shots (the run's shots so far) and extra (release)"""
+    settings, shots (the run's shots so far) and extra (release). A timeout's error says why's value in the last
+    state (where the game was instead: its screen, say); deadline (time.monotonic()) is the scenario's watchdog,
+    which ends the wait first when it comes before the timeout"""
     limit = time.monotonic() + timeout
+    watchdog = deadline is not None and deadline < limit
+    limit = min(limit, deadline) if deadline is not None else limit
     seconds, prev = 0, state
 
     def held(e, st):
@@ -1175,7 +1191,15 @@ def poll_until(game, expr, timeout, poll, poll_by, state, settings=None, shots=N
         if err or held(expr, state):
             return state, seconds, err
         if time.monotonic() > limit:
-            return state, seconds, f"until {expr!r} did not hold within {timeout} s"
+            said = ""
+            if why:
+                try:
+                    said = f" ({why}: {value(why, state, prev, {}, {}, settings, shots, extra)!r})"
+                except Exception as e:
+                    said = f" ({why}: {type(e).__name__}: {e})"
+            if watchdog:
+                return state, seconds, f"watchdog: the scenario's time ran out waiting until {expr!r}{said}"
+            return state, seconds, f"until {expr!r} did not hold within {timeout} s{said}"
 
 
 SKIP_SCENES = [["cutscene", "0:start,45f:wait"], ["menu", "0:b,30f:wait"]]
@@ -1738,7 +1762,15 @@ def play_steps(game, scenario, settings, shots, run, results):
         review = scenario.get("review", judge.LUNA) if judge_model.startswith("jev") else None
     failed = False
     steps = list(scenario["steps"])  # a sweep's rooms go in after it
+    # "watchdog": the scenario's seconds in all, on a monotonic clock: an until ends at it, a step past it fails
+    deadline = time.monotonic() + scenario["watchdog"] if scenario.get("watchdog") else None
     for i, step in enumerate(steps, 1):
+        if deadline is not None and time.monotonic() > deadline:
+            results.append({"step": i, "label": "watchdog", "ok": False, "warnings": [],
+                            "errors": [f"watchdog: the scenario ran past its {scenario['watchdog']} s before this step"]})
+            print(f"  {i:3d} FAIL watchdog: past {scenario['watchdog']} s")
+            failed = True
+            break
         if "sweep" in step:
             rooms = sweep_steps(game, step["sweep"])
             steps[i:i] = rooms  # played next
@@ -1758,7 +1790,8 @@ def play_steps(game, scenario, settings, shots, run, results):
         if "until" in step:
             state, seconds, err = poll_until(game, step["until"], step.get("timeout", 60), step.get("poll"),
                                              step.get("poll_by", []), prev, settings, screens,
-                                             {"release": scenario.get("release") or "usa"})
+                                             {"release": scenario.get("release") or "usa"},
+                                             step.get("why", scenario.get("why")), deadline)
         elif "route" in step:
             route = json.loads((ROUTES / f"{step['route']}.json").read_text())
             state, seconds, err, notes = play_route(game, route, step, prev,
@@ -1801,6 +1834,8 @@ def play_steps(game, scenario, settings, shots, run, results):
                 game.play("0f:wait:3f")
         if err:
             r["errors"].append(err)
+        if deadline is not None and time.monotonic() > deadline and not err:
+            r["errors"].append(f"watchdog: the scenario ran past its {scenario['watchdog']} s in this step")
         log = game.new_log_lines()
         for line in log:
             if "error: " in line or "guest trap" in line:
