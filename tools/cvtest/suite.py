@@ -420,11 +420,16 @@ def tests():
         scenario("fps"),
         scenario("fps", "--set", "fps_cap=0", "--set", "vsync=false", test="fps-uncapped"),
         scenario("language", "--set", "game_language=3", test="language-usa"),
+        # the save and load messages as shown at Continue with no save (pctext.json): the USA release's PC words, and with
+        # the Brazilian Portuguese translation its own box (its catalog's)
+        scenario("pctext", test="pctext-usa"),
+        scenario("pctext", "--set", "translation=PTBR-PS2", test="pctext-ptbr", needs=["translation"],
+                 env=folder_env("translation", "CV_MODS")),
     ]
     for n, lang in ((1, "en"), (3, "de"), (4, "fr"), (5, "es"), (6, "it")):
         t.append(scenario("language", *eu, "--set", f"game_language={n}", test=f"language-eu-{lang}", quick=n == 4))
-        # 1.10.2: its save messages say PC, not Xbox, in each language
-        t.append(scenario("pctext-eu", *eu, "--set", f"game_language={n}", test=f"pctext-eu-{lang}"))
+        # 1.10.2: its save messages say PC, not Xbox, in each language (as shown: pctext.json)
+        t.append(scenario("pctext-eu", *eu, "--set", f"game_language={n}", test=f"pctext-eu-{lang}", needs=["eu"]))
     # 1.11.1: the Spanish status screen says Hielo and Oscuro, not Hieloo and Oscur (issue 21)
     t.append(scenario("status-names-es", *eu, "--set", "game_language=5"))
     for i, g in enumerate(gpus()):

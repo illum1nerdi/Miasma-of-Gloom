@@ -12,13 +12,17 @@
 #include <cctype>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 #include <iterator>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "common/release.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
+#include "kernel/memory.h"
 
 namespace {
 
@@ -230,6 +234,42 @@ bool EndsWith(const std::string& s, const char* tail) {
     return true;
 }
 
+// Tests only (a game a test plays, CV_PAD_LIVE; tools/cvtest pctext.json): what each message file holds once read,
+// message by message, the bytes as the game has them after this file's change compared with the PC words (and the
+// zeros after them), so a message left as the release has it, or changed to other words, is told by its offset
+// ("pctext" in the game state, PcTextJson below)
+struct Seen {
+    bool read = false;
+    std::vector<std::vector<uint8_t>> pc;  // per message, per byte: 1 where it holds the PC words' byte
+};
+std::mutex g_seen_m;
+Seen g_seen[std::size(kFiles)];
+
+bool Testing() {
+    static const bool on = std::getenv("CV_PAD_LIVE") != nullptr;
+    return on;
+}
+
+void Track(size_t f, uint64_t offset, const uint8_t* data, size_t size) {
+    const File& file = kFiles[f];
+    std::lock_guard lock(g_seen_m);
+    Seen& s = g_seen[f];
+    if (!s.read) {
+        s.read = true;
+        s.pc.resize(file.count);
+        for (size_t k = 0; k < file.count; k++) s.pc[k].assign(file.messages[k].was.size(), 0);
+    }
+    for (size_t k = 0; k < file.count; k++) {
+        const Message& m = file.messages[k];
+        size_t len = m.was.size(), now = m.now.size();
+        uint64_t lo = std::max<uint64_t>(offset, m.at), hi = std::min<uint64_t>(offset + size, m.at + len);
+        if (lo >= hi) continue;
+        size_t from = size_t(lo - m.at), n = size_t(hi - lo);
+        const uint8_t* p = data + (lo - offset);
+        for (size_t i = 0; i < n; i++) s.pc[k][from + i] = p[i] == (from + i < now ? uint8_t(m.now[from + i]) : 0);
+    }
+}
+
 // the part of each message this read holds (a message can straddle two reads): changed when it is the release's
 void Read(const std::string& path, uint64_t offset, uint8_t* data, size_t size) {
     if (EndsWith(path, "statusep.dar")) {
@@ -241,6 +281,15 @@ void Read(const std::string& path, uint64_t offset, uint8_t* data, size_t size) 
     for (const File& f : kFiles)
         if (EndsWith(path, f.name)) file = &f;
     if (!file) return;
+    struct Tracked {  // tests only: the read as the game has it once changed
+        const File* file;
+        uint64_t offset;
+        const uint8_t* data;
+        size_t size;
+        ~Tracked() {
+            if (Testing()) Track(size_t(file - kFiles), offset, data, size);
+        }
+    } tracked{file, offset, data, size};
     int changed = 0;
     for (size_t k = 0; k < file->count; k++) {
         const Message& m = file->messages[k];
@@ -257,6 +306,87 @@ void Read(const std::string& path, uint64_t offset, uint8_t* data, size_t size) 
     if (changed) LOGR("pc text: %d localized messages updated (%s)", changed, path.c_str());
 }
 
+// the message box's words as the game has them (the buffer telemetry.cpp's ui text reads, there cut short at 47 bytes
+// and its letters past ASCII as ?)
+constexpr uint32_t kShownText = CV_PICK(0x00BC5380, 0x00BCCCE0);
+
 }  // namespace
+
+// a guest text (UTF-8 as the game's tables have it; a byte that is not, its Latin-1 letter) as a JSON string in ASCII
+// alone, every other letter \uXXXX, so the state file reads the same whatever its reader's code page (translation.cpp's
+// telemetry too)
+std::string GuestTextJson(const char* s, size_t n) {
+    std::string out = "\"";
+    for (size_t i = 0; i < n;) {
+        uint8_t c = uint8_t(s[i]);
+        size_t len = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
+        uint32_t cp = len == 1 ? c : len == 2 ? c & 0x1F : len == 3 ? c & 0x0F : c & 0x07;
+        bool ok = len && i + len <= n;
+        for (size_t k = 1; ok && k < len; k++) {
+            uint8_t d = uint8_t(s[i + k]);
+            ok = (d & 0xC0) == 0x80;
+            cp = cp << 6 | (d & 0x3F);
+        }
+        if (!ok) {
+            cp = c;
+            len = 1;
+        }
+        char b[16];
+        if (cp == '"' || cp == '\\') {
+            out += '\\';
+            out += char(cp);
+        } else if (cp == '\n') {
+            out += "\\n";
+        } else if (cp >= 0x10000) {
+            std::snprintf(b, sizeof(b), "\\u%04X\\u%04X", 0xD800 + ((cp - 0x10000) >> 10), 0xDC00 + (cp & 0x3FF));
+            out += b;
+        } else if (cp < 0x20 || cp > 0x7E) {
+            std::snprintf(b, sizeof(b), "\\u%04X", cp);
+            out += b;
+        } else {
+            out += char(cp);
+        }
+        i += len;
+    }
+    return out + "\"";
+}
+
+// "pctext" in the game state (tests only, telemetry.cpp): {"files": [{"name": "<a file read>", "pc": <messages holding
+// their PC words>, "of": <messages>, "left": ["<offset of each that does not>", ...]}, ...], "shown": "<the message box's words>",
+// "shown_is": "pc <offset>" (they are a read file's message's PC words), "xbox <offset>" (that message's own words) or
+// null (words of no message here: a translation's, say)}
+std::string PcTextJson() {
+    char shown[512] = {};
+    size_t shown_n = 0;
+    if (mem::IsCommitted(kShownText) && mem::IsCommitted(kShownText + sizeof(shown) - 1)) {
+        std::memcpy(shown, mem::Base() + kShownText, sizeof(shown) - 1);
+        shown_n = std::strlen(shown);
+    }
+    std::string_view words(shown, shown_n);
+    std::string is = "null", out = "{\"files\":[";
+    std::lock_guard lock(g_seen_m);
+    bool first = true;
+    for (size_t f = 0; f < std::size(kFiles); f++) {
+        const Seen& s = g_seen[f];
+        if (!s.read) continue;
+        const File& file = kFiles[f];
+        int pc = 0;
+        std::string missing;
+        for (size_t k = 0; k < file.count; k++) {
+            const Message& m = file.messages[k];
+            char at[16];
+            std::snprintf(at, sizeof(at), "0x%X", m.at);
+            if (std::all_of(s.pc[k].begin(), s.pc[k].end(), [](uint8_t b) { return b != 0; })) pc++;
+            else missing += std::string(missing.empty() ? "\"" : ",\"") + at + "\"";
+            std::string_view was(m.was.data(), strnlen(m.was.data(), m.was.size()));
+            if (shown_n && words == m.now) is = std::string("\"pc ") + at + "\"";
+            else if (shown_n && words == was) is = std::string("\"xbox ") + at + "\"";
+        }
+        out += std::string(first ? "{\"name\":\"" : ",{\"name\":\"") + file.name + "\",\"pc\":" + std::to_string(pc) +
+               ",\"of\":" + std::to_string(file.count) + ",\"left\":[" + missing + "]}";
+        first = false;
+    }
+    return out + "],\"shown\":" + GuestTextJson(shown, shown_n) + ",\"shown_is\":" + is + "}";
+}
 
 void PcTextInit() { kernel::g_file_read = Read; }

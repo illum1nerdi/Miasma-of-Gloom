@@ -211,6 +211,8 @@ std::string ViewJson();  // game/view.cpp
 std::string BoomJson();  // game/camera.cpp
 std::string TexturePackJson();  // texpack.cpp
 std::string MoviesJson();       // movies.cpp
+std::string PcTextJson();       // pc_text.cpp
+std::string TranslationJson();  // translation.cpp
 bool SprintOn();                // keyboard.cpp
 extern uint32_t g_sprint;       // keyboard.cpp
 extern bool g_sprint_stays;     // keyboard.cpp
@@ -402,6 +404,7 @@ constexpr Named kMessages[] = {
     {0x55AEF0, "saved"},          // "Save completed." (a new game's first save)
     {0x55B038, "loading"},        // "Loading..." (Continue: the hard disk read)
     {0x55B044, "listed"},         // put after it, the slot list up (its words "Loading..." still)
+    {0x55AF84, "load_none"},      // "No game data present on your PC." (Continue with no save on the hard disk)
 };
 }  // namespace ui_state
 
@@ -536,6 +539,10 @@ std::string GameStateJson() {
     out += ",\"movies\":" + MoviesJson();
     // the title's and the save and load screens' page (UiJson above)
     out += ",\"ui\":" + UiJson();
+    // the PC messages as read and the message box shown (pc_text.cpp); a translation's text looked up by a pinned ID
+    // (translation.cpp, CV_TEXT_PIN)
+    out += ",\"pctext\":" + PcTextJson();
+    out += ",\"translation\":" + TranslationJson();
     // what the renderer runs: anti-aliasing's kind (0 none) and the 3D's size drawn and output; frame generation's
     // kind, whether it generates, the frames reaching the screen and the game's own a second; HDR
     {

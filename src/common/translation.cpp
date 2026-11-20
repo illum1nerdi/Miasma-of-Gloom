@@ -207,6 +207,62 @@ void WatchLabels(const fs::path& file) {
     };
 }
 
+// Tests only (a game a test plays, CV_PAD_LIVE; tools/cvtest translation.json): the texts the game looks up by their
+// ID as it gets them. CV_TEXT_PIN=<id>: that ID's lookups, "translation" in the game state (TranslationJson below): how
+// many, the last one's source (catalog: the pack's text given in place of the table's; table: the table's own) and
+// both texts as the game has them, each change of source logged with its text. CV_TEXT_TRACE=1: each ID's first lookup
+// logged, its source and text (to find one a scene draws)
+std::mutex g_seen_m;
+std::set<uint32_t> g_seen;  // CV_TEXT_TRACE's IDs logged
+struct Pin {
+    long id = -1;
+    uint64_t looked = 0;
+    int source = -1;  // 0 table, 1 catalog
+    uint32_t text = 0, table = 0;  // the addresses of the text given and of the table's own
+} g_pin;
+
+bool Testing() {
+    static const bool on = std::getenv("CV_PAD_LIVE") != nullptr;
+    return on;
+}
+
+std::string GuestText(uint8_t* base, uint32_t va) {
+    std::string s;
+    for (uint32_t i = 0; va && i < 1024 && mem::IsCommitted(va + i) && base[va + i]; i++) s += char(base[va + i]);
+    return s;
+}
+
+std::string Printable(const std::string& s) {  // for the log: one line
+    std::string out;
+    for (char c : s) out += c == '\n' ? '|' : c;
+    return out;
+}
+
+void Observe(uint8_t* base, uint32_t id, uint32_t original, uint32_t given) {
+    static const long pin = [] {
+        const char* v = std::getenv("CV_TEXT_PIN");
+        return v && *v ? std::strtol(v, nullptr, 0) : -1L;
+    }();
+    static const bool trace = [] {
+        const char* v = std::getenv("CV_TEXT_TRACE");
+        return v && std::strcmp(v, "1") == 0;
+    }();
+    int source = given != original ? 1 : 0;
+    std::lock_guard lock(g_seen_m);
+    if (trace && g_seen.insert(id).second)
+        LOGR("translation: text %u from the %s: %s", id, source ? "catalog" : "table",
+             Printable(GuestText(base, given)).c_str());
+    if (long(id) != pin) return;
+    g_pin.id = pin;
+    g_pin.looked++;
+    g_pin.text = given;
+    g_pin.table = original;
+    if (source != g_pin.source)
+        LOGR("translation: text %u (pinned) from the %s: %s", id, source ? "catalog" : "table",
+             Printable(GuestText(base, given)).c_str());
+    g_pin.source = source;
+}
+
 }  // namespace
 
 // the game's start, before its files are opened (setup.cpp)
@@ -251,7 +307,7 @@ void TranslationInit() {
 
 // the text the game looked up by its ID (hooks.cpp, CV_TEXT), its address in guest memory: the pack's in place of the
 // English one, the table's own otherwise
-uint32_t TranslatedText(uint8_t* base, uint32_t id, uint32_t original) {
+static uint32_t Lookup(uint8_t* base, uint32_t id, uint32_t original) {
     if (!g_active.load(std::memory_order_relaxed)) return original;
     // the table the game has now: English when its first text is (a language changed in the options loads another)
     uint32_t table = R32(base, cv::kStringTable);
@@ -266,4 +322,27 @@ uint32_t TranslatedText(uint8_t* base, uint32_t id, uint32_t original) {
     std::call_once(g_guest_once, PlaceTexts);
     if (!g_active.load(std::memory_order_relaxed) || id >= g_guest.size() || !g_guest[id]) return original;
     return g_guest[id];
+}
+
+// what the game gets (hooks.cpp, CV_TEXT), seen by a test (Observe)
+uint32_t TranslatedText(uint8_t* base, uint32_t id, uint32_t original) {
+    uint32_t given = Lookup(base, id, original);
+    if (Testing()) Observe(base, id, original, given);
+    return given;
+}
+
+std::string GuestTextJson(const char* s, size_t n);  // pc_text.cpp
+
+// "translation" in the game state (tests only, telemetry.cpp): {"active": <a catalog read>, "english": <the string
+// table last seen the English one>, "pin": null or {"id", "looked": <lookups>, "source": "catalog" | "table", "text":
+// <the text given>, "table": <the table's own>}} (Observe above)
+std::string TranslationJson() {
+    std::string out = std::string("{\"active\":") + (g_active.load() ? "true" : "false") +
+                      ",\"english\":" + (g_english.load() ? "true" : "false") + ",\"pin\":";
+    std::lock_guard lock(g_seen_m);
+    if (g_pin.id < 0) return out + "null}";
+    std::string text = GuestText(mem::Base(), g_pin.text), table = GuestText(mem::Base(), g_pin.table);
+    return out + "{\"id\":" + std::to_string(g_pin.id) + ",\"looked\":" + std::to_string(g_pin.looked) +
+           ",\"source\":\"" + (g_pin.source ? "catalog" : "table") + "\",\"text\":" +
+           GuestTextJson(text.data(), text.size()) + ",\"table\":" + GuestTextJson(table.data(), table.size()) + "}}";
 }
