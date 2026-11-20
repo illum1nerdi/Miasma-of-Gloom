@@ -198,13 +198,17 @@ def tests():
         *(scenario("widescreen", *eu, "--set", f"game_language={language}", test=f"widescreen-eu-{code}", needs=["eu"])
           for code, language in (("de", 3), ("fr", 4), ("es", 5), ("it", 6))),
         # 1.14.1: the status page's bars run off a wide screen's right edge, the menu's columns in the middle and out
+        # (switched while playing), at 960x540 and 1920x1080, each its own step; the screen's last physical column in
+        # step with the rows it ends (the USA release's frame pass alone left it to the frame under it). -spread starts
+        # with the columns out (the setting read at the start)
         scenario("pause-bars"),
         scenario("pause-bars", "--set", "menu_spread=true", test="pause-bars-spread"),
-        # and in the European release (Spanish) and with the Brazilian Portuguese translation: the screen's last column
-        # in step there too (the USA release's frame pass alone left it to the frame under it)
+        # and in every European language and with the Brazilian Portuguese translation
         scenario("pause-bars", *eu, "--set", "game_language=5", test="pause-bars-eu-es"),
         scenario("pause-bars", "--set", "translation=PTBR-PS2", test="pause-bars-ptbr", needs=["translation"],
                  env=folder_env("translation", "CV_MODS")),
+        *(scenario("pause-bars", *eu, "--set", f"game_language={language}", test=f"pause-bars-eu-{code}", needs=["eu"])
+          for code, language in (("en", 1), ("de", 3), ("fr", 4), ("it", 6))),
         # 1.14.1: an Innocent Devil's name on its page's title bar, whole (DJBLOPA's save: Charizard)
         scenario("devil-name", needs=["save:user19eu"]),
         # 1.14.1 (issue 31): the sky of the scene before the Wyvern's fight, seen from straight below, to the screen's
