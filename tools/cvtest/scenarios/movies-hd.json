@@ -10,7 +10,7 @@
  "after": "title-new.json",
  "watchdog": 300,
  "why": "ui",
- "note": "HD movies (src/common/movies.cpp) from a movie pack (CV_MOVIES: PlatinumMimic's): a new game by its screens (title-new.json), then the opening clip of the cell's release and language waited for by its name (st00_00; the European disc's st00_00d, f, s, i in German, French, Spanish and Italian) and 31 or more frames made from the pack's HD video (telemetry movies: hd_frames, hd_frame the HD frame's number in the clip, frame the original's frame matched, its time at 29.97 a second; serial each clip's start), every later check in that same clip (serial). The pack has no HD version of st00_00d, f, s, i: there the clip must play the game's own frames, advancing and changing, none made from HD video (an original-only result, no HD proof). HD movies off (live): the game's own frames advancing, none from the HD video; on again: the HD video's frames advancing. The movie's size, with the pack's HD video (not checked on an original-only clip): Original and Fit leave the bands at the screen's sides black, Fill reaches them. Each frame at Fit's size, a few shots a few frames apart: the European release decodes every other frame into a target of its own, which through 1.10.2 drew at the game's size between the HD ones (issue 17), the band at the screen's right black in every other shot.",
+ "note": "HD movies (src/common/movies.cpp) from a movie pack (CV_MOVIES: PlatinumMimic's): a new game by its screens (title-new.json), then the opening clip of the cell's release and language waited for by its name (st00_00; the European disc's st00_00d, f, s, i in German, French, Spanish and Italian) and 31 or more frames made from the pack's HD video (telemetry movies: hd_frames, hd_frame the HD frame's number in the clip, frame the original's frame matched, its time at 29.97 a second; serial each clip's start), every later check in that same clip (serial). The pack has no HD version of st00_00d, f, s, i: there the clip must play the game's own frames, advancing and changing, none made from HD video (an original-only result, no HD proof). HD movies off (live): the game's own frames advancing, none from the HD video; on again: the HD video's frames advancing. The movie's size, the HD video's or the game's own frames: Original and Fit leave the bands at the screen's sides black, Fill reaches them. Each frame at Fit's size, a few shots a few frames apart: the European release decodes every other frame into a target of its own, which through 1.10.2 drew at the game's size between the HD ones (issue 17), the band at the screen's right black in every other shot. Through 1.14.1 the European German, French, Spanish and Italian crawls took the other movies' rows (movies.cpp DefaultCrop) and at Fit filled the side bands: those rows' Fit checks fail on that build.",
  "steps": [
   {
    "until": "movies.name == ('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) and (movies.hd_frames >= 31 and movies.hd_frame >= 31 if (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') else movies.changed >= 31)",
@@ -36,7 +36,7 @@
     "movies.pack == (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') and movies.hd_on",
     "found(runlog, ('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) + ' starts, its HD version from the pack') if (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') else (found(runlog, ('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) + ' starts$') and not found(runlog, ('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) + ' starts, its HD'))",
     "(movies.hd_frames >= 31 and movies.hd_frame > prev.movies.hd_frame and movies.original == 0 and found(runlog, ('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) + r'\\.mp4, .*decoded')) if (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') else (movies.hd_frames == 0 and movies.original > prev.movies.original and movies.changed > prev.movies.changed)",
-    "(screen.luma.left < 3) if (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') else True",
+    "screen.luma.left < 3",
     "(len(found(runlog, 'movie_sound_e.cv2 from the pack')) > 0) == (settings.translation is not None and settings.translation_dub != False)"
    ]
   },
@@ -75,7 +75,7 @@
    },
    "expect": [
     "movies.name == shots['hd'].state.movies.name and movies.serial == shots['hd'].state.movies.serial",
-    "(screen.luma.left < 3) if (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') else True"
+    "screen.luma.left < 3"
    ]
   },
   {
@@ -91,7 +91,7 @@
    },
    "expect": [
     "movies.name == shots['hd'].state.movies.name and movies.serial == shots['hd'].state.movies.serial",
-    "(screen.luma.left > 8) if (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') else True"
+    "screen.luma.left > 8"
    ]
   },
   {
@@ -110,7 +110,7 @@
    },
    "expect": [
     "movies.name == shots['hd'].state.movies.name and movies.serial == shots['hd'].state.movies.serial",
-    "(screen.luma.right > 20) if (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') else True"
+    "screen.luma.right > 20"
    ],
    "note": "Fit, frame after frame: the picture reaches the band at the right"
   },
@@ -127,7 +127,7 @@
    },
    "expect": [
     "movies.name == shots['hd'].state.movies.name and movies.serial == shots['hd'].state.movies.serial",
-    "(screen.luma.right > 20) if (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') else True"
+    "screen.luma.right > 20"
    ]
   },
   {
@@ -143,7 +143,7 @@
    },
    "expect": [
     "movies.name == shots['hd'].state.movies.name and movies.serial == shots['hd'].state.movies.serial",
-    "(screen.luma.right > 20) if (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') else True"
+    "screen.luma.right > 20"
    ]
   },
   {
@@ -159,7 +159,7 @@
    },
    "expect": [
     "movies.name == shots['hd'].state.movies.name and movies.serial == shots['hd'].state.movies.serial",
-    "(screen.luma.right > 20) if (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') else True"
+    "screen.luma.right > 20"
    ]
   },
   {
@@ -175,7 +175,7 @@
    },
    "expect": [
     "movies.name == shots['hd'].state.movies.name and movies.serial == shots['hd'].state.movies.serial",
-    "(screen.luma.right > 20) if (('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) == 'st00_00') else True"
+    "screen.luma.right > 20"
    ]
   }
  ]

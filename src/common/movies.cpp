@@ -103,13 +103,21 @@ constexpr uint64_t kTag = 1ull << 62;                             // a movie fra
 constexpr uint64_t kIdleFrames = 90;  // the game's frames drawn without a new movie frame: it is over
 constexpr double kFps = 30000.0 / 1001.0;
 
-// the rows of a movie's picture in its 640x480 frame: the bars every movie has, but the opening's text crawl's
+// the rows of a movie's picture in its 640x480 frame: the bars every movie has, but the opening's text crawl's. The
+// crawl is st00_00 in English, st00_00j in Japanese and on the European disc a movie of its own in German, French,
+// Spanish and Italian (st00_00d, f, s, i), its picture where the English one has it: through 1.14.1 those four took
+// the other movies' rows, and at Fit and Fill the crawl was drawn larger than the English one, over the screen's
+// side bands at Fit, its last line cut. A game's frame with no HD version and a pack's video without a crop of its own
+// (movies.toml) both take these
 void DefaultCrop(const std::string& name, uint32_t& y, uint32_t& h) {
     y = 43;
     h = 394;
-    if (name == "st00_00" || name == "st00_00j") {
+    if (name == "st00_00j") {
         y = 32;
-        h = name == "st00_00" ? 408 : 410;
+        h = 410;
+    } else if (name == "st00_00" || name == "st00_00d" || name == "st00_00f" || name == "st00_00s" || name == "st00_00i") {
+        y = 32;
+        h = 408;
     }
 }
 
