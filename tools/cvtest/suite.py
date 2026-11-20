@@ -257,6 +257,7 @@ def tests():
         scenario("texpack-extras"),
         # 1.9.1: the save room's grille drawn with the pack (its near-transparent texels no longer pass the alpha test)
         scenario("save-grille", needs=["textures"]),
+        scenario("save-grille", *eu, "--set", "game_language=1", test="save-grille-eu", needs=["eu", "textures"]),
         scenario("shadercache-cold", before=empty_shader_cache),
         scenario("shadercache-warm"),
         scenario("stick"),

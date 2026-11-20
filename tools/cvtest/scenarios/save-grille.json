@@ -1,85 +1,51 @@
 {
   "name": "save-grille",
   "after": "newgame.json",
-  "needs": [
-    "textures"
-  ],
-  "settings": {
-    "width": 1280,
-    "height": 720
-  },
-  "note": "The save room's grille with the HD texture pack (texpack.cpp LoadPicture): the window of 5.27 behind the save point has iron bars in front of its statue. A wall picture of the pack (f2ea6aeb36a931e5) keeps alpha 1 of 128 in its opening where the game's texture has 0, which doubled passed the wall's alpha test (2 or more) and wrote depth there, so the bars behind were never drawn (1.9.0). Hector walked to where the window is in view: the bars' edges with the pack off, then on (as strong, the pack's own bars). The left niche's edges: 0.72 of the pack-off ones in 1.9.0, 0.85 with the bars drawn (the pack's smoother pictures have fewer edges of their own).",
+  "needs": ["textures"],
+  "settings": {"width": 1280, "height": 720},
+  "env": {"CV_TEXPACK_BINDS": "1",
+          "CV_TEXPACK_WATCH": "wall=f2ea6aeb36a931e5-5bfdd7452ef2c391,bars=cdd69855c705af5a-40fb0793337368e3"},
+  "note": "The save room's grille with the HD texture pack (texpack.cpp LoadPicture): the window of 5.27 behind the save point has an iron fence (texture cdd69855c705af5a-40fb0793337368e3, the pack's picture 1024x1024) behind its statue. A wall picture of the pack (f2ea6aeb36a931e5-5bfdd7452ef2c391, 1024x2048) keeps alpha 1 of 128 in its opening where the game's texture has 0, which doubled passed the wall's alpha test (2 or more) and wrote depth there, so the fence was never drawn (1.9.0). Hector walked to where the window is in view, the pack on from the start, switched off, and on again (CV_TEXPACK_BINDS, CV_TEXPACK_WATCH: the wall's and the fence's pictures bound, each in its own epoch). Three shots of each, the fence's five bars measured in them (the step's bars: registered against the pack-off shot, the camera's place found there by the niche's pillar and the statue's edges; each bar's step across it over the sky between them, 1 without the bar): with the pack's own fence 1.22 and more, without the 1.9.1 fix 0.84 and less (five launches on Windows and two on Linux, three to five shots of each setting); 1.0 between.",
   "steps": [
-    {
-      "press": "0:warp=5.27,10f:wait:20f"
-    },
-    {
-      "until": "map == 5 and room == 27 and player.active and not loading",
-      "timeout": 40,
-      "poll_by": [
-        [
-          "cutscene",
-          "0:start,45f:wait"
-        ],
-        [
-          "menu",
-          "0:b,30f:wait"
-        ]
-      ]
-    },
-    {
-      "press": "0:walk=-2000/-2570/250,0f:wait:600f",
-      "note": "to the save point",
-      "expect": [
-        "abs(player.pos[0] + 2000) < 350",
-        "abs(player.pos[2] + 2570) < 350"
-      ]
-    },
-    {
-      "press": "0f:lsl:25f,0f:wait:40f,0f:lsl:25f,0f:wait:40f,0f:lsu:20f,0f:wait:40f,0f:lsl:30f,0f:wait:40f,0f:lsd:20f,0f:wait:160f",
-      "note": "round to the window's side, the camera on it"
-    },
-    {
-      "press": "0:set=texture_pack=false,0f:wait:150f",
-      "shot": "nopack",
-      "measure": {
-        "left": [
-          0.01,
-          0.12,
-          0.2,
-          0.55
-        ],
-        "middle": [
-          0.47,
-          0.05,
-          0.62,
-          0.55
-        ]
-      },
-      "note": "the game's own textures: the bars"
-    },
-    {
-      "press": "0:set=texture_pack=true,0f:wait:240f",
-      "shot": "pack",
-      "measure": {
-        "left": [
-          0.01,
-          0.12,
-          0.2,
-          0.55
-        ],
-        "middle": [
-          0.47,
-          0.05,
-          0.62,
-          0.55
-        ]
-      },
-      "note": "the pack's: the bars still there",
-      "expect": [
-        "texpack.matched > 0",
-        "screen.edges.left > 0.79 * shots['nopack'].edges.left"
-      ]
-    }
+    {"press": "0:warp=5.27,10f:wait:20f"},
+    {"until": "map == 5 and room == 27 and player.active and not loading", "timeout": 40,
+     "poll_by": [["cutscene", "0:start,45f:wait"], ["menu", "0:b,30f:wait"]]},
+    {"press": "0:walk=-2000/-2570/250,0f:wait:600f", "note": "to the save point",
+     "expect": ["abs(player.pos[0] + 2000) < 350", "abs(player.pos[2] + 2570) < 350"]},
+    {"press": "0f:lsl:25f,0f:wait:40f,0f:lsl:25f,0f:wait:40f,0f:lsu:20f,0f:wait:40f,0f:lsl:30f,0f:wait:40f,0f:lsd:20f,0f:wait:160f",
+     "note": "round to the window's side, the camera on it"},
+    {"until": "texpack.loading == 0", "timeout": 20, "poll": "10f:wait", "note": "the room's pictures loaded"},
+    {"press": "0f:wait:30f", "shot": "start", "note": "the pack on from the start: the wall's and the fence's pictures bound",
+     "expect": ["abs(camera.heading - 2.244) < 0.1 and abs(player.pos[0] + 1726) < 60 and abs(player.pos[2] + 2032) < 60",
+                "texpack.on and texpack.ready and texpack.room.map == 5 and texpack.room.room == 27",
+                "texpack.watch.wall.epoch == texpack.epoch and texpack.watch.wall.bound > 0 and texpack.watch.bars.bound > 0"]},
+    {"press": "0f:wait:7f", "shot": "on-2"},
+    {"press": "0f:wait:7f", "shot": "on-3"},
+    {"press": "0:set=texture_pack=false,0f:wait:150f", "shot": "nopack", "note": "the game's own textures",
+     "expect": ["texpack.on == False and texpack.epoch != shots['start'].state.texpack.epoch",
+                "texpack.watch.wall.draws > 0 and texpack.watch.wall.bound == 0 and not texpack.watch.wall.matched",
+                "texpack.watch.bars.draws > 0 and texpack.watch.bars.bound == 0 and not texpack.watch.bars.matched"]},
+    {"press": "0f:wait:7f", "shot": "off-2"},
+    {"press": "0f:wait:7f", "shot": "off-3"},
+    {"press": "0:set=texture_pack=true,0f:wait:120f"},
+    {"until": "texpack.loading == 0", "timeout": 20, "poll": "10f:wait", "note": "the pictures loaded again"},
+    {"press": "0f:wait:60f", "shot": "pack", "note": "the pack on again: the wall's and the fence's pictures bound anew",
+     "expect": ["texpack.on and texpack.ready and texpack.epoch != shots['nopack'].state.texpack.epoch",
+                "texpack.watch.wall.epoch == texpack.epoch and texpack.watch.wall.bound > 0 and texpack.watch.wall.picture == 'f2ea6aeb36a931e5-5bfdd7452ef2c391-00006613.dds'",
+                "texpack.watch.bars.epoch == texpack.epoch and texpack.watch.bars.bound > 0"]},
+    {"press": "0f:wait:7f", "shot": "again-2"},
+    {"press": "0f:wait:7f", "shot": "again-3", "note": "the fence's bars in each setting's three shots",
+     "bars": {
+       "on": {"shots": ["start", "on-2", "on-3"], "ref": "nopack", "register": [0.053, 0.139, 0.156, 0.458], "anchor": {"at": [0.018, 0.05, 0.1008], "search": 0.04},
+              "band": [0.229, 0.389], "at": [0.032, 0.0461, 0.1648, 0.1789, 0.1906],
+              "sky": [[0.0242, 0.0266], [0.0391, 0.0414], [0.1703, 0.1742], [0.1836, 0.1867], [0.1953, 0.1984]]},
+       "off": {"shots": ["nopack", "off-2", "off-3"], "ref": "nopack", "register": [0.053, 0.139, 0.156, 0.458], "anchor": {"at": [0.018, 0.05, 0.1008], "search": 0.04},
+               "band": [0.229, 0.389], "at": [0.032, 0.0461, 0.1648, 0.1789, 0.1906],
+               "sky": [[0.0242, 0.0266], [0.0391, 0.0414], [0.1703, 0.1742], [0.1836, 0.1867], [0.1953, 0.1984]]},
+       "again": {"shots": ["pack", "again-2", "again-3"], "ref": "nopack", "register": [0.053, 0.139, 0.156, 0.458], "anchor": {"at": [0.018, 0.05, 0.1008], "search": 0.04},
+                 "band": [0.229, 0.389], "at": [0.032, 0.0461, 0.1648, 0.1789, 0.1906],
+                 "sky": [[0.0242, 0.0266], [0.0391, 0.0414], [0.1703, 0.1742], [0.1836, 0.1867], [0.1953, 0.1984]]}},
+     "expect": ["screen.bars.on.registered == 3 and screen.bars.off.registered == 3 and screen.bars.again.registered == 3",
+                "screen.bars.off.low >= 1.0", "screen.bars.on.low >= 1.0", "screen.bars.again.low >= 1.0"]}
   ]
 }
