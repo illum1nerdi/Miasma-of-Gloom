@@ -207,6 +207,128 @@ void WatchLabels(const fs::path& file) {
     };
 }
 
+// The Brazilian Portuguese pack's save and load messages. Its catalog is the PS2 game's, whose memory card messages
+// stand under the IDs of the eleven the Xbox release has as its own (the hard disk's, the PC's here: pc_text.cpp's
+// kUE): with it the boxes said "Não há dados do jogo no Memory Card (cartão de memória) (8MB) (para PlayStation®2) no
+// slot para MEMORY CARD..." where the English game says "No game data present on your PC.". Those eleven are given here
+// in Brazilian Portuguese, the PC's words in the pack's own register and the English message's lines ("%d" where the
+// Xbox game fills it in); the pack's other texts as it has them. And its save and load pages' header: data\mcdata.dar's
+// sprite table (from 0x13280, kept as the USA release has it, 20 bytes a part as kLabels' table) cuts the device's
+// label from the pack's redrawn sheet, where the PS2's memory card slot labels now lie (the load page said "CARREGAR
+// ...mória) 1 ...mória) 2 (car", the save page "SALVAR (car"): those parts cut a blank of the sheet instead, so the pages
+// say "CARREGAR" and "SALVAR" as the English save page says "SAVE". Only with that pack's catalog and files, known by
+// their SHA-1 (another version of the pack is left as it is); CV_TRANSLATION_PC_TEXT=0 leaves both as the pack has them.
+struct PcText {
+    uint32_t id;
+    const char* text;
+};
+constexpr PcText kPcTexts[] = {
+    {1570, "Verificando...\nN\303\243o desligue o PC."},  // Verificando... / Não desligue o PC.
+    {1574, "N\303\243o h\303\241 dados salvos no seu PC.\nCriar novos dados salvos?"},  // Não há dados salvos no seu PC. / Criar novos dados salvos?
+    {1595, "Seu PC n\303\243o tem blocos livres\nsuficientes para salvar o jogo.\nVoc\303\252 precisa liberar mais %d blocos.\nPressione A para continuar sem salvar\nou B para liberar mais blocos."},  // Seu PC não tem blocos livres / suficientes para salvar o jogo. / Você precisa liberar mais %d blocos. / Pressione A para continuar sem salvar / ou B para liberar mais blocos.
+    {1606, "Criando novos dados salvos...\nN\303\243o desligue o PC."},  // Criando novos dados salvos... / Não desligue o PC.
+    {1607, "Apagando...\nN\303\243o desligue o PC."},  // Apagando... / Não desligue o PC.
+    {1619, "Dados carregados do seu PC."},  // Dados carregados do seu PC.
+    {1622, "Carregando...\nN\303\243o desligue o PC."},  // Carregando... / Não desligue o PC.
+    {1623, "Carregando dados do seu PC.\nN\303\243o desligue o PC."},  // Carregando dados do seu PC. / Não desligue o PC.
+    {1626, "Erro ao carregar dados do seu PC."},  // Erro ao carregar dados do seu PC.
+    {1631, "N\303\243o h\303\241 dados do jogo no seu PC."},  // Não há dados do jogo no seu PC.
+    {1635, "Salvando...\nN\303\243o desligue o PC."},  // Salvando... / Não desligue o PC.
+};
+constexpr uintmax_t kCatalogSize = 114970;
+constexpr char kCatalogSha1[] = "7e74e85ad6a86fddae08f962922a7690f2c9ddc8";
+// the header's device parts (sprites 5 to 10 of the table): each cuts u 0, v 224, 16 x 32 (a blank of the sheet) in
+// place of the PS2 labels' rows (v 160 and v 192) and the 16 x 32 after them (u 192, v 160)
+constexpr Label kHeader[] = {
+    {0x13778, {296, 16, 16, 32, 192, 160, 16, 32}, {296, 16, 16, 32, 0, 224, 16, 32}},
+    {0x137a0, {296, 16, 16, 32, 192, 160, 16, 32}, {296, 16, 16, 32, 0, 224, 16, 32}},
+    {0x137b4, {192, 16, 192, 32, 0, 192, 192, 32}, {192, 16, 192, 32, 0, 224, 16, 32}},
+    {0x137dc, {200, 16, 208, 32, 0, 160, 208, 32}, {200, 16, 208, 32, 0, 224, 16, 32}},
+    {0x13818, {296, 16, 16, 32, 192, 160, 16, 32}, {296, 16, 16, 32, 0, 224, 16, 32}},
+    {0x13840, {296, 16, 16, 32, 192, 160, 16, 32}, {296, 16, 16, 32, 0, 224, 16, 32}},
+    {0x13854, {192, 16, 192, 32, 0, 192, 192, 32}, {192, 16, 192, 32, 0, 224, 16, 32}},
+    {0x1387c, {200, 16, 208, 32, 0, 160, 208, 32}, {200, 16, 208, 32, 0, 224, 16, 32}},
+};
+struct McFile {
+    const char* name;  // the disc's file, as the game reads it
+    const char* sha1;  // the pack's
+};
+constexpr McFile kMcFiles[] = {{"\\mcdata.dar", "66fa15ebc3e80433e4c4f6373ed2e9437e8a0389"},
+                               {"\\mcdatauj.dar", "a5054c347e1082ee155e3d21774b75c28e564cf9"},
+                               {"\\mcdataue.dar", "653664f5457a2f89e8140889226621d6491e43a4"}};
+constexpr uintmax_t kMcSize = 485376;
+std::atomic<bool> g_header_logged{false};
+
+bool PcTextOn() {
+    const char* off = std::getenv("CV_TRANSLATION_PC_TEXT");
+    return !(off && std::strcmp(off, "0") == 0);
+}
+
+bool EndsWithLower(const std::string& path, const char* tail) {
+    size_t n = std::strlen(tail);
+    if (path.size() < n) return false;
+    for (size_t i = 0; i < n; i++)
+        if (std::tolower(static_cast<unsigned char>(path[path.size() - n + i])) != tail[i]) return false;
+    return true;
+}
+
+bool SameSha1(const fs::path& file, uintmax_t size, const char* sha1) {
+    std::error_code ec;
+    if (fs::file_size(file, ec) != size || ec) return false;
+    std::ifstream f(file, std::ios::binary);
+    std::vector<uint8_t> d{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+    return d.size() == size && app::Sha1(d) == sha1;
+}
+
+// the catalog's eleven save and load messages (read, not yet placed) given the PC's words
+void PcTexts(const fs::path& catalog) {
+    if (!PcTextOn()) {
+        LOGR("translation: the save and load messages as the pack has them (CV_TRANSLATION_PC_TEXT=0)");
+        return;
+    }
+    if (!SameSha1(catalog, kCatalogSize, kCatalogSha1)) return;
+    int n = 0;
+    for (auto& [id, s] : g_texts)
+        for (const PcText& p : kPcTexts)
+            if (id == p.id) {
+                s = p.text;
+                n++;
+            }
+    LOGR("translation: %d save and load messages say PC", n);
+}
+
+// the save and load pages' header: the pack's mcdata files known, each read's device parts put right
+void WatchHeader() {
+    if (!PcTextOn()) return;
+    std::vector<std::string> known;
+    for (const McFile& m : kMcFiles) {
+        std::string key = std::string("data") + m.name;
+        auto it = g_files.find(key);
+        if (it != g_files.end() && SameSha1(it->second, kMcSize, m.sha1)) known.push_back(m.name);
+    }
+    LOGR("translation: the save and load pages' header: %zu of the pack's files known", known.size());
+    if (known.empty()) return;
+    kernel::g_file_read = [before = kernel::g_file_read, known](const std::string& path, uint64_t offset, uint8_t* data,
+                                                                size_t size) {
+        if (before) before(path, offset, data, size);
+        bool ours = false;
+        for (const std::string& name : known) ours = ours || EndsWithLower(path, name.c_str());
+        if (!ours) return;
+        int changed = 0;
+        for (const Label& l : kHeader) {
+            uint64_t lo = std::max<uint64_t>(offset, l.at), hi = std::min<uint64_t>(offset + size, l.at + sizeof(l.was));
+            if (lo >= hi) continue;
+            size_t from = size_t(lo - l.at), n = size_t(hi - lo);
+            uint8_t* at = data + (lo - offset);
+            if (std::memcmp(at, reinterpret_cast<const uint8_t*>(l.was) + from, n) != 0) continue;
+            std::memcpy(at, reinterpret_cast<const uint8_t*>(l.now) + from, n);
+            changed++;
+        }
+        if (changed && !g_header_logged.exchange(true))
+            LOGR("translation: the save and load pages' header without the PS2's slot labels (%s)", path.c_str());
+    };
+}
+
 // Tests only (a game a test plays, CV_PAD_LIVE; tools/cvtest translation.json): the texts the game looks up by their
 // ID as it gets them. CV_TEXT_PIN=<id>: that ID's lookups, "translation" in the game state (TranslationJson below): how
 // many, the last one's source (catalog: the pack's text given in place of the table's; table: the table's own) and
@@ -293,12 +415,14 @@ void TranslationInit() {
     }
     if (!g_files.empty()) kernel::g_disc_file = DiscFile;
     if (auto status = g_files.find("data\\statusue.dar"); status != g_files.end()) WatchLabels(status->second);
+    WatchHeader();
     // its texts
     fs::path catalog = pack / cv::kCatalogFile;
     bool texts = false;
     if (fs::is_regular_file(catalog, ec)) {
         texts = ReadCatalog(catalog, g_texts);
         if (!texts) LOGE("translation: %s is not a catalog of texts (CODPTBR1): drawn in English", catalog.string().c_str());
+        else PcTexts(catalog);
     }
     g_active = texts && !g_texts.empty();
     LOGR("translation: %s, %zu files in place of the disc's (voices %s, %zu of them), %zu texts", g_translation.c_str(),

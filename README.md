@@ -340,8 +340,12 @@ the English one, by its number. Its `textures` folder, his port's HD pictures of
 textures come from the texture packs above, and the [HD extras](#hd-extras) pack has the translation's pictures in HD
 (the PS2 packs have the English ones it replaces). Three words of its status page that the pack cuts short (Destrez,
 Maldiçã, Gel) are drawn whole: the pack's table of where each word lies in its pictures is put right as it is read,
-for that pack's file alone. Nothing on your disc or in your saves changes, and with **Translation** off the game is as
-it was. The pack's files are the USA release's, so the European release plays without it.
+for that pack's file alone. Its save and load messages, which the pack has in the PS2's words (a Memory Card, its
+slots), say PC in Portuguese as the English game's do ("Não há dados do jogo no seu PC."), and the save and load pages'
+header shows CARREGAR or SALVAR alone, without the PS2's slot labels the pack's picture has in the English HARD DISK's
+place: again for that pack's catalog and files alone. Nothing on your disc or in your saves changes, and with
+**Translation** off the game is as it was. The pack's files are the USA release's, so the European release plays
+without it.
 
 ## Features
 
