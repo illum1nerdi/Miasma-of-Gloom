@@ -471,6 +471,11 @@ def tests():
         scenario("ao"),
         scenario("taa"),  # Linux's anti-aliasing, on Windows by XBE_TAA
         scenario("wide-1610", quick=True),
+        scenario("wide-1610", "--set", "translation=PTBR-PS2", test="wide-1610-ptbr",
+                 needs=["translation"], env=folder_env("translation", "CV_MODS")),
+        *(scenario("wide-1610", *eu, "--set", f"game_language={lang}", test="wide-1610-eu" + suffix,
+                   needs=["eu"])
+          for lang, suffix in ((1, ""), (3, "-de"), (4, "-fr"), (5, "-es"), (6, "-it"))),
         scenario("movies-hd", needs=["movies"], env=folder_env("movies", "CV_MOVIES")),
         # 1.10.3: the European release decodes every other movie frame into a target of its own: each frame at Fit's
         # size, none at the game's between them (issue 17)

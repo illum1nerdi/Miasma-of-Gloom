@@ -7,30 +7,10 @@
       "press": "0:set=width=1280,0:set=height=800,0:set=widescreen_aspect=1610,0f:wait:60f",
       "shot": "deck-1610",
       "luma": {
-        "top": [
-          0.0,
-          0.0,
-          1.0,
-          0.035
-        ],
-        "bottom": [
-          0.0,
-          0.965,
-          1.0,
-          1.0
-        ],
-        "left": [
-          0.0,
-          0.2,
-          0.03,
-          0.8
-        ],
-        "right": [
-          0.97,
-          0.2,
-          1.0,
-          0.8
-        ]
+        "top": [0.0, 0.0, 1.0, 0.035],
+        "bottom": [0.0, 0.965, 1.0, 1.0],
+        "left": [0.0, 0.2, 0.03, 0.8],
+        "right": [0.97, 0.2, 1.0, 0.8]
       },
       "expect": [
         "window.w == 1280 and window.h == 800",
@@ -38,77 +18,85 @@
         "screen.luma.top > 4",
         "screen.luma.bottom > 4",
         "screen.luma.left > 4",
-        "screen.luma.right > 4"
-      ]
+        "screen.luma.right > 4",
+        "window.w == 1280 and window.h == 800",
+        "wide.hud.ago < 3",
+        "wide.hud.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')",
+        "95 < wide.hud.x[0] < 112 and 283 < wide.hud.x[1] < 325",
+        "abs(wide.hud.move + 1/6) < 0.004",
+        "screen.find.crest and screen.find.crest.n > 150",
+        "screen.find.fill and screen.find.fill.n > 100",
+        "39 < screen.find.crest.x[0] * window.w < 52",
+        "72 < screen.find.crest.x[1] * window.w < 84",
+        "128 < screen.find.fill.x[0] * window.w < 147",
+        "331 < screen.find.fill.x[1] * window.w < 354"
+      ],
+      "find": {
+        "crest": {"box": [0.0, 0.08125, 0.079687, 0.1125], "min": [180, 0, 0], "lead": ["r", 120]},
+        "fill": {"box": [0.073438, 0.0925, 0.285156, 0.10125], "min": [190, 150, 50], "max": [255, 215, 130]}
+      },
+      "stop_on_fail": false
     },
     {
       "press": "0:set=widescreen_aspect=169,0f:wait:30f",
       "shot": "deck-169",
       "luma": {
-        "top": [
-          0.0,
-          0.0,
-          1.0,
-          0.035
-        ],
-        "bottom": [
-          0.0,
-          0.965,
-          1.0,
-          1.0
-        ],
-        "left": [
-          0.0,
-          0.2,
-          0.03,
-          0.8
-        ],
-        "right": [
-          0.97,
-          0.2,
-          1.0,
-          0.8
-        ]
+        "top": [0.0, 0.0, 1.0, 0.035],
+        "bottom": [0.0, 0.965, 1.0, 1.0],
+        "left": [0.0, 0.2, 0.03, 0.8],
+        "right": [0.97, 0.2, 1.0, 0.8]
       },
       "expect": [
         "screen.luma.top < 1",
         "screen.luma.bottom < 1",
-        "screen.luma.left > 4"
-      ]
+        "screen.luma.left > 4",
+        "window.w == 1280 and window.h == 800",
+        "wide.hud.ago < 3",
+        "wide.hud.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')",
+        "95 < wide.hud.x[0] < 112 and 283 < wide.hud.x[1] < 325",
+        "abs(wide.hud.move + 1/4) < 0.004",
+        "screen.find.crest and screen.find.crest.n > 150",
+        "screen.find.fill and screen.find.fill.n > 100",
+        "35 < screen.find.crest.x[0] * window.w < 48",
+        "63 < screen.find.crest.x[1] * window.w < 76",
+        "115 < screen.find.fill.x[0] * window.w < 132",
+        "296 < screen.find.fill.x[1] * window.w < 317"
+      ],
+      "find": {
+        "crest": {"box": [0.0, 0.1225, 0.079687, 0.15375], "min": [180, 0, 0], "lead": ["r", 120]},
+        "fill": {"box": [0.073438, 0.13375, 0.285156, 0.1425], "min": [190, 150, 50], "max": [255, 215, 130]}
+      },
+      "stop_on_fail": false
     },
     {
       "press": "0:set=widescreen_aspect=1610,0f:wait:30f",
       "shot": "deck-1610-again",
       "luma": {
-        "top": [
-          0.0,
-          0.0,
-          1.0,
-          0.035
-        ],
-        "bottom": [
-          0.0,
-          0.965,
-          1.0,
-          1.0
-        ],
-        "left": [
-          0.0,
-          0.2,
-          0.03,
-          0.8
-        ],
-        "right": [
-          0.97,
-          0.2,
-          1.0,
-          0.8
-        ]
+        "top": [0.0, 0.0, 1.0, 0.035],
+        "bottom": [0.0, 0.965, 1.0, 1.0],
+        "left": [0.0, 0.2, 0.03, 0.8],
+        "right": [0.97, 0.2, 1.0, 0.8]
       },
       "expect": [
         "screen.luma.top > 4",
-        "screen.luma.bottom > 4"
-      ]
+        "screen.luma.bottom > 4",
+        "window.w == 1280 and window.h == 800",
+        "wide.hud.ago < 3",
+        "wide.hud.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')",
+        "95 < wide.hud.x[0] < 112 and 283 < wide.hud.x[1] < 325",
+        "abs(wide.hud.move + 1/6) < 0.004",
+        "screen.find.crest and screen.find.crest.n > 150",
+        "screen.find.fill and screen.find.fill.n > 100",
+        "39 < screen.find.crest.x[0] * window.w < 52",
+        "72 < screen.find.crest.x[1] * window.w < 84",
+        "128 < screen.find.fill.x[0] * window.w < 147",
+        "331 < screen.find.fill.x[1] * window.w < 354"
+      ],
+      "find": {
+        "crest": {"box": [0.0, 0.08125, 0.079687, 0.1125], "min": [180, 0, 0], "lead": ["r", 120]},
+        "fill": {"box": [0.073438, 0.0925, 0.285156, 0.10125], "min": [190, 150, 50], "max": [255, 215, 130]}
+      },
+      "stop_on_fail": false
     },
     {
       "press": "0:start,1500:wait",
