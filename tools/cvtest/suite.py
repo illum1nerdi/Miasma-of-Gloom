@@ -256,6 +256,16 @@ def tests():
         scenario("hud-panel", needs=["save:user19eu"]),
         scenario("hud-panel", "--set", "translation=PTBR-PS2", test="hud-panel-ptbr",
                  needs=["save:user19eu", "translation"], env=folder_env("translation", "CV_MODS")),
+        scenario("hud-panel", *eu, "--set", "game_language=1", test="hud-panel-eu",
+                 needs=["eu", "save:user19eu"]),
+        scenario("hud-panel", *eu, "--set", "game_language=3", test="hud-panel-eu-de",
+                 needs=["eu", "save:user19eu"]),
+        scenario("hud-panel", *eu, "--set", "game_language=4", test="hud-panel-eu-fr",
+                 needs=["eu", "save:user19eu"]),
+        scenario("hud-panel", *eu, "--set", "game_language=5", test="hud-panel-eu-es",
+                 needs=["eu", "save:user19eu"]),
+        scenario("hud-panel", *eu, "--set", "game_language=6", test="hud-panel-eu-it",
+                 needs=["eu", "save:user19eu"]),
         # 1.13.0: one Evo Crystal from DJBLOPA's save (issue 18), each setting on both releases; CV_TEST_EVO_ONE_PICKUP
         # (the scenarios' env) lets only the first crystal add, so the crystals lying near it do not count
         scenario("evo-crystals-usa", "--set", "evo_crystals=1", needs=["save:user19eu"]),
