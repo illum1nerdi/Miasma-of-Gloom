@@ -1,0 +1,45 @@
+{
+ "name": "translation-name",
+ "after": "title-name.json",
+ "env": {
+  "CV_TEXT_PIN": "1651"
+ },
+ "note": "The name entry with a fan translation chosen (src/common/translation.cpp), reached by its screens (title-name.json) and stopped there. Its title is a picture of data\\nameue.dar, its help line the text 1651 the game looks up by its ID (telemetry translation.pin, CV_TEXT_PIN=1651: the text given, its source, the table's own). With the Brazilian Portuguese pack (--set translation=PTBR-PS2): the pack's nameue.dar read in place of the disc's and drawn ('Insira seu nome'), the line the catalog's ('Escreva um nome.', the table's 'Please enter a name.' not given), both read by the judge. The USA release without it, and the European release in each language with the pack chosen (made for the USA release: --release eu --set game_language=1/3/4/5/6 --set translation=PTBR-PS2): the release's own title and line, none of the pack read, the table's text given. A pack without its nameue.dar fails (an English title over the Portuguese line), as does the catalog left out for text 1651 (a Portuguese title over the English line).",
+ "steps": [
+  {
+   "until": "ui.screen == 'name' and translation.pin.looked > 0",
+   "timeout": 30,
+   "poll": "10f:wait",
+   "stable": 4,
+   "why": "[ui.screen, translation.pin]",
+   "shot": "name",
+   "judge": false,
+   "note": "the name entry drawn, its help line looked up (held 40 frames: its title slides in)",
+   "ask": {
+    "question": "This is the game's name entry screen. Read the title in the orange bar at its top and the line in the box at its bottom, word for word. Which pair are they exactly?",
+    "choices": {
+     "english": "Name Entry / Please enter a name.",
+     "german": "Namen eingeben / Bitte gib einen Namen ein.",
+     "french": "Saisie du nom / Entrer un nom.",
+     "spanish": "Introducir nombre / Escribe un nombre.",
+     "italian": "Denomina / Digita un nome.",
+     "portuguese": "Insira seu nome / Escreva um nome.",
+     "english_title_portuguese_line": "Name Entry / Escreva um nome.",
+     "portuguese_title_english_line": "Insira seu nome / Please enter a name.",
+     "other": "readable words that are none of these pairs",
+     "unreadable": "no name entry screen, or its words cannot be read"
+    }
+   },
+   "expect": [
+    "translation.pin.id == 1651",
+    "translation.pin.source == {'U': 'table', 'B': 'catalog', 1: 'table', 3: 'table', 4: 'table', 5: 'table', 6: 'table'}[(settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U')]",
+    "translation.pin.text == {'U': 'Please enter a name.', 'B': 'Escreva um nome.', 1: 'Please enter a name.', 3: 'Bitte gib einen Namen ein.', 4: 'Entrer un nom.', 5: 'Escribe un nombre.', 6: 'Digita un nome.'}[(settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U')]",
+    "translation.pin.table == ('Please enter a name.' if release == 'usa' else translation.pin.text)",
+    "(len(found(runlog, r'translation: data.nameue.dar from the pack')) > 0) == ((settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U') == 'B')",
+    "(len(found(runlog, r'from the pack')) > 0) == ((settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U') == 'B')",
+    "screen.ask is not None",
+    "screen.ask.answer == {'U': 'english', 'B': 'portuguese', 1: 'english', 3: 'german', 4: 'french', 5: 'spanish', 6: 'italian'}[(settings.game_language if release == 'eu' else 'B' if settings.translation == 'PTBR-PS2' else 'U')]"
+   ]
+  }
+ ]
+}

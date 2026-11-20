@@ -353,6 +353,17 @@ def tests():
         scenario("translation", needs=["translation"], env=folder_env("translation", "CV_MODS")),
         scenario("translation-nodub", needs=["translation"], env=folder_env("translation", "CV_MODS")),
         scenario("translation-eu", needs=["translation", "eu"], env=folder_env("translation", "CV_MODS")),
+        *(scenario("translation-eu", *eu, "--set", f"game_language={language}", test=f"translation-eu-{code}",
+                   needs=["translation", "eu"], env=folder_env("translation", "CV_MODS"))
+          for code, language in (("de", 3), ("fr", 4), ("es", 5), ("it", 6))),
+        # the name entry by its screens, stopped there: the pack's picture and catalog line, the USA release's own
+        # without it, the European release's own in each language with it chosen
+        scenario("translation-name", test="translation-name-usa"),
+        scenario("translation-name", "--set", "translation=PTBR-PS2", test="translation-name-ptbr", needs=["translation"],
+                 env=folder_env("translation", "CV_MODS")),
+        *(scenario("translation-name", *eu, "--set", f"game_language={language}", "--set", "translation=PTBR-PS2",
+                   test=f"translation-name-eu-{code}", needs=["translation", "eu"], env=folder_env("translation", "CV_MODS"))
+          for code, language in (("en", 1), ("de", 3), ("fr", 4), ("es", 5), ("it", 6))),
         # 1.15: its status page says Destreza, Maldição and Gelo, the pack's sprite table put right as it is read
         scenario("status-labels-ptbr", needs=["translation"], env=folder_env("translation", "CV_MODS")),
         # 1.10.1: the Dullahan's fight (the Infinite Corridor's boss) in both releases: the European one closed at

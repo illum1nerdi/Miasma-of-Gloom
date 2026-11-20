@@ -1,22 +1,124 @@
 {
-  "name": "translation",
-  "after": "newgame.json",
-  "needs": [
-    "env:CV_MODS"
-  ],
-  "settings": {"translation": "PTBR-PS2"},
-  "note": "A fan translation (src/common/translation.cpp): Neguchads' port's Brazilian Portuguese pack, mods\\PTBR-PS2 in the mods folder CV_MODS names, chosen in the settings. A new game played through: the title's menu, the name screen and the pause menu read from the pack's files in place of the disc's (titleue.dar, nameue.dar, statusue.dar), the opening movie's voices from its dub (movie_sound_E.cv2), and every text the game looks up by its ID drawn from its catalog (ptbr_strings.bin) while the string table is the English one. The pause menu's words asked of the judge.",
-  "steps": [
-    {"press": "0:start,1500:wait", "shot": "pause",
-     "ask": {"question": "Are the words of this pause menu's labels English (Player, Item, Equip, Options, Gold, Time) or Portuguese (Jogador, Item, Equipar, Opções, Ouro, Tempo)? Abbreviations such as HP and EXP are the same in both.",
-             "choices": {"english": "English", "portuguese": "Portuguese"}},
-     "expect": ["menu", "screen.ask.answer == 'portuguese'",
-                "found(runlog, r'translation: PTBR-PS2, \\d+ files in place of the disc.s \\(voices its own, \\d+ of them\\), 2479 texts')",
-                "found(runlog, r'translation: 2479 texts placed at')",
-                "found(runlog, r'translation: the string table at 0x[0-9A-F]+, English: translated')",
-                "found(runlog, r'translation: data.titleue.dar from the pack')",
-                "found(runlog, r'translation: data.statusue.dar from the pack')",
-                "found(runlog, r'translation: movie.movie_sound_e.cv2 from the pack')"]},
-    {"press": "0:b,1500:wait", "expect": ["not menu", "player.active"]}
-  ]
+ "name": "translation",
+ "after": "title-new.json",
+ "needs": [
+  "env:CV_MODS"
+ ],
+ "settings": {
+  "translation": "PTBR-PS2"
+ },
+ "env": {
+  "CV_TEXT_PIN": "73"
+ },
+ "note": "A fan translation (src/common/translation.cpp): Neguchads' port's Brazilian Portuguese pack, mods\\PTBR-PS2 in the mods folder CV_MODS names, chosen in the settings. A new game by its screens (title-new.json), its opening clip's voices from the pack's dub (movie_sound_E.cv2), then play: the pause menu, then the first save room (5.27, the test warp) and its statue's menu: its second line is the text 73 the game looks up by its ID (telemetry translation.pin, CV_TEXT_PIN=73), the catalog's 'Registrar localização com Bilhete Memorial' given in place of the table's 'Register Memorial Ticket location', and read so by the judge; the pause menu's labels Portuguese (the pack's statusue.dar), its title, name and status files read from the pack. The catalog left out for text 73 alone fails the menu's check (the judge reads English, the source is the table). '2479 texts' and the pause menu's pictures are not taken for the texts.",
+ "steps": [
+  {
+   "until": "movies.name == 'st00_00' and movies.uploads >= 30",
+   "timeout": 60,
+   "poll": "10f:wait",
+   "why": "[ui.screen, movies.name, movies.uploads]",
+   "note": "the opening clip playing (telemetry movies)",
+   "expect": [
+    "found(runlog, r'translation: movie.movie_sound_e.cv2 from the pack')"
+   ]
+  },
+  {
+   "until": "player.active and camera.special == False and not cutscene and not loading and not menu",
+   "timeout": 120,
+   "poll_by": [
+    [
+     "cutscene",
+     "0:start,45f:wait"
+    ],
+    [
+     "menu",
+     "0:b,30f:wait"
+    ]
+   ],
+   "shot": "gameplay",
+   "judge": false,
+   "note": "the movies skipped: Hector in the first courtyard"
+  },
+  {
+   "press": "0:start,1500:wait",
+   "shot": "pause",
+   "judge": false,
+   "ask": {
+    "question": "Are the words of this pause menu's labels English (Player, Item, Equip, Options, Gold, Time) or Portuguese (Jogador, Item, Equipar, Opções, Ouro, Tempo)? Abbreviations such as HP and EXP are the same in both.",
+    "choices": {
+     "english": "English",
+     "portuguese": "Portuguese",
+     "other": "another language",
+     "unreadable": "no pause menu, or its words cannot be read"
+    }
+   },
+   "note": "the pause menu (the pack's statusue.dar)",
+   "expect": [
+    "menu",
+    "screen.ask is not None",
+    "screen.ask.answer == 'portuguese'",
+    "found(runlog, r'translation: PTBR-PS2, \\d+ files in place of the disc.s \\(voices its own, \\d+ of them\\), 2479 texts')",
+    "found(runlog, r'translation: the string table at 0x[0-9A-F]+, English: translated')",
+    "found(runlog, r'translation: data.titleue.dar from the pack')",
+    "found(runlog, r'translation: data.nameue.dar from the pack')",
+    "found(runlog, r'translation: data.statusue.dar from the pack')",
+    "found(runlog, r'translation: movie.movie_sound_e.cv2 from the pack')"
+   ]
+  },
+  {
+   "press": "0:b,1500:wait",
+   "expect": [
+    "not menu",
+    "player.active"
+   ]
+  },
+  {
+   "press": "0:warp=5.27,10f:wait:20f",
+   "note": "to the first save room (5.27): Hector at its door, facing its statue"
+  },
+  {
+   "until": "room == 27 and player.active and not loading",
+   "timeout": 30,
+   "poll": "10f:wait",
+   "why": "[map, room]"
+  },
+  {
+   "until": "player.pos[2] <= -2340",
+   "timeout": 30,
+   "poll": "0f:lsu:4f",
+   "why": "player.pos",
+   "note": "walked up to the statue"
+  },
+  {
+   "press": "0f:b:8f",
+   "note": "B: the save point's menu"
+  },
+  {
+   "until": "translation.pin.looked > 0",
+   "timeout": 15,
+   "poll": "10f:wait",
+   "stable": 2,
+   "why": "translation.pin",
+   "shot": "save-menu",
+   "judge": false,
+   "note": "the save point's menu up, its second line text 73 looked up (CV_TEXT_PIN)",
+   "ask": {
+    "question": "A menu of two lines is in a box in the middle of this screen. Read its second line word for word. Which is it exactly?",
+    "choices": {
+     "english": "Register Memorial Ticket location",
+     "portuguese": "Registrar localização com Bilhete Memorial",
+     "other": "readable words that are neither of these",
+     "unreadable": "no such menu, or its words cannot be read"
+    }
+   },
+   "expect": [
+    "translation.pin.id == 73",
+    "translation.pin.source == 'catalog'",
+    "translation.pin.text == 'Registrar localização com Bilhete Memorial'",
+    "translation.pin.table == 'Register Memorial Ticket location'",
+    "screen.ask is not None",
+    "screen.ask.answer == 'portuguese'"
+   ]
+  }
+ ]
 }
