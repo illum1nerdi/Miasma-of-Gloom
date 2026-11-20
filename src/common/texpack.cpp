@@ -530,6 +530,8 @@ public:
                 w.epoch = epoch;
                 w.draws = w.bound = 0;
                 w.matched = false;
+                w.picture.clear();
+                w.size = {};
             }
             if (u.key == w.key || (pack && u.id <= keys_.size() && keys_[size_t(u.id - 1)] == w.key)) {
                 w.draws++;
@@ -628,7 +630,8 @@ public:
         e.stage = Stage::Idle;  // the renderer keeps it now; loaded again should it drop it
         if (Observing()) {
             std::lock_guard obs(obs_m_);
-            handed_ = {id, e.raw_w, e.raw_h, e.pixels->width, e.pixels->height};
+            const gpu::Material* m = e.pixels->material.get();
+            handed_ = {id, e.raw_w, e.raw_h, e.pixels->width, e.pixels->height, m != nullptr, m && m->params[2][3] < 0};
         }
         // CV_TEXPACK_TRACE: every picture handed over, not only the first ones
         static const bool trace = std::getenv("CV_TEXPACK_TRACE") != nullptr;
@@ -1178,7 +1181,8 @@ public:
     // has one) and bound (drawn with it), the draws (with a picture bound), largest, of the pictures bound the one
     // whose file is the largest (its file's size raw_w, raw_h, and w, h as bound: the size cap's), and widest, the
     // largest side of a picture bound; watch, each of CV_TEXPACK_WATCH's names in this epoch: its 3D draws, those
-    // with its picture bound (bound), whether the pack had one (matched), its file (picture) and sizes
+    // with its picture bound (bound), whether the pack had one (matched), its file (picture) and sizes, and whether
+    // the picture bound came with its material's normal and ORM maps (material) and a height map (height)
     std::string Telemetry() {
         std::string s = std::string("{\"on\":") + (g_texture_pack ? "true" : "false") + ",\"ready\":" +
                         (ready_ ? "true" : "false") + ",\"asked\":" + std::to_string(asked_.load()) +
@@ -1206,11 +1210,13 @@ public:
                 const Watch& w = watch_[i];
                 std::snprintf(b, sizeof(b),
                               "%s\"%s\":{\"key\":\"%016llx-%016llx\",\"epoch\":%u,\"draws\":%llu,\"bound\":%llu,"
-                              "\"matched\":%s,\"picture\":\"%s\",\"raw_w\":%u,\"raw_h\":%u,\"w\":%u,\"h\":%u}",
+                              "\"matched\":%s,\"picture\":\"%s\",\"raw_w\":%u,\"raw_h\":%u,\"w\":%u,\"h\":%u,"
+                              "\"material\":%s,\"height\":%s}",
                               i ? "," : "", w.name.c_str(), (unsigned long long)w.key.texture,
                               (unsigned long long)w.key.palette, w.epoch, (unsigned long long)w.draws,
                               (unsigned long long)w.bound, w.matched ? "true" : "false", w.picture.c_str(), w.size.raw_w,
-                              w.size.raw_h, w.size.w, w.size.h);
+                              w.size.raw_h, w.size.w, w.size.h, w.size.material ? "true" : "false",
+                              w.size.height ? "true" : "false");
                 s += b;
             }
             s += "}";
@@ -1229,6 +1235,7 @@ private:
     struct Handed {
         uint64_t id = 0;
         uint32_t raw_w = 0, raw_h = 0, w = 0, h = 0;  // its file's size, and as handed over (the size cap's)
+        bool material = false, height = false;        // with its normal and ORM maps; and a height map in the ORM's alpha
     };
     struct Upload {
         Key key{};
