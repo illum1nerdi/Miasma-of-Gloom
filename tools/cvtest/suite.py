@@ -218,6 +218,11 @@ def tests():
         scenario("sky-lid", "--set", "fov=150", test="sky-lid-fov"),
         scenario("sky-lid", *eu, test="sky-lid-eu"),
         scenario("qol"),
+        scenario("qol", *eu, "--set", "game_language=1", test="qol-eu", needs=["eu"]),
+        scenario("qol", "--set", "translation=PTBR-PS2", test="qol-ptbr",
+                 needs=["translation"], env=folder_env("translation", "CV_MODS")),
+        *(scenario("qol", *eu, "--set", f"game_language={language}", test=f"qol-eu-{code}", needs=["eu"])
+          for code, language in (("de", 3), ("fr", 4), ("es", 5), ("it", 6))),
         scenario("lockon", quick=True),
         scenario("lockon", "--set", "new_camera=true", test="lockon-new"),
         scenario("lockon", *eu, test="lockon-eu"),
