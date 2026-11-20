@@ -63,7 +63,10 @@ A step plays one of
                                           playing its menus where it played them, out by the way the recording
                                           left; enemies within "guard" (default 600, 0 for none) are fought on the
                                           way and story scenes skipped; "box_shots": true keeps a screenshot of
-                                          each box that came up on the way (<step>_box-<n>.png)
+                                          each box that came up on the way (<step>_box-<n>.png); with it
+                                          "box_find" (as "find") and "box_ask" (as "ask") are taken of each box
+                                          shot: step.boxes lists them, [{n, where, frame, ui, find, ask}], ui the
+                                          state's at the shot (the box's own text there when the game says it)
 and may have
   "expect": ["<expression>", ...]         each must hold after the step
   "shot": "<name>"                        keeps the screenshot as <name>.png
@@ -1410,7 +1413,7 @@ def stick_way(lines, last):
     return 0.0, 0.0
 
 
-def play_route(game, route, step, prev, box_shots=None):
+def play_route(game, route, step, prev, box_shots=None, kept=None):
     """walks a route leg by leg: each point a command of its own (the game waits between commands, so Hector walks
     on), a jump where the recording jumped, its menus and boxes answered as it answered them, story scenes skipped,
     enemies within "guard" fought on the way"""
@@ -1438,6 +1441,18 @@ def play_route(game, route, step, prev, box_shots=None):
             boxes += 1
             write_png(Path(f"{box_shots}-{boxes}.png"), *img)
             notes.append(f"{where}: box shot {boxes}")
+            if kept is not None:  # box_find and box_ask: each box shot scored, in step.boxes
+                box = {"n": boxes, "where": where, "frame": state.get("frame"), "ui": state.get("ui")}
+                if step.get("box_find"):
+                    box["find"] = {k: find(*img, spec) for k, spec in step["box_find"].items()}
+                if step.get("box_ask"):
+                    import judge  # beside this (play_steps put its folder on the path)
+                    try:
+                        box["ask"], _ = judge.ask(f"{box_shots}-{boxes}.png", step["box_ask"]["question"],
+                                                  step["box_ask"]["choices"])
+                    except Exception as e:  # an expect on the answer fails then, and says why
+                        notes.append(f"{where}: box ask: {e}")
+                kept.append(box)
 
     def answer(p, where):
         """a menu or box point: the box waited for (up to 2 s), then the presses as recorded"""
@@ -1755,7 +1770,7 @@ def play_steps(game, scenario, settings, shots, run, results):
     pictures = {}  # each shot's screenshot, for later steps' differs
     prev, runlog = run["prev"], run["runlog"]
     judge_model, judge_key, review = scenario.get("judge"), None, None
-    if judge_model or any("ask" in st for st in scenario["steps"]):
+    if judge_model or any("ask" in st or "box_ask" in st for st in scenario["steps"]):
         sys.path.insert(0, str(Path(__file__).resolve().parent))  # judge.py beside this (python -I leaves it off)
         import judge
     if judge_model:
@@ -1787,6 +1802,7 @@ def play_steps(game, scenario, settings, shots, run, results):
                     break
             continue
         label = step.get("shot") or step.get("note") or step.get("press") or step.get("until") or step.get("route")
+        route_boxes = None
         r = {"step": i, "label": label, "errors": [], "warnings": []}
         frame0 = prev.get("frame") if prev else None
         started = time.time()
@@ -1797,8 +1813,10 @@ def play_steps(game, scenario, settings, shots, run, results):
                                              step.get("why", scenario.get("why")), deadline, step.get("stable", 1))
         elif "route" in step:
             route = json.loads((ROUTES / f"{step['route']}.json").read_text())
+            route_boxes = []
             state, seconds, err, notes = play_route(game, route, step, prev,
-                                                    shots / f"{i:03d}_box" if step.get("box_shots") else None)
+                                                    shots / f"{i:03d}_box" if step.get("box_shots") else None,
+                                                    route_boxes)
             r["warnings"] += notes
         else:
             if step.get("settings_file"):
@@ -1926,6 +1944,8 @@ def play_steps(game, scenario, settings, shots, run, results):
                     # the game wrote a save during the step
                     "saved": any(f.is_file() and f.stat().st_mtime >= started for f in hdd.rglob("*"))
                     if hdd.exists() else False}
+            if route_boxes is not None:  # a route's box shots as scored (box_find, box_ask)
+                info["boxes"] = route_boxes
             seen = judge_warnings(screen.get("judge"), state, screen, JEV_SCREEN if review else None)
             if seen and review:
                 try:  # the second opinion is the step's: a warning it does not share goes
