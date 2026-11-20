@@ -193,6 +193,10 @@ def tests():
         scenario("filters", "--set", "texture_pack=false", test="filters-nopack"),
         scenario("widescreen", quick=True),
         scenario("widescreen", *eu, test="widescreen-eu"),
+        scenario("widescreen", "--set", "translation=PTBR-PS2", test="widescreen-ptbr",
+                 needs=["translation"], env=folder_env("translation", "CV_MODS")),
+        *(scenario("widescreen", *eu, "--set", f"game_language={language}", test=f"widescreen-eu-{code}", needs=["eu"])
+          for code, language in (("de", 3), ("fr", 4), ("es", 5), ("it", 6))),
         # 1.14.1: the status page's bars run off a wide screen's right edge, the menu's columns in the middle and out
         scenario("pause-bars"),
         scenario("pause-bars", "--set", "menu_spread=true", test="pause-bars-spread"),
