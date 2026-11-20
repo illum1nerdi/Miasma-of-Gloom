@@ -411,6 +411,7 @@ def tests():
         scenario("door-arrows"),
         # 1.9.2: 5.19's breakable pillar, drawn apart and laid over the frame, drawn past the 4:3 edge
         scenario("pillar-wide"),
+        scenario("pillar-wide", *eu, test="pillar-wide-eu", needs=["eu"]),
         # 1.9.3: a settings file an older release saved, migrated at the game's start (the ray tracing quality to path
         # traced, settings_version written); one this release saved left as it is
         scenario("settings-migrate", quick=True),

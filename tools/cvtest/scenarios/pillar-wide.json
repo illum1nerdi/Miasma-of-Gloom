@@ -89,16 +89,32 @@
     {
       "press": "0f:rsr:2f,0f:wait:20f",
       "shot": "r6",
-      "judge": false
+      "judge": false,
+      "find": {"stone": {"box": [0.885417, 0.078704, 0.903125, 0.166667], "lead": ["r", 2]}},
+      "luma": {"foot": [0.885417, 0.275, 0.903125, 0.297222]},
+      "samples": {"n": 3, "every": 2},
+      "expect": [
+        "map == 5 and room == 19 and window.w == 1920 and window.h == 1080",
+        "wide.apart.wide > 0 and wide.apart.squeezed == 0",
+        "screen.find.stone and screen.find.stone.n > 400",
+        "max(screen.samples.luma.foot) < 15"
+      ],
+      "note": "Beyond the centred frame's exclusive right edge (1680), the shaft alone shows the wall and floor. The pillar adds warm stone and a dark pedestal at this turn."
     },
     {
       "press": "0f:rsr:2f,0f:wait:20f",
       "shot": "r7",
       "judge": false,
       "expect": [
-        "wide.apart.squeezed == 0"
+        "map == 5 and room == 19 and window.w == 1920 and window.h == 1080",
+        "wide.apart.wide > 0 and wide.apart.squeezed == 0",
+        "screen.find.stone and screen.find.stone.n > 400",
+        "max(screen.samples.luma.foot) < 15"
       ],
-      "note": "turned until the pillar stands at the 4:3 edge (r6, r7): drawn past it, not cut there"
+      "note": "Beyond the centred frame's exclusive right edge (1680), the shaft alone shows the wall and floor. The pillar adds warm stone and a dark pedestal at this turn.",
+      "find": {"stone": {"box": [0.901042, 0.078704, 0.91875, 0.166667], "lead": ["r", 2]}},
+      "luma": {"foot": [0.901042, 0.275, 0.91875, 0.297222]},
+      "samples": {"n": 3, "every": 2}
     }
   ]
 }
