@@ -237,6 +237,9 @@ def tests():
         # with DJBLOPA's save, which stays out of the repository)
         scenario("chain-punch", needs=["save:user19eu", "vendor"], env=folder_env("vendor", "CV_VENDOR_DIR")),
         scenario("invincible-vase", needs=["save:user19eu", "vendor"], env=folder_env("vendor", "CV_VENDOR_DIR")),
+        # and on the European release: the devil's record found by its ID there (telemetry evo.devils, live devil=)
+        *(scenario(name, *eu, test=name + "-eu", needs=["eu", "save:user19eu", "vendor"],
+                   env=folder_env("vendor", "CV_VENDOR_DIR")) for name in ("chain-punch", "invincible-vase")),
         scenario("steal-words", *eu, needs=["save:user19eu"]),
         # 1.14.0: the Innocent Devil's panel at the screen's corner once the health bar has faded, in English and with
         # the Brazilian Portuguese translation, whose HUD has a sheet of its own (a report on Reddit)

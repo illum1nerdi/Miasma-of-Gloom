@@ -1,27 +1,111 @@
 {
-  "name": "chain-punch",
-  "note": "Issue 28. Exercise Ironside's Chain Punch on a skeleton with motion vectors enabled.",
-  "save": "user19eu",
-  "needs": [
-    "save:user19eu"
-  ],
-  "vendor": true,
-  "perf": true,
-  "dump": "0xB2D7F0:4",
-  "settings": {
-    "game_language": 1,
-    "width": 1280,
-    "height": 720,
-    "antialiasing": 1
+ "name": "chain-punch",
+ "note": "Issue 28. Ironside's Chain Punch on a skeleton with FSR (aa.kind 1) and its motion vectors. DJBLOPA's save's fifth devil (ID 5) is made Ironside (form 34) with Chain Punch (14) learned and selected, written through the devil's own record (the live entry devil=<id>/<offset>/<value>, telemetry.cpp PokeDevil: the record found by ID in either release's records, its fields read back in telemetry evo.devils), after the save's values are checked. Locked on to a skeleton of 5.3, Y casts it: hearts spent in the cast's window (100 to 90 on both releases; 100 to 89 when mapped), and the renderer matching the punch's repeated draws in that window. A skeleton's HP is not checked: one fell in the same window without the cast too (the red with Y left out).",
+ "save": "user19eu",
+ "needs": [
+  "save:user19eu"
+ ],
+ "vendor": true,
+ "perf": true,
+ "settings": {
+  "game_language": 1,
+  "width": 1280,
+  "height": 720,
+  "antialiasing": 1
+ },
+ "steps": [
+  {
+   "press": "0:wait:11000"
   },
-  "steps": [
-    {"press": "0:wait:11000"},
-    {"until": "player.active and not cutscene and not loading and not menu", "timeout": 90, "poll": "0:a,90f:wait", "poll_by": [["cutscene", "0:start,45f:wait"]]},
-    {"press": "0:poke=B2D7D8/34,0:poke=B2D878/0,0:poke=B2D7EC/250,0:poke=B2D7E8/250,0:poke=B2D890/14,0:poke=B2D894/1,0:poke=B2D8C0/14,2f:wait:3f", "note": "Set the summoned fifth devil's form, learned abilities and selected ability in this test process."},
-    {"press": "0:warp=5.3,10f:wait:20f", "note": "the hall of skeletons"},
-    {"until": "room == 3 and player.active and not loading and not cutscene", "timeout": 40, "poll_by": [["cutscene", "0:start,45f:wait"], ["menu", "0:b,30f:wait"]]},
-    {"until": "len(enemies) > 0 and enemies[0].dist < 700 and not modal", "timeout": 90, "poll": "0f:wait:15f", "poll_by": [["modal", "0:a,50f:wait"]]},
-    {"press": "0:black,15f:wait:10f", "shot": "baseline"},
-    {"press": "0:poke=B2D7F0/100,0:y,15f:wait:225f", "shot": "ability", "expect": ["0 < int.from_bytes(guest_bytes(0xB2D7F0), 'little') <= 90", "found(runlog, r'motion: matching [0-9]+ repeated draws')"], "note": "Cast the selected ability while locked on and measure its effect."}
-  ]
+  {
+   "until": "player.active and not cutscene and not loading and not menu",
+   "timeout": 90,
+   "poll": "0:a,90f:wait",
+   "poll_by": [
+    [
+     "cutscene",
+     "0:start,45f:wait"
+    ]
+   ]
+  },
+  {
+   "press": "0f:wait:2f",
+   "note": "the save's fifth devil as saved, before anything is written: its record found by its ID in this release's (telemetry evo.devils), its form 38 with the abilities 18 and 27, 18 selected, 103 of 103 hearts",
+   "expect": [
+    "len([d for d in evo.devils if d.id == 5]) == 1",
+    "[d for d in evo.devils if d.id == 5][0].kind == 38",
+    "[d for d in evo.devils if d.id == 5][0].abilities == [18, 27]",
+    "[d for d in evo.devils if d.id == 5][0].selected == 18",
+    "[d for d in evo.devils if d.id == 5][0].hearts == [d for d in evo.devils if d.id == 5][0].hearts_max == 103"
+   ]
+  },
+  {
+   "press": "0:devil=5/4/34,0:devil=5/A4/0,0:devil=5/18/250,0:devil=5/14/250,0:devil=5/BC/14,0:devil=5/C0/1,0:devil=5/EC/14,2f:wait:3f",
+   "note": "its form, learned abilities and selected ability set (Ironside's form 34, Chain Punch 14), written by the devil's ID (the live entry devil=, which finds the record in this release's and fails the step without one)",
+   "expect": [
+    "[d for d in evo.devils if d.id == 5][0].kind == 34",
+    "[d for d in evo.devils if d.id == 5][0].abilities == [14, 1]",
+    "[d for d in evo.devils if d.id == 5][0].selected == 14",
+    "[d for d in evo.devils if d.id == 5][0].hearts_max == 250",
+    "found(log, r'devil: 5 \\(record [0-9]+ at 0x')"
+   ]
+  },
+  {
+   "press": "0:warp=5.3,10f:wait:20f",
+   "note": "the hall of skeletons"
+  },
+  {
+   "until": "room == 3 and player.active and not loading and not cutscene",
+   "timeout": 40,
+   "poll_by": [
+    [
+     "cutscene",
+     "0:start,45f:wait"
+    ],
+    [
+     "menu",
+     "0:b,30f:wait"
+    ]
+   ]
+  },
+  {
+   "until": "len(enemies) > 0 and enemies[0].dist < 700 and not modal",
+   "timeout": 90,
+   "poll": "0f:wait:15f",
+   "poll_by": [
+    [
+     "modal",
+     "0:a,50f:wait"
+    ]
+   ]
+  },
+  {
+   "press": "0:black,15f:wait:10f",
+   "shot": "baseline",
+   "note": "locked on (Black, this save's Lock-On), FSR running",
+   "expect": [
+    "lock != 0",
+    "aa.kind == 1",
+    "[d for d in evo.devils if d.id == 5][0].kind == 34"
+   ]
+  },
+  {
+   "press": "0:devil=5/1C/100,0f:wait:2f",
+   "shot": "armed",
+   "note": "100 hearts",
+   "expect": [
+    "[d for d in evo.devils if d.id == 5][0].hearts == 100",
+    "lock != 0"
+   ]
+  },
+  {
+   "press": "0:y,15f:wait:225f",
+   "shot": "ability",
+   "note": "Y casts the selected ability while locked on: hearts spent in this window (100 to 90 on both releases), and the renderer matching the punch's repeated draws in it",
+   "expect": [
+    "0 < [d for d in evo.devils if d.id == 5][0].hearts <= 95",
+    "found(log, r'motion: matching [1-9][0-9]* repeated draws')"
+   ]
+  }
+ ]
 }

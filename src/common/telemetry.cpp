@@ -49,6 +49,7 @@
 #include "audio/audio.h"
 #include "common/release.h"
 #include "core/input.h"
+#include "core/log.h"
 #include "gpu/backend.h"
 #include "kernel/memory.h"
 #include "xdk/d3d8.h"
@@ -262,6 +263,32 @@ void HealPlayer() {
 void PokeGuest(uint32_t va, uint32_t value) {
     if (va >= 0x10000 && va <= 0xFFFFFFFBu && mem::IsCommitted(va) && mem::IsCommitted(va + 3))
         std::memcpy(mem::Base() + va, &value, 4);
+}
+
+// a test's "devil=<id>/<offset>/<value>": an int32 of an Innocent Devil's record written, the record found by the
+// devil's ID in this release's (the records after Hector's, 0x238 bytes each from cv::kAttributes - 4, their count
+// after the gold, as "evo" reads them), never by a fixed address; an error (the step fails) when no record has that
+// ID, the count is not a count, or the offset lies outside the record
+void PokeDevil(uint32_t id, uint32_t offset, int32_t value) {
+    uint32_t count = 0;
+    if (!Read(cv::kGold + 4, count) || count < 2 || count > 60) {
+        LOGE("devil: no devil records (count %u)", count);
+        return;
+    }
+    if (offset < 4 || offset == 8 || offset > 0x238 - 4 || offset % 4) {  // +4 its kind (form); +8 its ID stays
+        LOGE("devil: +0x%X is not a field of a devil's record", offset);
+        return;
+    }
+    for (uint32_t i = 1; i < count; i++) {
+        uint32_t at = cv::kAttributes - 4 + i * 0x238, kind = 0, rid = 0;
+        int32_t was = 0;
+        if (!Read(at + 4, kind) || !Read(at + 8, rid) || !Read(at + offset, was)) break;
+        if (rid != id) continue;
+        std::memcpy(mem::Base() + at + offset, &value, 4);
+        LOGR("devil: %u (record %u at 0x%X, kind %u): +0x%X %d -> %d", id, i, at, kind, offset, was, value);
+        return;
+    }
+    LOGE("devil: no devil %u in the %u records", id, count - 1);
 }
 
 void CopyGuest(uint32_t to, uint32_t from, uint32_t bytes) {
@@ -578,9 +605,20 @@ std::string GameStateJson() {
             uint32_t at = cv::kAttributes - 4 + i * 0x238, kind = 0, id = 0;
             int32_t c[5] = {};
             if (!Read(at + 4, kind) || !Read(at + 8, id) || !Read(at + 0xA8, c)) break;
-            char b[128];
-            std::snprintf(b, sizeof(b), "%s{\"id\":%u,\"kind\":%u,\"crystals\":[%d,%d,%d,%d,%d]}", i > 1 ? "," : "", id,
-                          kind, c[0], c[1], c[2], c[3], c[4]);
+            // and its fields the Innocent Devil tests write and read (chain-punch.json, invincible-vase.json; mapped by
+            // dumping the records through a cast on both releases, 2026-11-20, scratch-glyphs/audit-opus-7): +0x1C the
+            // hearts its abilities spend (a Chain Punch 11), +0x18 their most, +0x14 written with it (its meaning not
+            // known), +0xA4 a count that goes up as it acts, +0xBC and +0xC0 the abilities it has learned, +0xEC the one
+            // selected (Y casts it)
+            int32_t f14 = 0, most = 0, hearts = 0, a4 = 0, first = 0, second = 0, selected = 0;
+            Read(at + 0x14, f14), Read(at + 0x18, most), Read(at + 0x1C, hearts), Read(at + 0xA4, a4);
+            Read(at + 0xBC, first), Read(at + 0xC0, second), Read(at + 0xEC, selected);
+            char b[320];
+            std::snprintf(b, sizeof(b),
+                          "%s{\"id\":%u,\"kind\":%u,\"crystals\":[%d,%d,%d,%d,%d],\"hearts\":%d,\"hearts_max\":%d,"
+                          "\"f14\":%d,\"a4\":%d,\"abilities\":[%d,%d],\"selected\":%d,\"record\":%u}",
+                          i > 1 ? "," : "", id, kind, c[0], c[1], c[2], c[3], c[4], hearts, most, f14, a4, first, second,
+                          selected, at);
             out += b;
         }
     }
