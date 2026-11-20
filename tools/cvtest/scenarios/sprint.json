@@ -4,7 +4,7 @@
   "env": {
     "XBE_VIRTUAL_PAD": "1"
   },
-  "note": "Hector's sprint (keyboard.cpp, game/hooks.cpp), by a controller as SDL reads one (the virtual controller, so the PS2 layout's swaps apply too: --set button_layout=1): his walk at its 18.519 a frame (telemetry player.speed), L3 clicked while he walks makes it 1.5 times that and his walk's motion plays at that pace too (his motion slot's 256 a frame made 384, player.pace0 to 2), an attack meanwhile at its own (the game sets other paces of its own: 25 in its recovery, 512 walking out of it), a turn of the stick keeps it, letting go of the stick ends it, 2x, set off; L3 with R3 is the settings menu and no sprint. Then at the Executioner of 5.2: L3 locks on to nothing (the game has no use of its own for it), Lock-On ON/OFF does (Black and the right trigger both, which is it in either layout).",
+  "note": "Hector's sprint (keyboard.cpp, game/hooks.cpp), by a controller as SDL reads one (the virtual controller, so the PS2 layout's swaps apply too: --set button_layout=1): his walk at its 18.519 a frame (telemetry player.speed), L3 clicked while he walks makes it 1.5 times that and his walk's motion plays at that pace too (his motion slot's 256 a frame made 384, player.pace0 to 2), an attack meanwhile at its own (the game sets other paces of its own: 25 in its recovery, 512 walking out of it), a turn of the stick keeps it, letting go of the stick ends it, 2x, set off; L3 with R3 is the settings menu and no sprint. Then at the Executioner of 5.2, L3 leaves the target and marker clear. Two isolated Black presses and two isolated RT presses check that the correct button for each layout locks on and releases the target.",
   "steps": [
     {
       "press": "0:set=sprint=150,0f:wait:10f",
@@ -144,21 +144,40 @@
       "shot": "l3",
       "note": "L3 at him: no lock-on",
       "expect": [
-        "not wide.marker or wide.marker.ago > 3"
+        "not wide.marker or wide.marker.ago > 3",
+        "lock == 0"
       ]
     },
     {
-      "press": "0f:black+rt:5f,5f:wait:10f",
-      "shot": "locked",
-      "note": "Lock-On ON/OFF (Black, or in the PS2 layout the right trigger): locked on",
+      "press": "0f:black:5f,5f:wait:10f",
+      "shot": "black-1",
       "expect": [
-        "wide.marker.ago < 3"
+        "wide.marker.ago < 3 if settings.button_layout != 1 else (not wide.marker or wide.marker.ago > 3)",
+        "lock > 0 if settings.button_layout != 1 else lock == 0"
       ]
     },
     {
-      "press": "0f:black+rt:5f,5f:wait:10f",
+      "press": "0f:black:5f,5f:wait:10f",
+      "shot": "black-2",
       "expect": [
-        "wide.marker.ago > 3"
+        "(not wide.marker or wide.marker.ago > 3)",
+        "lock == 0"
+      ]
+    },
+    {
+      "press": "0f:rt:5f,5f:wait:10f",
+      "shot": "rt-1",
+      "expect": [
+        "wide.marker.ago < 3 if settings.button_layout == 1 else (not wide.marker or wide.marker.ago > 3)",
+        "lock > 0 if settings.button_layout == 1 else lock == 0"
+      ]
+    },
+    {
+      "press": "0f:rt:5f,5f:wait:10f",
+      "shot": "rt-2",
+      "expect": [
+        "(not wide.marker or wide.marker.ago > 3)",
+        "lock == 0"
       ]
     }
   ]

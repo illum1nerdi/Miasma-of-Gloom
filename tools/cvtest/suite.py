@@ -295,10 +295,12 @@ def tests():
         *(scenario("boom-fade", *eu, "--set", f"game_language={language}", test="boom-fade-eu-" + code)
           for language, code in ((3, "de"), (4, "fr"), (6, "it"))),
         # Hector's sprint, by a controller in both button layouts and both releases, and by the keyboard (Linux)
-        scenario("sprint", quick=True),
+        scenario("sprint", "--set", "button_layout=0", quick=True),
         scenario("sprint", "--set", "button_layout=1", test="sprint-ps2"),
-        scenario("sprint", *eu, test="sprint-eu"),
+        scenario("sprint", *eu, "--set", "game_language=1", "--set", "button_layout=0", test="sprint-eu", needs=["eu"]),
+        scenario("sprint", *eu, "--set", "game_language=1", "--set", "button_layout=1", test="sprint-eu-ps2", needs=["eu"]),
         scenario("sprint-stays"),  # 1.13.0: the sprint on through Hector's stops, until the next click (issue 27)
+        scenario("sprint-stays", *eu, "--set", "game_language=1", test="sprint-stays-eu", needs=["eu"]),
         scenario("sprint-keys", platforms=["linux"]),
         # 1.9.0: the speed-up, 2x and 4x by R3 (a controller as SDL reads one), Tab on the keyboard (Linux)
         scenario("speed", quick=True),
