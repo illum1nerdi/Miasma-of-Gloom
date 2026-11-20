@@ -1,0 +1,174 @@
+{
+ "name": "hud-boss",
+ "after": "newgame.json",
+ "note": "A boss's health bar centred along the bottom, where the 4:3 frame centres it, while the HUD keeps its corner (hud_edges; widescreen.cpp BossBar): the Dullahan's arena, 9.14, as dullahan.json enters it (the Executioner of 5.2 has no bar). In the picture the bar's row (its \"Boss\" label to its end) is centred and the health bar's crest and fill are at the left; the HUD draw's sheet is the language's (kHudSheet)",
+ "steps": [
+  {
+   "press": "0:warp=9.14,10f:wait:20f",
+   "note": "into the Dullahan's room: its entrance plays"
+  },
+  {
+   "until": "map == 9 and room == 14 and player.active and not loading and not modal and not cutscene",
+   "timeout": 90,
+   "poll": "0:heal,30f:wait",
+   "poll_by": [
+    [
+     "cutscene",
+     "0:start,45f:wait"
+    ],
+    [
+     "menu",
+     "0:b,30f:wait"
+    ]
+   ],
+   "shot": "boss-row",
+   "find": {
+    "label": {
+     "box": [
+      0.05,
+      0.86,
+      0.5,
+      0.97
+     ],
+     "min": [
+      200,
+      200,
+      200
+     ]
+    },
+    "row": {
+     "box": [
+      0.1,
+      0.905,
+      0.8,
+      0.95
+     ],
+     "min": [
+      120,
+      100,
+      0
+     ]
+    },
+    "crest": {
+     "box": [
+      0,
+      0.03,
+      0.35,
+      0.16
+     ],
+     "min": [
+      180,
+      0,
+      0
+     ],
+     "lead": [
+      "r",
+      120
+     ]
+    },
+    "fill": {
+     "box": [
+      0,
+      0.03,
+      0.45,
+      0.16
+     ],
+     "min": [
+      190,
+      150,
+      50
+     ],
+     "max": [
+      255,
+      215,
+      130
+     ]
+    }
+   },
+   "expect": [
+    "wide.hud.ago < 3",
+    "wide.hud.move < 0",
+    "wide.hud.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')",
+    "abs(screen.find.row.cx - 0.5) < 0.02",
+    "screen.find.label.x[0] > 0.2 and screen.find.label.x[0] < 0.27",
+    "screen.find.crest.cx < 0.07",
+    "screen.find.fill.x[0] < 0.12"
+   ]
+  },
+  {
+   "press": "0:heal,0f:wait:60f",
+   "shot": "boss-row-kept",
+   "find": {
+    "label": {
+     "box": [
+      0.05,
+      0.86,
+      0.5,
+      0.97
+     ],
+     "min": [
+      200,
+      200,
+      200
+     ]
+    },
+    "row": {
+     "box": [
+      0.1,
+      0.905,
+      0.8,
+      0.95
+     ],
+     "min": [
+      120,
+      100,
+      0
+     ]
+    },
+    "crest": {
+     "box": [
+      0,
+      0.03,
+      0.35,
+      0.16
+     ],
+     "min": [
+      180,
+      0,
+      0
+     ],
+     "lead": [
+      "r",
+      120
+     ]
+    },
+    "fill": {
+     "box": [
+      0,
+      0.03,
+      0.45,
+      0.16
+     ],
+     "min": [
+      190,
+      150,
+      50
+     ],
+     "max": [
+      255,
+      215,
+      130
+     ]
+    }
+   },
+   "expect": [
+    "wide.hud.ago < 3",
+    "wide.hud.move < 0",
+    "abs(screen.find.row.cx - 0.5) < 0.02",
+    "screen.find.label.x[0] > 0.2 and screen.find.label.x[0] < 0.27",
+    "screen.find.crest.cx < 0.07",
+    "screen.find.fill.x[0] < 0.12"
+   ]
+  }
+ ]
+}

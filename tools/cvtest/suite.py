@@ -244,6 +244,11 @@ def tests():
         # have him at his second)
         scenario("hud-levelup"),
         scenario("levelup-text"),  # 1.10.2: the "Level up" words in 16:9, not in copies
+        # a boss's health bar centred at the bottom while the HUD keeps its corner (the Dullahan's arena)
+        scenario("hud-boss"),
+        scenario("hud-boss", *eu, test="hud-boss-eu"),
+        scenario("hud-boss", "--set", "translation=PTBR-PS2", test="hud-boss-ptbr", needs=["translation"],
+                 env=folder_env("translation", "CV_MODS")),
         scenario("shadow", quick=True),
         scenario("texpack", needs=["textures"]),
         scenario("texpack", "--set", "texture_pack=false", test="texpack-off"),
