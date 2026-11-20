@@ -1,23 +1,23 @@
 {
   "name": "ao",
   "after": "newgame.json",
-  "note": "Ambient occlusion with no anti-aliasing (the SDK's OcclusionAlone): at High in the courtyard, the stone darkened where it meets (its corners, the carvings' hollows), held still from frame to frame (a second shot a moment later the same on the ground at the lower left, which it darkens and where nothing else moves: above, the courtyard's mist and clouds drift, with it or without it), switched off while playing (lighter, as without it: the stone at the left, where the mist does not reach) and to Low, then High again as at first.",
+  "note": "Ambient occlusion with no anti-aliasing (the SDK's OcclusionAlone), switched while playing as the in-game menu switches it: High, held, Off, Low, High again, in the courtyard as a new game leaves it. Measured on the balustrade's ledge left and right of the fountain (y 0.17 to 0.25 of the window), stone that AO darkens where it meets the balusters and where nothing moves but a passing spark: the mist and the water below drift, the embers at the right fly, so the whole picture (the old measure) moved by as much as AO did. Each state is five frames 8 apart, each registered against High's first (the camera unmoved: dx and dy 0), and a state is compared with another by the median over the frames of their paired brightness differences (frame i against frame i). Measured on 2026-11-20 in five launches on Windows and two on Linux (the left ledge, then the right): Off over High 4.71 to 4.82 and 5.71 to 5.85, Off over Low 5.28 to 5.37 and 6.24 to 6.36, Low against High -0.48 to -0.59 and -0.51 to -0.54 (on this ledge Low's narrower occlusion is a little darker than High's; above it, lighter: Low is not between High and Off everywhere), High held and High again within 0.29 of High. So: Off lighter than High by more than 2.4 and Low darker than Off by more than 2.4 (half the least measured), Low darker than High by more than 0.25 (its own picture, not High's: High delivered for Low gives 0), High held and High again within 1.2 of High. Fails with Off delivered for High (0 at the ao-off step) and High for Low (0 at ao-low).",
   "steps": [
     {
       "press": "0:set=antialiasing=0,0:set=ambient_occlusion=2,0f:wait:240f",
       "shot": "ao-high",
       "luma": {
-        "left": [
+        "ledge_l": [
           0.0,
-          0.25,
-          0.35,
-          0.8
+          0.17,
+          0.4,
+          0.25
         ],
-        "right": [
-          0.65,
-          0.25,
-          1.0,
-          0.8
+        "ledge_r": [
+          0.56,
+          0.17,
+          0.85,
+          0.25
         ],
         "all": [
           0.0,
@@ -26,63 +26,81 @@
           1.0
         ]
       },
+      "samples": {
+        "n": 5,
+        "every": 8,
+        "register": [
+          0.0,
+          0.08,
+          0.4,
+          0.3
+        ],
+        "search": 0.01
+      },
       "expect": [
         "aa.kind == 0",
-        "found(runlog, r'ambient occlusion: \\w+, .* with no anti-aliasing')"
+        "found(runlog, r'ambient occlusion: \\w+, .* with no anti-aliasing')",
+        "screen.samples.n == 5"
       ]
     },
     {
       "press": "0f:wait:20f",
       "shot": "ao-high-still",
-      "differs": {
-        "left": [
-          "ao-high",
+      "luma": {
+        "ledge_l": [
           0.0,
-          0.25,
-          0.35,
-          0.8
+          0.17,
+          0.4,
+          0.25
         ],
-        "right": [
-          "ao-high",
-          0.65,
-          0.25,
-          1.0,
-          0.8
+        "ledge_r": [
+          0.56,
+          0.17,
+          0.85,
+          0.25
         ],
         "all": [
-          "ao-high",
           0.0,
           0.1,
           1.0,
           1.0
-        ],
-        "still": [
-          "ao-high",
-          0.0,
-          0.55,
-          0.4,
-          0.95
         ]
       },
+      "samples": {
+        "n": 5,
+        "every": 8,
+        "register": [
+          0.0,
+          0.08,
+          0.4,
+          0.3
+        ],
+        "search": 0.01,
+        "ref": "ao-high"
+      },
+      "note": "High held: the same, frame for frame",
       "expect": [
-        "screen.differs.still < 0.3"
+        "screen.samples.n == 5",
+        "all(f.dx == 0 and f.dy == 0 for f in screen.samples.frames)",
+        "abs(median([x - y for x, y in zip(screen.samples.luma.ledge_l, shots['ao-high'].samples.luma.ledge_l)])) < 1.2",
+        "abs(median([x - y for x, y in zip(screen.samples.luma.ledge_r, shots['ao-high'].samples.luma.ledge_r)])) < 1.2"
       ]
     },
     {
       "press": "0:set=ambient_occlusion=0,0f:wait:30f",
       "shot": "ao-off",
       "luma": {
-        "left": [
+        "ledge_l": [
           0.0,
-          0.25,
-          0.35,
-          0.8
+          0.17,
+          0.4,
+          0.25
         ],
-        "right": [
-          0.65,
-          0.25,
-          1.0,
-          0.8
+        "ledge_r": [
+          0.56,
+          0.17,
+          0.85,
+          0.25
         ],
         "all": [
           0.0,
@@ -91,56 +109,41 @@
           1.0
         ]
       },
-      "differs": {
-        "left": [
-          "ao-high",
+      "samples": {
+        "n": 5,
+        "every": 8,
+        "register": [
           0.0,
-          0.25,
-          0.35,
-          0.8
+          0.08,
+          0.4,
+          0.3
         ],
-        "right": [
-          "ao-high",
-          0.65,
-          0.25,
-          1.0,
-          0.8
-        ],
-        "all": [
-          "ao-high",
-          0.0,
-          0.1,
-          1.0,
-          1.0
-        ],
-        "upper": [
-          "ao-high",
-          0.55,
-          0.15,
-          1.0,
-          0.65
-        ]
+        "search": 0.01,
+        "ref": "ao-high"
       },
+      "note": "Off: the ledge lighter than at High",
       "expect": [
-        "screen.luma.all > shots['ao-high'].luma.all + 1",
-        "screen.luma.left > shots['ao-high'].luma.left + 1.2"
+        "screen.samples.n == 5",
+        "all(f.dx == 0 and f.dy == 0 for f in screen.samples.frames)",
+        "median([x - y for x, y in zip(screen.samples.luma.ledge_l, shots['ao-high'].samples.luma.ledge_l)]) > 2.4",
+        "median([x - y for x, y in zip(screen.samples.luma.ledge_r, shots['ao-high'].samples.luma.ledge_r)]) > 2.4"
       ]
     },
     {
       "press": "0:set=ambient_occlusion=1,0f:wait:30f",
       "shot": "ao-low",
       "luma": {
-        "left": [
+        "ledge_l": [
           0.0,
-          0.25,
-          0.35,
-          0.8
+          0.17,
+          0.4,
+          0.25
         ],
-        "right": [
-          0.65,
-          0.25,
-          1.0,
-          0.8
+        "ledge_r": [
+          0.56,
+          0.17,
+          0.85,
+          0.25
         ],
         "all": [
           0.0,
@@ -149,96 +152,69 @@
           1.0
         ]
       },
-      "differs": {
-        "left": [
-          "ao-high",
+      "samples": {
+        "n": 5,
+        "every": 8,
+        "register": [
           0.0,
-          0.25,
-          0.35,
-          0.8
+          0.08,
+          0.4,
+          0.3
         ],
-        "right": [
-          "ao-high",
-          0.65,
-          0.25,
-          1.0,
-          0.8
-        ],
-        "all": [
-          "ao-high",
-          0.0,
-          0.1,
-          1.0,
-          1.0
-        ],
-        "upper": [
-          "ao-high",
-          0.55,
-          0.15,
-          1.0,
-          0.65
-        ]
+        "search": 0.01,
+        "ref": "ao-high"
       },
+      "note": "Low: darker than Off, and on the ledge a little darker than High (its own picture, not High's)",
       "expect": [
-        "shots['ao-high'].luma.all < screen.luma.all < shots['ao-off'].luma.all"
+        "screen.samples.n == 5",
+        "all(f.dx == 0 and f.dy == 0 for f in screen.samples.frames)",
+        "median([x - y for x, y in zip(shots['ao-off'].samples.luma.ledge_l, screen.samples.luma.ledge_l)]) > 2.4",
+        "median([x - y for x, y in zip(shots['ao-off'].samples.luma.ledge_r, screen.samples.luma.ledge_r)]) > 2.4",
+        "median([x - y for x, y in zip(screen.samples.luma.ledge_l, shots['ao-high'].samples.luma.ledge_l)]) < -0.25",
+        "median([x - y for x, y in zip(screen.samples.luma.ledge_r, shots['ao-high'].samples.luma.ledge_r)]) < -0.25"
       ]
     },
     {
       "press": "0:set=ambient_occlusion=2,0f:wait:30f",
       "shot": "ao-high-again",
       "luma": {
-        "left": [
+        "ledge_l": [
           0.0,
-          0.25,
-          0.35,
-          0.8
-        ],
-        "right": [
-          0.65,
-          0.25,
-          1.0,
-          0.8
-        ],
-        "all": [
-          0.0,
-          0.1,
-          1.0,
-          1.0
-        ]
-      },
-      "differs": {
-        "left": [
-          "ao-high",
-          0.0,
-          0.25,
-          0.35,
-          0.8
-        ],
-        "right": [
-          "ao-high",
-          0.65,
-          0.25,
-          1.0,
-          0.8
-        ],
-        "all": [
-          "ao-high",
-          0.0,
-          0.1,
-          1.0,
-          1.0
-        ],
-        "still": [
-          "ao-high",
-          0.0,
-          0.55,
+          0.17,
           0.4,
-          0.95
+          0.25
+        ],
+        "ledge_r": [
+          0.56,
+          0.17,
+          0.85,
+          0.25
+        ],
+        "all": [
+          0.0,
+          0.1,
+          1.0,
+          1.0
         ]
       },
+      "samples": {
+        "n": 5,
+        "every": 8,
+        "register": [
+          0.0,
+          0.08,
+          0.4,
+          0.3
+        ],
+        "search": 0.01,
+        "ref": "ao-high"
+      },
+      "note": "High again: as at first",
       "expect": [
-        "abs(screen.luma.all - shots['ao-high'].luma.all) < 0.5",
-        "screen.differs.still < 0.3"
+        "screen.samples.n == 5",
+        "all(f.dx == 0 and f.dy == 0 for f in screen.samples.frames)",
+        "abs(median([x - y for x, y in zip(screen.samples.luma.ledge_l, shots['ao-high'].samples.luma.ledge_l)])) < 1.2",
+        "abs(median([x - y for x, y in zip(screen.samples.luma.ledge_r, shots['ao-high'].samples.luma.ledge_r)])) < 1.2"
       ]
     }
   ]
