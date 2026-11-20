@@ -238,6 +238,7 @@ def tests():
         scenario("sky-lid"),
         scenario("sky-lid", "--set", "fov=150", test="sky-lid-fov"),
         scenario("sky-lid", *eu, test="sky-lid-eu"),
+        scenario("sky-lid", *eu, "--set", "fov=150", test="sky-lid-eu-fov", needs=["eu"]),
         scenario("qol"),
         scenario("qol", *eu, "--set", "game_language=1", test="qol-eu", needs=["eu"]),
         scenario("qol", "--set", "translation=PTBR-PS2", test="qol-ptbr",
