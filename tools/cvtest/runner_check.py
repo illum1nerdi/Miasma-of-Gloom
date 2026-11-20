@@ -19,6 +19,8 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
   samples     a step's "samples": several frames, each measured and kept by its index and frame number, the step's
               value their median, a moved one registered; one frame twice or a capture missing fails the step;
               "play" played between the frames
+  until       an until that never holds fails its step and stops the run; one on the settings, an earlier shot
+              (shots["<shot>"]) or the release holds as the same expect would (until saw no settings: always None)
 
 --cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
 exit code is 1 if any is a gap. The kill case waits the 8 s cvtest gives a game to close.
@@ -349,9 +351,29 @@ def case_samples(cv, folder):
     return None
 
 
+def case_until(cv, folder):
+    """an until that never holds fails its step (and stops the run); one on the settings, an earlier shot or the
+    release holds as the same expect would"""
+    game = FakeGame(folder / "t", lambda n: dict(STATE, frame=100 + n), pictures=picture(120))
+    ok, rows = steps(cv, game, {"steps": [{"until": "map == 99", "timeout": 0.2, "poll": "0f:wait:1f"},
+                                          {"press": "0f:wait:1f", "expect": ["map == 5"]}]}, folder / "t")
+    if ok or len(rows) != 1 or rows[0]["ok"] or not any("did not hold" in e for e in rows[0]["errors"]):
+        return "an until that timed out did not fail its step and stop the run: " + str(
+            [(r["label"], r["ok"], r["errors"]) for r in rows])
+    game = FakeGame(folder / "s", lambda n: dict(STATE, frame=100 + n), pictures=picture(120))
+    until = ("settings.texture_pack == True and settings.display_mode == 'windowed' and release == 'usa'"
+             " and frame > shots['first'].state.frame and frame > prev.frame")
+    ok, rows = steps(cv, game, {"steps": [{"press": "0f:wait:1f", "shot": "first"},
+                                          {"until": until, "timeout": 0.5, "poll": "0f:wait:1f"}]}, folder / "s")
+    if not ok:
+        return ("an until on the settings, an earlier shot and the release did not hold where an expect would: "
+                + str(rows[-1]["errors"]))
+    return None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
          ("retries", case_retries), ("kill", case_kill), ("find", case_find), ("bars", case_bars),
-         ("column", case_column), ("samples", case_samples)]
+         ("column", case_column), ("samples", case_samples), ("until", case_until)]
 
 
 def main():

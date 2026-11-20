@@ -43,7 +43,9 @@ A step plays one of
   "press": "<entries>"                    keyboard.cpp's syntax, "0:a,500:b:300" or frames "0f:lsu:60f"
   "until": "<expression>"                 plays "poll" (default "30f:wait") again until the expression holds, at most
                                           "timeout" seconds (default 60); "poll_by": [["<expression>", "<entries>"],
-                                          ...] plays the first whose expression held after the last poll instead
+                                          ...] plays the first whose expression held after the last poll instead;
+                                          the expressions see settings, shots and release as expects do, and prev
+                                          is the state before the step
   "sweep": {"maps": [m, ...]}             warps to every room of those maps (all when left out), from the room
                                           table the game wrote (rooms.json), and keeps a screenshot of each; a room
                                           that fails does not stop the sweep. "rooms": ["m.r", ...] warps to those
@@ -1153,21 +1155,26 @@ def judge_warnings(j, state, screen, cut=None):
     return out
 
 
-def poll_until(game, expr, timeout, poll, poll_by, state):
-    """plays poll (or the poll_by entries whose expression holds) until expr holds; the state, seconds, an error"""
-    limit = time.time() + timeout
+def poll_until(game, expr, timeout, poll, poll_by, state, settings=None, shots=None, extra=None):
+    """plays poll (or the poll_by entries whose expression holds) until expr holds; the state, seconds, an error.
+    The expressions see the state after each poll, prev (the state before the first), and as a step's expects do,
+    settings, shots (the run's shots so far) and extra (release)"""
+    limit = time.monotonic() + timeout
     seconds, prev = 0, state
+
+    def held(e, st):
+        return holds(e, st, prev, {}, {}, settings, shots, extra)[0]
     while True:
         entries = poll or "30f:wait"
         for when, then in poll_by:
-            if state and holds(when, state, prev, {}, {})[0]:
+            if state and held(when, state):
                 entries = then
                 break
         state, s, err = game.play(entries)
         seconds += s or 0
-        if err or holds(expr, state, prev, {}, {})[0]:
+        if err or held(expr, state):
             return state, seconds, err
-        if time.time() > limit:
+        if time.monotonic() > limit:
             return state, seconds, f"until {expr!r} did not hold within {timeout} s"
 
 
@@ -1750,7 +1757,8 @@ def play_steps(game, scenario, settings, shots, run, results):
         started = time.time()
         if "until" in step:
             state, seconds, err = poll_until(game, step["until"], step.get("timeout", 60), step.get("poll"),
-                                             step.get("poll_by", []), prev)
+                                             step.get("poll_by", []), prev, settings, screens,
+                                             {"release": scenario.get("release") or "usa"})
         elif "route" in step:
             route = json.loads((ROUTES / f"{step['route']}.json").read_text())
             state, seconds, err, notes = play_route(game, route, step, prev,
