@@ -257,6 +257,13 @@ def tests():
         # have him at his second)
         scenario("hud-levelup"),
         scenario("levelup-text"),  # 1.10.2: the "Level up" words in 16:9, not in copies
+        # and with the translation and in the European release's English, German, Spanish and Italian: the words read
+        # cleanly, the HUD under the box at its corner (French: see SUITE.md, not yet)
+        scenario("levelup-text", "--set", "translation=PTBR-PS2", test="levelup-text-ptbr", needs=["translation"],
+                 env=folder_env("translation", "CV_MODS")),
+        scenario("levelup-text", *eu, test="levelup-text-eu"),
+        *(scenario("levelup-text", *eu, "--set", f"game_language={language}", test="levelup-text-eu-" + code)
+          for language, code in ((3, "de"), (5, "es"), (6, "it"))),
         # a boss's health bar centred at the bottom while the HUD keeps its corner (the Dullahan's arena)
         scenario("hud-boss"),
         scenario("hud-boss", *eu, test="hud-boss-eu"),
