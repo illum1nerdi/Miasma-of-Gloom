@@ -45,7 +45,8 @@
 //                                     hdr_scene_nits, a game option such as lament_save, or a keyboard key as
 //                                     key_a=74/32, its two keys' codes, keys.h): the renderer takes it
 //                                     after the frame it presents; hdr_dump=1 has the next HDR frame written to
-//                                     XBE_HDR_DUMP's folder (gpu/d3d12.cpp). One
+//                                     XBE_HDR_DUMP's folder (gpu/d3d12.cpp); test_rumble_mute=left|right|off
+//                                     makes that motor of the game's rumble 0 from then on (KeyboardRumble). One
 //                                     read only at the start (texture_pack_size, button_layout) is an error: give
 //                                     it with --set instead. texture_pack is live: every texture is asked again
 //   <t>:ls=<x>/<y>, rs=<x>/<y>        a stick part way, -1 to 1
@@ -59,6 +60,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <filesystem>
 #include <fstream>
@@ -92,6 +94,25 @@ std::string RoomListJson();          // telemetry.cpp
 void TelemetryFrame(const input::Pad& p);        // telemetry.cpp
 void RequestWarp(int map, int room, int entry);  // game/warp.cpp
 extern std::atomic<bool> g_test_boom_fade, g_test_weapon_fade;
+int RoomId();                                    // telemetry.cpp: map * 256 + room
+
+namespace {
+
+// tests: a motor of the game's rumble made 0 (KeyboardRumble), a fight's red control: 1 the left, 2 the right; in one
+// room (map * 256 + room) or -1 in any. CV_TEST_RUMBLE_MUTE=left|right from the start, in room 5.12 (the knights'
+// fight) or CV_TEST_RUMBLE_MUTE_ROOM's (<map>.<room>, or any); the live set=test_rumble_mute=left|right|off from then
+// on, in any room. Nothing is muted without them
+int MuteMotor(const char* v) { return !v ? 0 : !std::strcmp(v, "left") ? 1 : !std::strcmp(v, "right") ? 2 : 0; }
+std::atomic<int> g_test_rumble_mute{MuteMotor(std::getenv("CV_TEST_RUMBLE_MUTE"))};
+std::atomic<int> g_test_rumble_mute_room{[] {
+    const char* v = std::getenv("CV_TEST_RUMBLE_MUTE_ROOM");
+    int map = 5, room = 12;
+    if (v && !std::strcmp(v, "any")) return -1;
+    if (v) std::sscanf(v, "%d.%d", &map, &room);
+    return map * 256 + room;
+}()};
+
+}  // namespace
 extern std::atomic<uint32_t> g_mouse_input_frame;
 void HealPlayer();                               // telemetry.cpp
 void SetPlayTime(uint32_t seconds);              // telemetry.cpp
@@ -357,6 +378,10 @@ void ApplySetting(const std::string& entry) {
     else if (key == "widescreen_aspect") st.widescreen_aspect = n == 1610 ? 1610 : 169;
     else if (key == "boom_weapon_fade") g_test_weapon_fade = on;
     else if (key == "boom_fade") g_test_boom_fade = on;
+    else if (key == "test_rumble_mute") {  // tests: a motor muted from now on, in any room (KeyboardRumble)
+        g_test_rumble_mute_room = -1;
+        g_test_rumble_mute = MuteMotor(value.c_str());
+    }
     else if (key == "vsync") st.vsync = on;
     else if (key == "fps_cap") st.fps_cap = n;
     else if (key == "hdr") st.hdr = on;
@@ -891,6 +916,11 @@ std::mutex g_rumble_m;
 Motors g_motors[4];
 thread_local bool t_rumble_own = false;  // a rumble of RumbleFrame's going out
 const bool kRumbleTrace = std::getenv("CV_RUMBLE_TRACE") != nullptr;
+// its lines: the first 400 of each kind, all with CV_RUMBLE_TRACE=all (a test's fight late in a long run)
+const uint32_t kRumbleTraceMost = [] {
+    const char* v = std::getenv("CV_RUMBLE_TRACE");
+    return v && !std::strcmp(v, "all") ? ~0u : 400u;
+}();
 
 // at the game's read of a pad: the motors as the game left them in the frame before, or stopped
 void RumbleFrame(int port, bool stop) {
@@ -906,7 +936,9 @@ void RumbleFrame(int port, bool stop) {
         right = m.want[1];
     }
     static uint32_t n = 0;
-    if (kRumbleTrace && n++ < 400) LOGR("rumble sent %u: port %d, %u / %u", n, port + 1, left, right);
+    if (kRumbleTrace && n++ < kRumbleTraceMost)
+        LOGR("rumble sent %u: port %d, %u / %u at frame %llu", n, port + 1, left, right,
+             static_cast<unsigned long long>(d3d::Swaps()));
     t_rumble_own = true;
     input::Rumble(port, left, right);  // through KeyboardRumble, which takes it as it is
     t_rumble_own = false;
@@ -1018,14 +1050,27 @@ void KeyboardPad(int port, input::Pad& p) {
 // a frame, ask for the motors again (sub_003294A0), and those set one motor and then the other (game/hooks.cpp): a
 // frame went stop, left, right. A console's request was in flight for longer than that, and the controller got one
 // change a frame. Here the motors as the game leaves them each frame go to the controller at its next read of the pad
-// (RumbleFrame), and at once when it has not read one for a while. CV_RUMBLE_TRACE logs the game's requests.
+// (RumbleFrame), and at once when it has not read one for a while. CV_RUMBLE_TRACE logs the game's requests ("rumble
+// <n>: port <p>, <left> / <right> at frame <d3d::Swaps>") and what goes to the controller ("rumble sent ..."); a test's
+// muted motor (g_test_rumble_mute) is 0 in both.
 void KeyboardRumble(int port, uint16_t& left, uint16_t& right) {
     if (port < 0 || port >= 4) return;
+    if (int mute = g_test_rumble_mute.load(std::memory_order_relaxed)) {
+        int room = g_test_rumble_mute_room.load(std::memory_order_relaxed);
+        uint16_t& motor = mute == 1 ? left : right;
+        if (motor && (room < 0 || RoomId() == room)) {
+            static std::atomic<bool> said{false};
+            if (!said.exchange(true))
+                LOGR("rumble: the %s motor muted for a test from frame %llu (it asked %u)", mute == 1 ? "left" : "right",
+                     static_cast<unsigned long long>(d3d::Swaps()), motor);
+            motor = 0;
+        }
+    }
     std::lock_guard lock(g_rumble_m);
     Motors& m = g_motors[port];
     if (kRumbleTrace && !t_rumble_own && (m.want[0] != left || m.want[1] != right)) {
         static uint32_t n = 0;
-        if (n++ < 400) LOGR("rumble %u: port %d, %u / %u at frame %llu", n, port + 1, left, right,
+        if (n++ < kRumbleTraceMost) LOGR("rumble %u: port %d, %u / %u at frame %llu", n, port + 1, left, right,
                             static_cast<unsigned long long>(d3d::Swaps()));
     }
     m.want[0] = left;
