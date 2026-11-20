@@ -1,7 +1,7 @@
 {
   "name": "door-arrows",
   "after": "newgame.json",
-  "note": "The doors' arrows, the three pyramids by a door (green within reach), drawn at the game's distances and with the draw distance and fog pushed out (150, Far View's 400): 1.8.4 to 1.9.1 took them for glow cards of the sky and hid them whenever either was pushed out. Counted by the telemetry: wide.sky.arrows, the arrows' draws drawn in the frame before (three arrows, two draws each), wide.sky.cards those held back.",
+  "note": "The doors' arrows, the three pyramids by a door (green within reach), drawn at the game's distances and with the draw distance and fog pushed out (150, Far View's 400): 1.8.4 to 1.9.1 took them for glow cards of the sky and hid them whenever either was pushed out. Counted by the telemetry: wide.sky.arrows, the arrows' draws drawn in the frame before (three arrows, two draws each), wide.sky.cards those held back. Each count is checked against the picture: the arrows' green (screen.find.arrows, pixels green over red and blue by 50, in the box above the door: some 400 to 1,500 of them across a quarter of the width, the three pyramids; none before the door) seen where the counted draws are, so a draw counted but not drawn fails. The arrows are the draws of the texture named 0xc26555aa0ffd586d (widescreen.cpp kSkyCards), the same in both releases.",
   "steps": [
     {
       "press": "0:walk=-5165/-4876/120:8000",
@@ -49,8 +49,34 @@
       "expect": [
         "map == 5 and room == 1",
         "wide.sky.arrows == 6",
-        "wide.sky.cards == 0"
-      ]
+        "wide.sky.cards == 0",
+        "screen.find.arrows is not None and screen.find.arrows.n > 150",
+        "screen.find.arrows.x[1] - screen.find.arrows.x[0] > 0.18"
+      ],
+      "find": {
+        "arrows": {
+          "box": [
+            0.35,
+            0.2,
+            0.75,
+            0.45
+          ],
+          "min": [
+            0,
+            90,
+            0
+          ],
+          "max": [
+            255,
+            255,
+            255
+          ],
+          "lead": [
+            "g",
+            50
+          ]
+        }
+      }
     },
     {
       "press": "0:set=fog_distance=150,0:set=draw_distance=150,0f:wait:30f",
@@ -58,8 +84,34 @@
       "note": "both at 150: the arrows still there",
       "expect": [
         "wide.sky.arrows == 6",
-        "wide.sky.cards == 0"
-      ]
+        "wide.sky.cards == 0",
+        "screen.find.arrows is not None and screen.find.arrows.n > 150",
+        "screen.find.arrows.x[1] - screen.find.arrows.x[0] > 0.18"
+      ],
+      "find": {
+        "arrows": {
+          "box": [
+            0.35,
+            0.2,
+            0.75,
+            0.45
+          ],
+          "min": [
+            0,
+            90,
+            0
+          ],
+          "max": [
+            255,
+            255,
+            255
+          ],
+          "lead": [
+            "g",
+            50
+          ]
+        }
+      }
     },
     {
       "press": "0:set=fog_distance=400,0:set=draw_distance=400,0f:wait:30f",
@@ -68,8 +120,34 @@
       "expect": [
         "view.far[1] == 4 * view.far[0]",
         "wide.sky.arrows == 6",
-        "wide.sky.cards == 0"
-      ]
+        "wide.sky.cards == 0",
+        "screen.find.arrows is not None and screen.find.arrows.n > 150",
+        "screen.find.arrows.x[1] - screen.find.arrows.x[0] > 0.18"
+      ],
+      "find": {
+        "arrows": {
+          "box": [
+            0.35,
+            0.2,
+            0.75,
+            0.45
+          ],
+          "min": [
+            0,
+            90,
+            0
+          ],
+          "max": [
+            255,
+            255,
+            255
+          ],
+          "lead": [
+            "g",
+            50
+          ]
+        }
+      }
     },
     {
       "press": "0:set=fog_distance=100,0:set=draw_distance=100,0f:wait:20f",

@@ -324,6 +324,7 @@ def tests():
         scenario("hud-boss", "--set", "translation=PTBR-PS2", test="hud-boss-ptbr", needs=["translation"],
                  env=folder_env("translation", "CV_MODS")),
         scenario("shadow", quick=True),
+        scenario("shadow", *eu, test="shadow-eu", needs=["eu"]),  # the corridor's shadow on the European release
         scenario("texpack", needs=["textures"]),
         scenario("texpack", "--set", "texture_pack=false", test="texpack-off"),
         scenario("texpack", "--set", "texture_pack_size=1024", test="texpack-1024", needs=["textures"]),
@@ -407,8 +408,10 @@ def tests():
         scenario("speed-keys", platforms=["linux"]),
         # 1.9.2: a door at 2x, its transition's trail the door's, not the picture from when the speed-up came on
         scenario("speed-door"),
+        scenario("speed-door", *eu, test="speed-door-eu", needs=["eu"]),
         # 1.9.2: the doors' arrows drawn with the draw distance and fog pushed out (1.8.4 to 1.9.1 hid them)
         scenario("door-arrows"),
+        scenario("door-arrows", *eu, test="door-arrows-eu", needs=["eu"]),
         # 1.9.2: 5.19's breakable pillar, drawn apart and laid over the frame, drawn past the 4:3 edge
         scenario("pillar-wide"),
         scenario("pillar-wide", *eu, test="pillar-wide-eu", needs=["eu"]),
@@ -416,6 +419,9 @@ def tests():
         # traced, settings_version written); one this release saved left as it is
         scenario("settings-migrate", quick=True),
         scenario("settings-current"),
+        # and on a European launch
+        scenario("settings-migrate", *eu, test="settings-migrate-eu", needs=["eu"]),
+        scenario("settings-current", *eu, test="settings-current-eu", needs=["eu"]),
         # 1.10.0: a fan translation from mods (Neguchads' Brazilian Portuguese pack): its files, texts and dub; its
         # dub off; the European release left as it is
         scenario("translation", needs=["translation"], env=folder_env("translation", "CV_MODS")),
