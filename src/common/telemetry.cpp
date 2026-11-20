@@ -364,6 +364,93 @@ int RoomId() {
 }
 
 // the state now, one JSON object on one line
+// The title's pages and the save and load screens a new game and Continue go through, for tests that wait for each
+// before the one press that leaves it (tools/cvtest: load-save.json, movies-hd.json): "ui" in the state. Read from
+// the game's own UI state, found by dumping the game's data at each page of the USA and European releases and
+// keeping the words that stay the same on a page and tell the pages apart (2026-11-20, scratch-glyphs/audit-opus-5):
+//   kind    0 the title (its logos too), 1 a page under a message or the name entry, 4 a slot list, 5 a Yes/No
+//           question, 6 none of these (the logos before the title, a game started or loaded)
+//   box     0 none, 1 a message or a question, 2 the name entry's letters, 3 its "Is this correct?"
+//   msg     the message last put up (each a descriptor in the game's message table: one pointer per message, the
+//           European table 0x3E40 further on), named below, else its descriptor's address
+//   yes_no  the question's cursor: 0 Yes, 1 No
+//   title   the title's menu: live (1 while it takes input), cursor (0 New Game, 1 Continue, 2 Options) and its
+//           seconds since it came up
+// The message's words as drawn (text, the European release's in its language) are there to look at, not to key on.
+namespace ui_state {
+constexpr uint32_t kKind = CV_PICK(0x00AA5118, 0x00AAC528);
+constexpr uint32_t kBox = CV_PICK(0x00C31A84, 0x00C393F4);
+constexpr uint32_t kYesNo = CV_PICK(0x00C756FC, 0x00C7D06C);
+constexpr uint32_t kMessage = CV_PICK(0x00B4CDE0, 0x00B54740);
+constexpr uint32_t kMessageText = CV_PICK(0x00BC5380, 0x00BCCCE0);
+constexpr uint32_t kTitleCursor = CV_PICK(0x00BF4044, 0x00BFB9B4);
+constexpr uint32_t kTitleLive = CV_PICK(0x00BF4048, 0x00BFB9B8);
+constexpr uint32_t kTitleTime = CV_PICK(0x00BF404C, 0x00BFB9BC);
+constexpr uint32_t kTable = CV_PICK(0, 0x3E40);  // the European message table's offset from the USA one's
+struct Named {
+    uint32_t usa;
+    const char* name;
+};
+constexpr Named kMessages[] = {
+    {0x55B2A4, "no_data"},        // "No game data present on your PC." (the start, no save)
+    {0x55B358, "loading_data"},   // "Loading data from your PC." (the start)
+    {0x55B364, "data_loaded"},    // "Data loaded from your PC." (the start, a save there)
+    {0x55AAD4, "create_prompt"},  // "There is no save data on your PC. Create new save data?"
+    {0x55AD54, "creating"},       // "Creating new save data..."
+    {0x55AD60, "created"},        // "Created new save data."
+    {0x55AEE4, "saving"},         // "Saving..."
+    {0x55AEF0, "saved"},          // "Save completed." (a new game's first save)
+    {0x55B038, "loading"},        // "Loading..." (Continue: the hard disk read)
+    {0x55B044, "listed"},         // put after it, the slot list up (its words "Loading..." still)
+};
+}  // namespace ui_state
+
+static std::string UiJson() {
+    using namespace ui_state;
+    uint32_t kind = 0, box = 0, yes_no = 0, msg = 0, cursor = 0, live = 0;
+    float since = 0;
+    if (!Read(kKind, kind) || !Read(kBox, box)) return "null";
+    Read(kYesNo, yes_no);
+    Read(kMessage, msg);
+    Read(kTitleCursor, cursor);
+    Read(kTitleLive, live);
+    Read(kTitleTime, since);
+    const char* name = nullptr;
+    for (const Named& m : kMessages)
+        if (msg && msg == m.usa + kTable) name = m.name;
+    char text[48] = {};
+    if (mem::IsCommitted(kMessageText) && mem::IsCommitted(kMessageText + sizeof(text) - 1)) {
+        std::memcpy(text, mem::Base() + kMessageText, sizeof(text) - 1);
+        for (char& c : text)
+            if (c && (c < ' ' || c > '~' || c == '"' || c == '\\')) c = c == '\n' ? '|' : '?';
+    }
+    auto is = [&](const char* n) { return name && std::strcmp(name, n) == 0; };
+    // the page: a new game's title, name, its question, the save's question, its messages and slot list; Continue's
+    // read, slot list and question
+    std::string screen;
+    if (kind == 0) screen = live == 1 ? "title" : "startup";
+    else if (kind == 1 && box == 2) screen = "name";
+    else if (kind == 5 && box == 3) screen = "name_confirm";
+    else if (kind == 5 && box == 1) screen = is("create_prompt") ? "create_prompt" : "load_confirm";
+    else if (kind == 4) screen = is("listed") || is("loading") ? "load_slots" : "save_slots";
+    else if (kind == 1 && box == 1)
+        screen = is("loading_data") || is("data_loaded") || is("no_data") ? "startup"
+                 : is("loading")                                         ? "load_check"
+                 : name                                                  ? name
+                                                                         : "message";
+    else if (kind == 6) screen = "away";
+    else screen = "other";
+    char b[256];
+    char hex[16];
+    std::snprintf(hex, sizeof(hex), "0x%X", msg);
+    std::snprintf(b, sizeof(b),
+                  "{\"screen\":\"%s\",\"kind\":%u,\"box\":%u,\"msg\":\"%s\",\"yes_no\":%u,\"title\":{\"live\":%u,"
+                  "\"cursor\":%u,\"since\":%.2f},\"text\":\"",
+                  screen.c_str(), kind, box, name ? name : hex, yes_no, live, cursor,
+                  std::isfinite(since) ? double(since) : -1.0);
+    return std::string(b) + text + "\"}";
+}
+
 std::string PadJson();  // the pad as the game last got it, below
 
 std::string GameStateJson() {
@@ -447,6 +534,8 @@ std::string GameStateJson() {
     out += ",\"texpack\":" + TexturePackJson();
     // the movie playing, and its frames drawn from a movie pack's HD video
     out += ",\"movies\":" + MoviesJson();
+    // the title's and the save and load screens' page (UiJson above)
+    out += ",\"ui\":" + UiJson();
     // what the renderer runs: anti-aliasing's kind (0 none) and the 3D's size drawn and output; frame generation's
     // kind, whether it generates, the frames reaching the screen and the game's own a second; HDR
     {

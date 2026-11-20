@@ -648,11 +648,13 @@ public:
         if (!active_) return 0;
         uint32_t pitch = d.pitch ? d.pitch : kW * 4;
         alpha_ = guest[size_t(kH / 2) * pitch + (kW / 2) * 4 + 3];
+        Uploaded(guest, pitch);
         const Movie* mv = Current();
         if (!mv) {
             // no HD version: the game's frames, placed as movie_view says
             last_ = frames_;
             Seen(d.data);
+            original_++;
             return 0;
         }
         int64_t f = Match(*mv, guest, pitch);
@@ -660,10 +662,16 @@ public:
         last_ = frames_;
         Seen(d.data);
         frame_ = uint32_t(f);
-        if (!g_hd_movies) return 0;
+        if (!g_hd_movies) {
+            original_++;
+            return 0;
+        }
         // made with the movie's first frame, which gives the alpha its quad blends with
         if (!decoder_) decoder_ = std::make_unique<Decoder>(mv->video, mv->crop_h, alpha_);
-        if (decoder_->Failed()) return 0;
+        if (decoder_->Failed()) {
+            original_++;
+            return 0;
+        }
         if (++matched_ <= 2 || matched_ % 900 == 0)
             LOGR("movies: %s frame %u (alpha %u)", name_.c_str(), frame_, unsigned(alpha_));
         return kTag | (uint64_t(serial_) << 32) | (uint64_t(frame_) + 1);
@@ -712,10 +720,21 @@ public:
     }
 
     // telemetry's "movies" (telemetry.cpp): the movie playing (its name, empty when none) and the frames drawn from its
-    // HD video so far
+    // HD video so far (hd_frames: distinct frames made); for tests, since the movie started: serial (each start adds
+    // one), pack (the pack has an HD version of it), hd_on (g_hd_movies), uploads (frames of its the game uploaded),
+    // changed (those whose picture differed from the one before), original (those drawn as the game's own: no HD
+    // version, HD movies off or the decoder failed), frame (the original's frame the last upload matched, the movie's
+    // time in frames at 29.97 a second; -1 none: no HD version to match against) and hd_frame (the last HD frame made,
+    // -1 none)
     std::string Telemetry() {
         std::lock_guard lock(m_);
-        return "{\"name\":\"" + (active_ ? name_ : std::string()) + "\",\"hd_frames\":" + std::to_string(made_) + "}";
+        char b[320];
+        std::snprintf(b, sizeof(b),
+                      "\",\"hd_frames\":%u,\"serial\":%u,\"pack\":%s,\"hd_on\":%s,\"uploads\":%u,\"changed\":%u,"
+                      "\"original\":%u,\"frame\":%d,\"hd_frame\":%d}",
+                      made_, serial_, active_ && Current() ? "true" : "false", g_hd_movies ? "true" : "false", uploads_,
+                      changed_, original_, frame_ == UINT32_MAX ? -1 : int(frame_), made_ ? int(made_frame_) : -1);
+        return "{\"name\":\"" + (active_ ? name_ : std::string()) + b;
     }
 
     std::shared_ptr<const gpu::Replacement> Replaced(uint64_t id) {
@@ -725,6 +744,7 @@ public:
         // for the log: frames drawn from the HD video, and those not decoded yet when first drawn
         if (r && id != made_id_) {
             made_id_ = id;
+            made_frame_ = uint32_t(id & 0xFFFFFFFF) - 1;
             made_++;
         } else if (!r && id != late_id_) {
             late_id_ = id;
@@ -781,6 +801,8 @@ private:
         last_ = frames_;
         frame_ = UINT32_MAX;
         matched_ = made_ = late_ = 0;
+        uploads_ = changed_ = original_ = made_frame_ = 0;
+        upload_sum_ = UINT64_MAX;
         std::fill(std::begin(textures_), std::end(textures_), 0u);
         serial_ = (serial_ + 1) & 0x3FFFFFFF;
     }
@@ -798,6 +820,19 @@ private:
         active_ = false;
         std::fill(std::begin(textures_), std::end(textures_), 0u);
         LOGR("movies: %s is over", name_.c_str());
+    }
+
+    // a frame of the movie's the game uploaded: counted, and whether its picture changed (a sum of 64 of its pixels
+    // across the middle of the frame, where every movie has its picture)
+    void Uploaded(const uint8_t* guest, uint32_t pitch) {
+        uint64_t sum = 0;
+        for (uint32_t i = 0; i < 64; i++) {
+            const uint8_t* px = guest + size_t(120 + (i / 8) * 30) * pitch + size_t(40 + (i % 8) * 80) * 4;
+            sum = sum * 31 + (uint32_t(px[0]) | uint32_t(px[1]) << 8 | uint32_t(px[2]) << 16);
+        }
+        uploads_++;
+        if (sum != upload_sum_) changed_++;
+        upload_sum_ = sum;
     }
 
     // the textures the movie's frames went into: the game may take turns between a few
@@ -863,6 +898,8 @@ private:
     bool active_ = false;
     uint64_t frames_ = 0, last_ = 0;  // the game's frames, and the one the movie's last frame came in
     uint32_t frame_ = UINT32_MAX, serial_ = 0, matched_ = 0, made_ = 0, late_ = 0;
+    uint32_t uploads_ = 0, changed_ = 0, original_ = 0, made_frame_ = 0;  // tests' (Telemetry)
+    uint64_t upload_sum_ = UINT64_MAX;
     uint64_t made_id_ = 0, late_id_ = 0;
     bool told_view_ = false;
     uint32_t textures_[4] = {};

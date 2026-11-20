@@ -1,0 +1,110 @@
+{
+ "name": "title-new",
+ "note": "A new game from the title by its screens (telemetry ui, src/common/telemetry.cpp UiJson: the game's own page, message and cursors), each page waited for, held two polls, before the one press that leaves it: the title with New Game under the cursor, the name entry (AAA), its question (Yes), the save's question (Yes), the save made, its slot list (the first slot), the save written. The steps other scenarios start from (\"after\": \"title-new.json\"): a slow start or a slow page waits; a page that does not come fails its wait, saying where the game is instead (why: ui).",
+ "steps": [
+  {
+   "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 0",
+   "timeout": 120,
+   "poll": "10f:wait",
+   "stable": 2,
+   "why": "ui",
+   "note": "the title's menu up and taking input, New Game under the cursor (no save on the disk)",
+   "shot": "title",
+   "judge": false
+  },
+  {
+   "press": "0f:a:4f",
+   "note": "New Game"
+  },
+  {
+   "until": "ui.screen == 'name'",
+   "timeout": 30,
+   "poll": "10f:wait",
+   "stable": 2,
+   "why": "ui",
+   "note": "the name entry"
+  },
+  {
+   "press": "0f:a:4f,15f:a:4f,30f:a:4f,45f:start:4f,75f:a:4f",
+   "note": "AAA, Start (the cursor to the end), A: its question"
+  },
+  {
+   "until": "ui.screen == 'name_confirm' and ui.yes_no == 0",
+   "timeout": 30,
+   "poll": "10f:wait",
+   "stable": 2,
+   "why": "ui",
+   "note": "\"Is this correct?\" with Yes under the cursor",
+   "shot": "name",
+   "judge": false
+  },
+  {
+   "press": "0f:a:4f",
+   "note": "Yes"
+  },
+  {
+   "until": "ui.screen == 'create_prompt'",
+   "timeout": 30,
+   "poll": "10f:wait",
+   "stable": 2,
+   "why": "ui",
+   "note": "\"There is no save data... Create new save data?\" (No under the cursor)",
+   "expect": [
+    "ui.yes_no == 1"
+   ]
+  },
+  {
+   "press": "0f:left:4f",
+   "note": "to Yes"
+  },
+  {
+   "until": "ui.screen == 'create_prompt' and ui.yes_no == 0",
+   "timeout": 30,
+   "poll": "10f:wait",
+   "stable": 2,
+   "why": "ui",
+   "note": "Yes under the cursor"
+  },
+  {
+   "press": "0f:a:4f",
+   "note": "Yes: the save made"
+  },
+  {
+   "until": "ui.screen == 'created'",
+   "timeout": 30,
+   "poll": "10f:wait",
+   "stable": 2,
+   "why": "ui",
+   "note": "\"Created new save data.\" (after \"Creating new save data...\")"
+  },
+  {
+   "press": "0f:a:4f",
+   "note": "its box closed: the slot list"
+  },
+  {
+   "until": "ui.screen == 'save_slots'",
+   "timeout": 30,
+   "poll": "10f:wait",
+   "stable": 2,
+   "why": "ui",
+   "note": "the save's slot list (its first slot under the cursor)",
+   "shot": "slots",
+   "judge": false
+  },
+  {
+   "press": "0f:a:4f",
+   "note": "the first slot"
+  },
+  {
+   "until": "ui.screen == 'away' and ui.msg == 'saved'",
+   "timeout": 40,
+   "poll": "10f:wait",
+   "stable": 1,
+   "why": "ui",
+   "note": "the save written (\"Saving...\", then the new game goes on)",
+   "expect": [
+    "name == 'AAA'"
+   ]
+  }
+ ]
+}

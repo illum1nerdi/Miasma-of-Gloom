@@ -371,6 +371,17 @@ def tests():
         # 1.10.3: the European release decodes every other movie frame into a target of its own: each frame at Fit's
         # size, none at the game's between them (issue 17)
         scenario("movies-hd", "--release", "eu", test="movies-hd-eu", needs=["movies"], env=folder_env("movies", "CV_MOVIES")),
+        # the opening in the Brazilian Portuguese translation, its dub on and off (the same video, its voices or the
+        # game's), and in the European languages whose opening is a clip of their own (st00_00d, f, s, i): the pack has
+        # no HD version of those, so the game's own frames, advancing (an original-only result, no HD proof)
+        scenario("movies-hd", "--set", "translation=PTBR-PS2", test="movies-hd-ptbr", needs=["movies", "translation"],
+                 env={**folder_env("movies", "CV_MOVIES"), **folder_env("translation", "CV_MODS")}),
+        scenario("movies-hd", "--set", "translation=PTBR-PS2", "--set", "translation_dub=false",
+                 test="movies-hd-ptbr-nodub", needs=["movies", "translation"],
+                 env={**folder_env("movies", "CV_MOVIES"), **folder_env("translation", "CV_MODS")}),
+        *(scenario("movies-hd", *eu, "--set", f"game_language={language}", test=f"movies-hd-eu-{code}",
+                   needs=["movies", "eu"], env=folder_env("movies", "CV_MOVIES"))
+          for code, language in (("de", 3), ("fr", 4), ("es", 5), ("it", 6))),
         # 1.11.1: the movies as bright as their own pictures, where the console drew them at half (issue 22)
         scenario("movie-brightness"),
         scenario("movie-brightness", "--release", "eu", test="movie-brightness-eu"),
