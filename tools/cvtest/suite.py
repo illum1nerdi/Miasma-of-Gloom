@@ -247,6 +247,11 @@ def tests():
           for code, language in (("en", 1), ("de", 3), ("fr", 4), ("it", 6))),
         # 1.14.1: an Innocent Devil's name on its page's title bar, whole (DJBLOPA's save: Charizard)
         scenario("devil-name", needs=["save:user19eu"]),
+        scenario("devil-name", "--set", "translation=PTBR-PS2", test="devil-name-ptbr",
+                 needs=["save:user19eu", "translation"], env=folder_env("translation", "CV_MODS")),
+        *(scenario("devil-name", *eu, "--set", f"game_language={lang}", test="devil-name-eu" + suffix,
+                   needs=["save:user19eu", "eu"])
+          for lang, suffix in ((1, ""), (3, "-de"), (4, "-fr"), (5, "-es"), (6, "-it"))),
         # 1.14.1 (issue 31): the sky of the scene before the Wyvern's fight, seen from straight below, to the screen's
         # corners; with a wider field of view too, and in the European release
         scenario("sky-lid"),

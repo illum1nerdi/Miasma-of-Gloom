@@ -9,9 +9,38 @@
     {"until": "player.active and not cutscene and not loading and not menu", "timeout": 90, "poll": "0:a,90f:wait", "poll_by": [["cutscene", "0:start,45f:wait"]]},
     {"press": "0f:wait:60f"},
     {"press": "0:start,1500:wait", "expect": ["menu"]},
-    {"press": "0:rt,2500:wait", "shot": "devil", "note": "the first Innocent Devil's page",
-     "measure": {"name": [0.3, 0.13, 0.42, 0.185], "past": [0.45, 0.13, 0.56, 0.185]},
-     "expect": ["menu", "screen.edges.name > 8", "screen.edges.past < 3"]},
+    {
+      "press": "0:rt,2500:wait",
+      "shot": "devil",
+      "note": "the first Innocent Devil's page",
+      "measure": {
+        "name": [0.3, 0.13, 0.42, 0.185],
+        "past": [0.45, 0.13, 0.56, 0.185]
+      },
+      "expect": [
+        "menu",
+        "screen.edges.name > 8",
+        "screen.edges.past < 3",
+        "window.w == 1600 and window.h == 900",
+        "screen.ask and screen.ask.answer == \"charizard\"",
+        "screen.find.first and 505 < screen.find.first.x[0] * window.w < 516",
+        "screen.find.last and 670 < screen.find.last.x[1] * window.w < 681",
+        "screen.find.past_ink is None and screen.find.orange and screen.find.orange.n > 800",
+        "screen.find.bar_end and 1435 < screen.find.bar_end.x[1] * window.w < 1473",
+        "screen.find.last and 748 < (screen.find.bar_end.x[1] - screen.find.last.x[1]) * window.w < 810"
+      ],
+      "find": {
+        "first": {"box": [0.3125, 0.145556, 0.33125, 0.181111], "min": [121, 111, 89]},
+        "last": {"box": [0.410625, 0.145556, 0.431875, 0.181111], "min": [121, 111, 89]},
+        "past_ink": {"box": [0.42625, 0.145556, 0.44625, 0.181111], "min": [121, 111, 89]},
+        "orange": {"box": [0.42625, 0.145556, 0.44625, 0.181111], "min": [189, 68, 0], "max": [255, 184, 65]},
+        "bar_end": {"box": [0.74375, 0.15, 0.95625, 0.17666666666666667], "min": [140, 0, 0], "lead": ["r", 52]}
+      },
+      "ask": {
+        "question": "On the orange title strip near the top of the Innocent Devil page, read only the smaller individual name immediately after the larger localized page title, through its last visible letter. Which spelling is actually visible? A clipped prefix counts only as the letters shown.",
+        "choices": {"charizard": "Charizard, all nine letters", "char": "Char", "charizar": "Charizar", "other": "another readable spelling", "unreadable": "cannot read the complete visible spelling or missing page", "chariza": "Chariza"}
+      }
+    },
     {"press": "0:b,1500:wait"}
   ]
 }
