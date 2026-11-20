@@ -1,0 +1,48 @@
+{
+ "name": "title-continue",
+ "note": "Continue from the title by its screens (telemetry ui, src/common/telemetry.cpp UiJson), each page waited for, held two polls, before the one press that leaves it: the title with Continue under the cursor (a save on the disk), the hard disk's slot list (the first slot), \"Is this save data correct?\" with Yes. The steps other scenarios start from (\"after\": \"title-continue.json\"). The slot list's cursor is not read: a press to another slot (an empty one) leaves the question never coming, and its wait fails.",
+ "steps": [
+  {
+   "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 1",
+   "timeout": 120,
+   "poll": "10f:wait",
+   "stable": 2,
+   "why": "ui",
+   "note": "the title's menu up and taking input, Continue under the cursor (a save on the disk)",
+   "shot": "title",
+   "judge": false
+  },
+  {
+   "press": "0f:a:4f",
+   "note": "Continue"
+  },
+  {
+   "until": "ui.screen == 'load_slots'",
+   "timeout": 30,
+   "poll": "10f:wait",
+   "stable": 2,
+   "why": "ui",
+   "note": "the hard disk's slot list, read (after \"Loading...\")",
+   "shot": "slots",
+   "judge": false
+  },
+  {
+   "press": "0f:a:4f",
+   "note": "the first slot"
+  },
+  {
+   "until": "ui.screen == 'load_confirm' and ui.yes_no == 0",
+   "timeout": 30,
+   "poll": "10f:wait",
+   "stable": 2,
+   "why": "ui",
+   "note": "\"Is this save data correct?\" with Yes under the cursor",
+   "shot": "confirm",
+   "judge": false
+  },
+  {
+   "press": "0f:a:4f",
+   "note": "Yes: the save loads"
+  }
+ ]
+}
