@@ -1,0 +1,21 @@
+{
+ "name": "cache-versions-eu",
+ "after": "newgame.json",
+ "perf": true,
+ "shader_cache": "versions",
+ "release": "eu",
+ "note": "The disk shader cache across both releases, second of three runs (after cache-versions-usa.json, the same cache): the European release's new game to the same courtyard. The shaders it shares with the USA release are read from the USA run's files (kept from the disk, none of those files changed), those it alone needs are compiled and kept beside them as new keys, so the cache grows by what it compiled and no more. Not every one need miss: the releases draw mostly alike.",
+ "steps": [
+  {
+   "press": "0f:wait:60f",
+   "note": "the courtyard: the USA run's shaders read, the European release's own added",
+   "expect": [
+    "map == 5 and room == 1 and player.active",
+    "len(cache.before) >= 10",
+    "all(f in cache.now for f in cache.before)",
+    "total(runlog, r'compiled (\\d+) kept') >= 10",
+    "len(cache.now) - len(cache.before) >= total(runlog, r'(\\d+) shaders compiled')"
+   ]
+  }
+ ]
+}

@@ -158,6 +158,10 @@ def empty_shader_cache():
     shutil.rmtree(OUT / "shader-cache" / "suite", ignore_errors=True)
 
 
+def empty_versions_cache():
+    shutil.rmtree(OUT / "shader-cache" / "versions", ignore_errors=True)
+
+
 def extract_eu_folder():
     """the European disc's files in out/test/eu-folder (default.xbe with its data, movie and sound), as build.bat
     extracts a disc image (tools/extract_iso.ps1), once"""
@@ -380,6 +384,11 @@ def tests():
         scenario("save-grille", *eu, "--set", "game_language=1", test="save-grille-eu", needs=["eu", "textures"]),
         scenario("shadercache-cold", before=empty_shader_cache),
         scenario("shadercache-warm"),
+        # the cache across both releases, one of their own (never the suite's): the USA release cold, the European
+        # release on it, the USA release again warm
+        scenario("cache-versions-usa", before=empty_versions_cache),
+        scenario("cache-versions-eu", *eu, needs=["eu"]),
+        scenario("cache-versions-usa-warm"),
         scenario("stick"),
         scenario("vpad", quick=True),
         scenario("vpad", "--set", "button_layout=1", test="vpad-ps2"),
