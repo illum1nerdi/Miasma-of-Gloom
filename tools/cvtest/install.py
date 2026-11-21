@@ -15,7 +15,8 @@ else copied). Then
     it, or a part of Windows; the Visual C++ runtime and the like do not count, they are not on a fresh Windows
   - Castlevania.exe is started as from Explorer, in an environment of only Windows' own variables (no build tools
     on PATH, none of this PC's XBE_ and CV_ settings), its first start builds the game code and Start is pressed
-  - the scenario plays (scenarios/newgame.json by default), as cvtest.py plays it
+  - the scenario plays (scenarios/newgame-timed.json by default: the new game by the clock, which an earlier release's
+    package, without the telemetry of the title's pages, plays too), as cvtest.py plays it
 The report is cvtest's, in out/test/install-<scenario>-<time>, the checks and the first start before the steps.
 The install is deleted after a run that passed, unless --keep.
 
@@ -334,7 +335,8 @@ def main():
         print(__doc__)
         return 2
     release, game = Path(args[0]).resolve(), Path(args[1]).resolve()
-    scenario = Path(args[2]).resolve() if len(args) > 2 else Path(__file__).resolve().parent / "scenarios" / "newgame.json"
+    scenario = (Path(args[2]).resolve() if len(args) > 2
+                else Path(__file__).resolve().parent / "scenarios" / "newgame-timed.json")
     if cvtest.LINUX:
         ok, root = main_linux(release, game, scenario, mods)
         if ok is None:

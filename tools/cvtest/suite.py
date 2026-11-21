@@ -1022,7 +1022,7 @@ def tests():
         # Linux: NVIDIA DLSS's files downloaded by the installed launcher, the bridge to NGX built by the package's own
         # clang and ld.lld, then played (DLSS where NVIDIA's driver is, else AMD FSR in its place)
         {"name": "install-dlss", "cmd": [str(HERE / "install.py"), pkgs, str(d.get("usa", "")),
-                                         str(HERE / "scenarios" / "dlss-linux.json")],
+                                         str(HERE / "scenarios" / "installed-dlss-linux.json")],
          "needs": ["package", "usa"], "platforms": ["linux"]},
         # the launcher's own update: the newest release on GitHub downloaded and put in place over an install marked
         # older, the player's files left alone
