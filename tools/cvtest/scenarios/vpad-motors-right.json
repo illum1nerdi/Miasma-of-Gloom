@@ -1,0 +1,48 @@
+{
+  "name": "vpad-motors-right",
+  "after": "newgame.json",
+  "env": {
+    "XBE_VIRTUAL_PAD": "1",
+    "CV_RUMBLE_TRACE": "all"
+  },
+  "note": "Run with CV_TEST_RUMBLE_MUTE=right, as the suite row does. The right motor is muted in the knights' fight (5.12). The virtual controller receives nothing on the right and exactly the strongest left-motor request logged during the fight.",
+  "steps": [
+    {
+      "press": "0f:wait:10f",
+      "expect": [
+        "tests.driven",
+        "vpad.attached",
+        "vpad.open",
+        "vpad.peak == [0, 0]"
+      ]
+    },
+    {
+      "press": "0:warp=5.12,10f:wait:20f"
+    },
+    {
+      "until": "room == 12 and player.active and not loading and not cutscene",
+      "timeout": 30,
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ]
+    },
+    {
+      "press": "0:heal,0:fight:15000",
+      "shot": "fight",
+      "note": "the fight: the right mute and the strongest left-motor request reach the device",
+      "expect": [
+        "len(found(log, r'^rumble: the right motor muted for a test from frame \\d+ \\(it asked \\d+\\)$')) == 1",
+        "vpad.rumbles > 0",
+        "vpad.peak[1] == 0",
+        "vpad.peak[0] == max([0] + [int(l.split(', ')[1].split(' / ')[0]) for l in found(log, r'^rumble \\d+: port 1,')]) > 0"
+      ]
+    }
+  ]
+}

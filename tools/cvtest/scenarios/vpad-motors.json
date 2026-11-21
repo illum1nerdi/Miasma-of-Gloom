@@ -3,13 +3,14 @@
   "after": "newgame.json",
   "env": {
     "XBE_VIRTUAL_PAD": "1",
-    "CV_RUMBLE_TRACE": "1"
+    "CV_RUMBLE_TRACE": "all"
   },
-  "note": "The game's two rumble motors reach a controller apart, each its own channel (src/common/keyboard.cpp KeyboardRumble, the SDK's virtual controller XBE_VIRTUAL_PAD as SDL reads one: telemetry vpad.peak, [low, high] as the device received them). Run with one motor muted for the test (CV_TEST_RUMBLE_MUTE=left or right, in room 5.12, the registrations' env): in the knights' fight the game asks both motors (CV_RUMBLE_TRACE's 'rumble <n>: port 1, <left> / <right>' lines, its requests as made, the muted one with them), and the device receives the other motor's strongest request exactly, and nothing at all on the muted one. A left and right swapped on the way fails both ways.",
+  "note": "Run with CV_TEST_RUMBLE_MUTE=left, as the suite row does. The left motor is muted in the knights' fight (5.12). The virtual controller receives nothing on the left and exactly the strongest right-motor request logged during the fight.",
   "steps": [
     {
       "press": "0f:wait:10f",
       "expect": [
+        "tests.driven",
         "vpad.attached",
         "vpad.open",
         "vpad.peak == [0, 0]"
@@ -35,12 +36,12 @@
     {
       "press": "0:heal,0:fight:15000",
       "shot": "fight",
-      "note": "the fight: the requests the game made, the motor muted (logged once), the device's peaks",
+      "note": "the fight: the left mute and the strongest right-motor request reach the device",
       "expect": [
-        "found(runlog, r'rumble: the (left|right) motor muted for a test')",
+        "len(found(log, r'^rumble: the left motor muted for a test from frame \\d+ \\(it asked \\d+\\)$')) == 1",
         "vpad.rumbles > 0",
-        "(vpad.peak[0] == 0 and vpad.peak[1] > 0) if found(runlog, r'rumble: the left motor muted') else (vpad.peak[1] == 0 and vpad.peak[0] > 0)",
-        "vpad.peak[1] == max([0] + [int(l.split(' / ')[1].split()[0]) for l in found(runlog, r'^rumble [0-9]+: port 1,')]) if found(runlog, r'rumble: the left motor muted') else vpad.peak[0] == max([0] + [int(l.split(', ')[1].split(' / ')[0]) for l in found(runlog, r'^rumble [0-9]+: port 1,')])"
+        "vpad.peak[0] == 0",
+        "vpad.peak[1] == max([0] + [int(l.split(' / ')[1].split()[0]) for l in found(log, r'^rumble \\d+: port 1,')]) > 0"
       ]
     }
   ]

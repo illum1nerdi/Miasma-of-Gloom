@@ -217,6 +217,7 @@ AREAS_BY_SCENARIO = {
     "shadercache-warm": ("shader-cache",), "cache-versions-usa": ("shader-cache",),
     "cache-versions-eu": ("shader-cache",), "cache-versions-usa-warm": ("shader-cache",),
     "stick": ("input-pad", "camera"), "vpad": ("input-pad",), "vpad-motors": ("input-pad",),
+    "vpad-motors-right": ("input-pad",),
     "xinput": ("input-pad",), "lock-twin": ("input-pad", "lockon"), "menu": ("settings-menu", "settings-file"),
     "menu-pad": ("settings-menu", "input-pad"), "keys-menu": ("input-keys-mouse", "settings-menu"),
     "mouse-camera": ("input-keys-mouse", "camera"), "mouse-lockon": ("input-keys-mouse", "lockon", "camera"),
@@ -703,8 +704,8 @@ def tests():
         # other motor's strongest request and nothing of the muted one)
         scenario("vpad", *eu, test="vpad-eu", needs=["eu"]),
         scenario("vpad", *eu, "--set", "button_layout=1", test="vpad-ps2-eu", needs=["eu"]),
-        *(scenario("vpad-motors", *eu, test=f"vpad-motors-eu-{side}", needs=["eu"], env={"CV_TEST_RUMBLE_MUTE": side})
-          for side in ("left", "right")),
+        scenario("vpad-motors", *eu, test="vpad-motors-eu-left", needs=["eu"], env={"CV_TEST_RUMBLE_MUTE": "left"}),
+        scenario("vpad-motors-right", *eu, test="vpad-motors-eu-right", needs=["eu"], env={"CV_TEST_RUMBLE_MUTE": "right"}),
         # 1.14.1 (issue 34): a controller SDL does not find read through XInput itself, its stand-in a test's
         scenario("xinput", platforms=("windows",)),
         # 1.10.2: one controller seen twice (DS4Windows) in the PS2 layout: R1 and L1 leave the lock-on as it is
