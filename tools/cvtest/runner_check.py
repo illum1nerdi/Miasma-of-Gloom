@@ -15,6 +15,7 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
               in the report's end row elsewhere (said nowhere)
   exited      a game that had already ended with code 42 when it is closed: a failure in a test about closing (it
               passed, its code never collected), a warning elsewhere
+  discs-exit an empty-disc game writes its message and exits during the same poll: the log is still checked
   bars       a step's "bars": shots of a still scene registered (a moved one found, one with nothing to register
               by not), a grille's bars strong over the sky between them, 1 without them
   column      a step's "column": the screen's last physical column in step with the rows a column inside it ends,
@@ -465,6 +466,29 @@ def case_exited(cv, folder):
     return None
 
 
+def case_discs_exit(cv, folder):
+    """The no-disc prompt can be logged just as the game exits."""
+    import discs
+    from unittest.mock import Mock, patch
+
+    path = folder / "logs" / "castlevania.log"
+    prompt = "setup: no game in assets, asking for it"
+
+    def exit_after_writing():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"[0.002] {prompt}\n[0.002] message box: Put your copy in the assets folder.\n", encoding="utf-8")
+        return 1
+
+    proc = Mock(pid=123456)
+    proc.poll.side_effect = exit_after_writing
+    with (patch.object(discs.subprocess, "Popen", return_value=proc), patch.object(discs.lt, "end_family"),
+          patch.object(discs.lt, "family_names", return_value={}),
+          patch.object(discs.cvtest, "display", return_value=":0", create=True),
+          patch.object(discs.cvtest, "windows", return_value=[]), patch.object(discs.time, "sleep")):
+        _, _, held = discs.start(folder, {}, 30, lambda log, dialog: prompt in log and bool(discs.boxed(log)))
+    return None if held else "the no-disc prompt written before process exit was missed"
+
+
 class LateGame(FakeGame):
     """a game whose command comes back only after the until's time has run out (a stall), with the state it waits for"""
 
@@ -637,7 +661,8 @@ def case_sound(cv, folder):
 
 
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
-         ("retries", case_retries), ("kill", case_kill), ("exited", case_exited), ("find", case_find), ("ask-shot", case_ask_shot),
+         ("retries", case_retries), ("kill", case_kill), ("exited", case_exited), ("discs-exit", case_discs_exit),
+         ("find", case_find), ("ask-shot", case_ask_shot),
          ("bars", case_bars), ("column", case_column), ("samples", case_samples), ("until", case_until),
          ("late", case_late), ("watchdog", case_watchdog), ("areas", case_areas),
          ("check", case_check), ("sound", case_sound)]

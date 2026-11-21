@@ -85,6 +85,8 @@ def start(pkg, env, timeout, done):
     dialog, log, held = None, "", False
     end = time.time() + timeout
     while time.time() < end:
+        # A no-disc game can log and exit between polls. Read its log after checking for exit.
+        finished = proc.poll() is not None and not lt.family_names(proc.pid)
         log = lt.log_text(pkg)
         if not lt.LINUX:
             for h in cvtest.windows(proc.pid):
@@ -93,7 +95,7 @@ def start(pkg, env, timeout, done):
         if done(log, dialog):
             held = True
             break
-        if proc.poll() is not None and not lt.family_names(proc.pid):
+        if finished:
             break
         time.sleep(0.25)
     time.sleep(0.5)  # a handover would be logged by now
@@ -140,7 +142,8 @@ def main():
         clear(assets)
         put()
         log, dialog, held = start(pkg, env, timeout, done)
-        errors = check(log, dialog) if held else [f"not seen in {timeout} s: {game_lines(log)[-2:] or dialog or 'no log'}"]
+        observed = game_lines(log)[-2:] or dialog or log.splitlines()[-3:] or "no log"
+        errors = check(log, dialog) if held else [f"not seen in {timeout} s: {observed}"]
         results.append(lt.result(label, errors))
 
     usa, eu, folder, other = opt("--usa"), opt("--eu"), opt("--folder"), opt("--other")
