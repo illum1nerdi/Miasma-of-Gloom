@@ -12,7 +12,7 @@
   "antialiasing": 1,
   "upscaling": 3
  },
- "note": "The HUD over the upscaled 3D, in each language's HUD sheet: hud-panel.json's steps (DJBLOPA's save, the rampart of 5.7, the health bar then the Innocent Devil's panel at the screen's left edge, each drawn from the release's or the translation's own HUD sheet, wide.hud.sheet) with the 3D drawn at half the window's size and made up to it (upscaling = 3, Performance: 640x360 to 1280x720) by the anti-aliasing chosen: AMD FSR (antialiasing = 1; Windows: its signed DLLs from CV_VENDOR_DIR; Linux: FSR 3 on Vulkan) or NVIDIA DLSS (antialiasing = 2, a GeForce RTX). Each scored step requires the upscaler running as chosen (aa.kind, 640x360 drawn, 1280x720 out; its log line once) beside the HUD's draws and, in the picture as shown, the panel's red selection frame and its column at the left edge (screen.find, the same bounds as hud-panel): the UI composited over the upscaled frame at the window's size. The UI dropped after the 3D's upscaling (the draws and the upscaler as they were) fails on the picture. Cells: USA and its translation (--set translation=PTBR-PS2), the European release in each of its languages (--release eu --set game_language=1/3/4/5/6).",
+ "note": "The HUD over the upscaled 3D, in each language's HUD sheet: hud-panel.json's steps (DJBLOPA's save, the rampart of 5.7, the health bar then the Innocent Devil's panel at the screen's left edge, each drawn from the release's or the translation's own HUD sheet, wide.hud.sheet) with the 3D drawn at half the window's size and made up to it (upscaling = 3, Performance: 640x360 to 1280x720) by the anti-aliasing chosen: AMD FSR (antialiasing = 1; Windows: its signed DLLs from CV_VENDOR_DIR; Linux: FSR 3 on Vulkan) or NVIDIA DLSS (antialiasing = 2, a GeForce RTX). Each scored step requires the upscaler running as chosen (aa.kind, 640x360 drawn, 1280x720 out; its log line once) beside the HUD's draws and, in the picture as shown, the panel's red selection frame and its column at the left edge (screen.find, the same bounds as hud-panel; the column's colour from 160 green and 150 blue up, the upscaled floor's darker teal left out): the UI composited over the upscaled frame at the window's size. The UI dropped after the 3D's upscaling (the draws and the upscaler as they were) fails on the picture. Cells: USA and its translation (--set translation=PTBR-PS2), the European release in each of its languages (--release eu --set game_language=1/3/4/5/6).",
  "steps": [
   {
    "press": "0:wait:11000"
@@ -107,8 +107,8 @@
      ],
      "min": [
       60,
-      120,
-      120
+      160,
+      150
      ],
      "max": [
       150,
@@ -161,8 +161,8 @@
      ],
      "min": [
       60,
-      120,
-      120
+      160,
+      150
      ],
      "max": [
       150,

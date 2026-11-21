@@ -558,7 +558,7 @@ def tests():
         scenario("door-arrows-rt", *eu, test="door-arrows-rt-eu", needs=["vendor", "rtx", "eu"],
                  env=folder_env("vendor", "CV_VENDOR_DIR"), platforms=["windows"]),
         # the HUD over the upscaled 3D (Performance) in each HUD sheet: Windows by AMD FSR (vendor) in every cell and
-        # NVIDIA DLSS on an RTX in two
+        # NVIDIA DLSS on an RTX in two, Linux by FSR 3 on Vulkan
         *(scenario("hud-upscale", *args, test="hud-upscale" + suffix, needs=["save:user19eu", "vendor", *more],
                    env={**folder_env("vendor", "CV_VENDOR_DIR"), **(folder_env("translation", "CV_MODS") if
                                                                      "translation" in more else {})},
@@ -570,6 +570,13 @@ def tests():
               ("-eu-it", (*eu, "--set", "game_language=6"), ("eu",)),
               ("-dlss-eu", (*eu, "--set", "game_language=1", "--set", "antialiasing=2"), ("eu", "rtx")),
               ("-dlss-ptbr", ("--set", "translation=PTBR-PS2", "--set", "antialiasing=2"), ("translation", "rtx")))),
+        *(scenario("hud-upscale", *args, test="hud-upscale" + suffix, needs=["save:user19eu", *more],
+                   env=folder_env("translation", "CV_MODS") if "translation" in more else {}, platforms=["linux"])
+          for suffix, args, more in (
+              ("", (), ()), ("-ptbr", ("--set", "translation=PTBR-PS2"), ("translation",)),
+              ("-eu", (*eu, "--set", "game_language=1"), ("eu",)), ("-eu-de", (*eu, "--set", "game_language=3"), ("eu",)),
+              ("-eu-fr", (*eu, "--set", "game_language=4"), ("eu",)), ("-eu-es", (*eu, "--set", "game_language=5"), ("eu",)),
+              ("-eu-it", (*eu, "--set", "game_language=6"), ("eu",)))),
         # 1.8.5: Linux's HDR output, made whatever the desktop (XBE_HDR_FORCE), its frame measured
         scenario("hdr-linux", platforms=["linux"]),
         # 1.8.6: Linux's anti-aliasing and upscaling by AMD FSR 3 on Vulkan
