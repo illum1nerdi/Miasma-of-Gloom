@@ -197,7 +197,7 @@ AREAS = ("boot", "saves", "camera", "lockon", "widescreen", "hud", "map", "view"
          "input-pad", "input-keys-mouse", "settings-menu", "settings-file", "render-aa-upscale", "render-rt",
          "shadows", "shader-cache", "adapters", "display", "launcher", "install-update", "discs", "runner")
 AREAS_BY_SCENARIO = {
-    "newgame": ("boot", "movies", "audio"), "warp": ("boot",), "rooms": ("boot", "view"),
+    "newgame": ("boot", "movies", "audio"), "newgame-timed": ("boot", "movies", "audio"), "warp": ("boot",), "rooms": ("boot", "view"),
     "bot": ("combat",), "route": ("boot", "combat"), "first-save": ("saves", "combat"),
     "keep-save": ("saves",), "load-save": ("saves",), "trevor": ("names-codes", "combat"),
     "crazy": ("names-codes", "combat"), "moai": ("saves", "settings-file"), "buttons": ("buttons", "input-pad"),
@@ -481,6 +481,10 @@ def tests():
         {"name": "runner", "cmd": [str(HERE / "runner_check.py")], "quick": True, "needs": []},
         scenario("newgame", quick=True),
         scenario("newgame", *eu, test="newgame-eu", quick=True),
+        # the new game by the clock (fixed presses and waits, as newgame.json was through 1.15, newgame.json now going by
+        # the game's pages): a slow start's timetable, the save prompt a timed press missed, a fresh save, per release
+        scenario("newgame-timed"),
+        scenario("newgame-timed", *eu, test="newgame-timed-eu"),
         scenario("warp"),
         scenario("rooms", quick=True),
         scenario("rooms", *eu, test="rooms-eu"),
