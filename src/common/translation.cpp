@@ -35,6 +35,7 @@
 
 #include "app/app.h"
 #include "common/guest_read.h"
+#include "common/read_patch.h"
 #include "common/release.h"
 #include "common/translation_packs.h"
 #include "core/log.h"
@@ -98,11 +99,14 @@ bool ReadCatalog(const fs::path& path, std::vector<std::pair<uint32_t, std::stri
     return true;
 }
 
+void MapOpened(const std::string& key);  // below: the map screen's file opened
+
 // the disc's path ("data\title.dar"): the pack's file there, else empty for the disc's own (kernel::g_disc_file)
 std::string DiscFile(const std::string& disc_path) {
     std::string key = Lower(disc_path);
     auto it = g_files.find(key);
     if (it == g_files.end()) return {};
+    MapOpened(key);
     {
         std::lock_guard<std::mutex> lock(g_served_lock);
         if (g_served.insert(key).second) LOGR("translation: %s from the pack", key.c_str());
@@ -165,14 +169,8 @@ constexpr uintmax_t kStatusSize = 1292288;
 constexpr char kStatusSha1[] = "e3c0f2e0b35dbbf0bd90085882ed58c894594161";
 std::atomic<bool> g_labels_logged{false};
 
-bool IsStatusFile(const std::string& xbox_path) {
-    static const char kName[] = "\\statusue.dar";
-    size_t n = sizeof(kName) - 1;
-    if (xbox_path.size() < n) return false;
-    for (size_t i = 0; i < n; i++)
-        if (std::tolower(static_cast<unsigned char>(xbox_path[xbox_path.size() - n + i])) != kName[i]) return false;
-    return true;
-}
+// the disc's data\statusue.dar, the pack's in its place (not another file of that name: readpatch::IsDiscFile)
+bool IsStatusFile(const std::string& xbox_path) { return readpatch::IsDiscFile(xbox_path, "data\\statusue.dar"); }
 
 // the part of each sprite this read holds (one can straddle two reads), changed where it is the pack's bytes
 void FixLabels(const std::string& path, uint64_t offset, uint8_t* data, size_t size) {
@@ -268,21 +266,17 @@ bool PcTextOn() {
     return !(off && std::strcmp(off, "0") == 0);
 }
 
-bool EndsWithLower(const std::string& path, const char* tail) {
-    size_t n = std::strlen(tail);
-    if (path.size() < n) return false;
-    for (size_t i = 0; i < n; i++)
-        if (std::tolower(static_cast<unsigned char>(path[path.size() - n + i])) != tail[i]) return false;
-    return true;
-}
-
-bool SameSha1(const fs::path& file, uintmax_t size, const char* sha1) {
+// the file's bytes when it is that size and has that SHA-1, else none
+std::vector<uint8_t> KnownBytes(const fs::path& file, uintmax_t size, const char* sha1) {
     std::error_code ec;
-    if (fs::file_size(file, ec) != size || ec) return false;
+    if (fs::file_size(file, ec) != size || ec) return {};
     std::ifstream f(file, std::ios::binary);
     std::vector<uint8_t> d{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
-    return d.size() == size && app::Sha1(d) == sha1;
+    if (d.size() != size || app::Sha1(d) != sha1) return {};
+    return d;
 }
+
+bool SameSha1(const fs::path& file, uintmax_t size, const char* sha1) { return !KnownBytes(file, size, sha1).empty(); }
 
 // the catalog's eleven save and load messages (read, not yet placed) given the PC's words
 void PcTexts(const fs::path& catalog) {
@@ -315,8 +309,8 @@ void WatchHeader() {
     kernel::g_file_read = [before = kernel::g_file_read, known](const std::string& path, uint64_t offset, uint8_t* data,
                                                                 size_t size) {
         if (before) before(path, offset, data, size);
-        bool ours = false;
-        for (const std::string& name : known) ours = ours || EndsWithLower(path, name.c_str());
+        bool ours = false;  // the disc's file of that name, the pack's in its place (readpatch::IsDiscFile)
+        for (const std::string& name : known) ours = ours || readpatch::IsDiscFile(path, "data" + name);
         if (!ours) return;
         int changed = 0;
         for (const Label& l : kHeader) {
@@ -344,6 +338,9 @@ void WatchHeader() {
 // written over the USA table's, a title with more pieces than the USA one in the table's zeros after its end, where its
 // index entry then points. Only in that pack's file, known by its SHA-1; CV_TRANSLATION_MAP=0 leaves it as the pack has
 // it. The floor labels (S1, 1P...7P: the Spanish sheet's, subsolo and piso in Portuguese too) are the pack's, untouched.
+// Only the disc's data\stmap_2due.dar is changed (the pack's file in its place: another file of that name is read as it
+// is), only while the pack's file is still the one known at the start (looked at again at each open of it: one put in
+// its place since is read as it is), and each part only where the read holds that file's own bytes (readpatch::Apply).
 struct MapIndex {
     uint32_t at;  // the sprite's index entry in the file (its count at +4, its parts' offset from the table at +8)
     uint32_t was_n, was_off, n, off;
@@ -398,7 +395,22 @@ constexpr MapPart kMapParts[] = {
 };
 constexpr uintmax_t kMapSize = 542720;
 constexpr char kMapSha1[] = "ce2c56a5ce48114812e1e6a58d89bec22f15ef99";
+constexpr char kMapDiscPath[] = "data\\stmap_2due.dar";
 std::atomic<bool> g_map_logged{false};
+fs::path g_map_file;                    // the pack's file, known at the start (WatchMap)
+std::atomic<bool> g_map_known{false};   // and still that file at its latest open (MapOpened)
+std::vector<readpatch::Patch> g_map_patches;
+
+// at each open of the map screen's file (DiscFile): the pack's file looked at again, the patch kept only while it is
+// still the one known at the start
+void MapOpened(const std::string& key) {
+    if (g_map_file.empty() || key != kMapDiscPath) return;
+    bool known = !KnownBytes(g_map_file, kMapSize, kMapSha1).empty();
+    if (g_map_known.exchange(known) != known)
+        LOGR("translation: %s %s: the map screen's titles %s", g_map_file.string().c_str(),
+             known ? "is the known file again" : "is not the file known at the start",
+             known ? "cut as the pack drew them" : "as the file has them");
+}
 
 // the pack's map screen known: each read of its file has the title parts and index entries above written in
 void WatchMap() {
@@ -407,30 +419,32 @@ void WatchMap() {
         LOGR("translation: the map screen's titles as the pack has them (CV_TRANSLATION_MAP=0)");
         return;
     }
-    auto it = g_files.find("data\\stmap_2due.dar");
-    if (it == g_files.end() || !SameSha1(it->second, kMapSize, kMapSha1)) return;
+    auto it = g_files.find(kMapDiscPath);
+    if (it == g_files.end()) return;
+    std::vector<uint8_t> d = KnownBytes(it->second, kMapSize, kMapSha1);
+    if (d.empty()) return;
+    // each part's bytes in the known file, and those given instead
+    auto patch = [&](uint32_t at, const uint8_t* now, size_t n) {
+        g_map_patches.push_back({at, std::vector<uint8_t>(d.begin() + at, d.begin() + at + n),
+                                 std::vector<uint8_t>(now, now + n)});
+    };
+    for (const MapIndex& m : kMapIndex) {
+        uint32_t now[2] = {m.n, m.off};
+        patch(m.at + 4, reinterpret_cast<const uint8_t*>(now), sizeof(now));
+    }
+    for (const MapPart& p : kMapParts) {
+        uint8_t now[20];
+        std::memcpy(now, p.rect, 16);
+        std::memcpy(now + 16, &p.flags, 4);
+        patch(p.at, now, sizeof(now));
+    }
+    g_map_file = it->second;
+    g_map_known = true;
     kernel::g_file_read = [before = kernel::g_file_read](const std::string& path, uint64_t offset, uint8_t* data,
                                                          size_t size) {
         if (before) before(path, offset, data, size);
-        if (!EndsWithLower(path, "\\stmap_2due.dar")) return;
-        // the bytes [at, at + n) given as now, where this read holds them
-        auto put = [&](uint32_t at, const uint8_t* now, size_t n) {
-            uint64_t lo = std::max<uint64_t>(offset, at), hi = std::min<uint64_t>(offset + size, uint64_t(at) + n);
-            if (lo < hi) std::memcpy(data + (lo - offset), now + (lo - at), size_t(hi - lo));
-            return lo < hi;
-        };
-        int changed = 0;
-        for (const MapIndex& m : kMapIndex) {
-            uint32_t now[2] = {m.n, m.off};
-            changed += put(m.at + 4, reinterpret_cast<const uint8_t*>(now), sizeof(now));
-        }
-        for (const MapPart& p : kMapParts) {
-            uint8_t now[20];
-            std::memcpy(now, p.rect, 16);
-            std::memcpy(now + 16, &p.flags, 4);
-            changed += put(p.at, now, sizeof(now));
-        }
-        if (changed && !g_map_logged.exchange(true))
+        if (!g_map_known.load(std::memory_order_relaxed) || !readpatch::IsDiscFile(path, kMapDiscPath)) return;
+        if (readpatch::Apply(g_map_patches, offset, data, size) && !g_map_logged.exchange(true))
             LOGR("translation: the map screen's area titles cut as the pack drew them (%s)", path.c_str());
     };
 }
