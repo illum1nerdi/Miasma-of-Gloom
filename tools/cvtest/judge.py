@@ -136,16 +136,20 @@ def codex_exec(pngs, prompt, schema, model=LUNA, effort="medium", timeout=600):
                     "tokens": int(re.sub(r"\D", "", used.group(1))) if used else None}
 
 
-def ask(png, question, choices, model=LUNA):
-    """one screenshot and a question about it, with choices {name: what it means}: {"answer": <name>, "why": ...}
+def ask(png, question, choices, model=LUNA, reference=None):
+    """a screenshot, an optional comparison picture, and a question about the first, with choices {name: what it means}: {"answer": <name>, "why": ...}
     from a Codex model, and the call's info"""
     listed = "; ".join(f"{k}: {v}" for k, v in choices.items())
-    prompt = (f"A screenshot of the game Castlevania: Curse of Darkness is attached. {question} Answer with one of "
-              f"these: {listed}. Say in a sentence what in the picture decides it. Look only at the attached picture: "
+    images = [png] if reference is None else [png, reference]
+    intro = ("A screenshot of the game Castlevania: Curse of Darkness is attached." if reference is None else
+             "The first screenshot of Castlevania: Curse of Darkness is the picture to judge. The second is a reference.")
+    attached = "picture" if reference is None else "pictures"
+    prompt = (f"{intro} {question} Answer with one of "
+              f"these: {listed}. Say in a sentence what in the picture decides it. Look only at the attached {attached}: "
               f"run no commands and open no files.")
     schema = {"type": "object", "additionalProperties": False, "required": ["answer", "why"],
               "properties": {"answer": {"type": "string", "enum": list(choices)}, "why": {"type": "string"}}}
-    answer, info = codex_exec([png], prompt, schema, model)
+    answer, info = codex_exec(images, prompt, schema, model)
     return dict(answer, by=model), info
 
 

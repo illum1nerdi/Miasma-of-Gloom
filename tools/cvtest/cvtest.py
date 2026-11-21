@@ -148,6 +148,8 @@ and may have
                                           does (null takes a key out); the game looks at it about twice a second
   "ask": {"question": "...",              asks a Codex model (judge.py, gpt-6-luna) about the screenshot:
           "choices": {"<name>": "...", ...}}   screen.ask.answer is the choice's name, screen.ask.why its reason
+                                          "shot" optionally names a saved picture to judge and "reference" a comparison picture.
+                                          "warn_on" lists answers to flag as warnings in the report
   "note": "..."                           shown in the report
   "capture": false                        the step expects no screenshot (the window gone on purpose): without it a
                                           screenshot that could not be taken fails the step, as does a step that
@@ -1843,6 +1845,7 @@ def play_steps(game, scenario, settings, shots, run, results):
     places = {}  # sweep: where each room put Hector and the camera
     screens = {}  # each shot's screen, for later steps' shots["<shot>"]
     pictures = {}  # each shot's screenshot, for later steps' differs
+    shot_paths = {}  # saved PNGs that another step can ask about
     prev, runlog = run["prev"], run["runlog"]
     judge_model, judge_key, review = scenario.get("judge"), None, None
     if judge_model or any("ask" in st or "box_ask" in st for st in scenario["steps"]):
@@ -1976,6 +1979,8 @@ def play_steps(game, scenario, settings, shots, run, results):
                             write_png(shots / f"{i:03d}_{step['shot']}#{k}.png", *pic)
                 shot = shots / f"{i:03d}_{(step.get('shot') or 'step')}.png"
                 write_png(shot, *img)
+                if step.get("shot"):
+                    shot_paths[step["shot"]] = shot
                 if judge_model and step.get("judge", True):
                     try:
                         screen["judge"], _ = judge.judged(shot, judge_model, judge_key)
@@ -1983,7 +1988,12 @@ def play_steps(game, scenario, settings, shots, run, results):
                         r["warnings"].append(f"judge: {e}")
                 if step.get("ask"):
                     try:
-                        screen["ask"], _ = judge.ask(shot, step["ask"]["question"], step["ask"]["choices"])
+                        question = step["ask"]
+                        source = shot_paths[question["shot"]] if "shot" in question else shot
+                        reference = shot_paths[question["reference"]] if "reference" in question else None
+                        screen["ask"], _ = judge.ask(source, question["question"], question["choices"], reference=reference)
+                        if screen["ask"]["answer"] in question.get("warn_on", ()):
+                            r["warnings"].append(f"secondary picture check: {screen['ask']['answer']} ({screen['ask']['why']})")
                     except Exception as e:  # an expect on the answer fails then, and says why
                         r["warnings"].append(f"ask: {e}")
         if capture and not img and not err:

@@ -1,17 +1,136 @@
 {
   "name": "levelup-text",
   "after": "newgame.json",
-  "settings": {"width": 1920, "height": 1080},
-  "note": "The \"Level up\" words in 16:9, fought for against the armoured knights of room 5.12. Their letters are glass: a pass reads the frame behind them, bent (the target drawn into, as a texture). Squeezed with the rest of the 2D, that pass read the frame a quarter further out from the middle than the letters stood, and showed it as copies of them beside each other (issue 1, through 1.10.1; 4:3 was clean). Its coordinates now go with its vertices (widescreen.cpp, ext2.z).",
+  "settings": {
+    "width": 1920,
+    "height": 1080
+  },
+  "note": "In the enemy-free starting courtyard, give Hector the 22 EXP from the knights of 5.12. The game awards his first level and animates its localized words. A short far plane leaves an empty backdrop below the HUD. The settled 16:9 announcement must match the row's language and the original 4:3 proportions at the same window height.",
   "steps": [
-    {"press": "0:warp=5.12,10f:wait:20f", "note": "the armoured knights"},
-    {"until": "room == 12 and player.active and not loading and not cutscene", "timeout": 30,
-     "poll_by": [["cutscene", "0:start,45f:wait"], ["menu", "0:b,30f:wait"]]},
-    {"press": "0f:black:5f,5f:wait:10f", "note": "locked on (Black)"},
-    {"until": "modal and player.hp_max > 100", "poll": "0:heal,0:fight:250", "timeout": 120, "note": "fought until Hector's level up, in quarter-second fights so the level up is seen within 15 frames"},
-    {"press": "0f:wait:60f", "shot": "levelled", "note": "the words settled in the middle: they fly in streaked some 20-40 frames after the level up, stand 50 to 80, fly out blurred from about 90; 60 to 75 here. The HUD under the box at its corner (found in the picture) apart from the words' legibility (the ask)",
-     "ask": {"question": "Look at the big glassy words near the middle of the screen that announce a level up. Depending on the game's language they read \"Level up\" (English, German), \"NIVEAU SUP\" (French), \"SUBIR NIVEL\" (Spanish), \"SU DI UN LIVELLO\" (Italian) or \"Nível +\" (Brazilian Portuguese), in the same glassy silver letters. The letters are glass: the scene behind them shows through them bent (a character, a sword's flash or the floor seen through or behind a letter is normal and is not a copy). Copies means the letter shapes themselves repeated, shifted side by side (as in \"LeLevevel\"). Do the words read cleanly, each letter once (a glassy, silvery look is normal), are the letters doubled into several overlapping copies side by side so the words are hard to read, are the words there but unreadable for another reason (smeared, cut off, garbled), or are no such words shown at all?", "choices": {"clean": "they read cleanly, each letter once", "copies": "the letters are doubled into overlapping copies", "unreadable": "words are there but cannot be read for another reason", "none": "no level-up words are shown"}},
-     "find": {"crest": {"box": [0, 0.03, 0.35, 0.16], "min": [180, 0, 0], "lead": ["r", 120]}, "fill": {"box": [0, 0.03, 0.45, 0.16], "min": [190, 150, 50], "max": [255, 215, 130]}},
-     "expect": ["screen.ask.answer == 'clean'", "modal", "wide.hud.ago < 3", "wide.hud.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')", "screen.find.crest.cx < 0.07", "screen.find.fill.x[0] < 0.12"]}
+    {
+      "press": "0:set=draw_distance=1,0f:wait:30f",
+      "shot": "background",
+      "note": "Leave Hector where newgame finished its courtyard walk. Clip the 3D scene beyond one percent of the room's far plane, then verify that the entire lettering area has the flat courtyard clear colour before triggering the animation.",
+      "find": {
+        "backdrop": {
+          "box": [0.19, 0.3, 0.81, 0.49],
+          "min": [36, 60, 75],
+          "max": [56, 80, 95]
+        }
+      },
+      "measure": {
+        "backdrop": [0.19, 0.3, 0.81, 0.49]
+      },
+      "expect": [
+        "map == 5 and room == 1 and len(enemies) == 0 and not modal and player.exp == 0 and player.hp_max == 100",
+        "view.far[1] < 0.011 * view.far[0]",
+        "screen.find.backdrop.n > 0.995 * 0.62 * 0.19 * window.w * window.h and screen.edges.backdrop < 0.01"
+      ]
+    },
+    {
+      "until": "modal and player.hp_max > 100 and player.exp == 22",
+      "poll_by": [
+        [
+          "player.exp == 0 and release == 'eu'",
+          "0:poke=B3462C/22,0f:wait:3f"
+        ],
+        [
+          "player.exp == 0 and release == 'usa'",
+          "0:poke=B2CCCC/22,0f:wait:3f"
+        ]
+      ],
+      "poll": "0f:wait:3f",
+      "timeout": 8,
+      "why": "player",
+      "note": "At the starting position after newgame, give Hector the 22 EXP earned by the two knights. Wait for the game to raise his maximum HP and open the level-up overlay."
+    },
+    {
+      "press": "0f:wait:60f",
+      "shot": "levelled",
+      "note": "At 60 frames after observing the level up, the flying letters have settled. Read the original wide shot, find its bright silver lettering, and check the localized HUD under the modal.",
+      "find": {
+        "crest": {
+          "box": [0, 0.03, 0.35, 0.16],
+          "min": [180, 0, 0],
+          "lead": ["r", 120]
+        },
+        "fill": {
+          "box": [0, 0.03, 0.45, 0.16],
+          "min": [190, 150, 50],
+          "max": [255, 215, 130]
+        },
+        "letters": {
+          "box": [0.19, 0.3, 0.81, 0.49],
+          "min": [145, 145, 145]
+        }
+      },
+      "ask": {
+        "question": "Read the large silver level-up announcement near the middle. Which exact phrase is displayed? Ignore case and the smaller HUD.",
+        "choices": {
+          "english": "Level up",
+          "french": "NIVEAU SUP",
+          "spanish": "SUBIR NIVEL",
+          "italian": "SU DI UN LIVELLO",
+          "portuguese": "Nível +",
+          "other": "different readable wording",
+          "unreadable": "the words are missing or cannot be read"
+        }
+      },
+      "expect": [
+        "modal",
+        "wide.hud.move < -0.20",
+        "wide.hud.ago < 3",
+        "wide.hud.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')",
+        "screen.find.crest.cx < 0.07",
+        "screen.find.fill.x[0] < 0.12",
+        "screen.ask is not None",
+        "screen.ask is None or screen.ask.answer == ('portuguese' if settings.translation == 'PTBR-PS2' else {1:'english',3:'english',4:'french',5:'spanish',6:'italian'}[settings.game_language or 1])"
+      ],
+      "stop_on_fail": false
+    },
+    {
+      "press": "0:set=widescreen=false,0f:wait:3f",
+      "shot": "original-aspect",
+      "find": {
+        "letters": {
+          "box": [0.19, 0.3, 0.81, 0.49],
+          "min": [145, 145, 145]
+        },
+        "crest": {
+          "box": [0, 0.03, 0.35, 0.16],
+          "min": [180, 0, 0],
+          "lead": ["r", 120]
+        }
+      },
+      "ask": {
+        "shot": "levelled",
+        "question": "Compare the large silver level-up wording in the first picture (16:9) with the same announcement in the second picture (original 4:3). Follow the strokes of the letters from left to right in each. Does the first show one continuous set of letter faces as in the reference, or a displaced second image of the writing overlapping those faces? Ignore the ordinary bevels and dark drop shadows present in both, small animation shifts, the HUD and the viewport. Identify what in the first picture differs from or matches the reference.",
+        "choices": {
+          "clean": "one copy of the letters as in the reference",
+          "copies": "a displaced second image of the letters overlaps the first",
+          "unreadable": "the announcement is missing or impossible to compare"
+        },
+        "warn_on": [
+          "copies",
+          "unreadable"
+        ],
+        "reference": "original-aspect"
+      },
+      "expect": [
+        "modal",
+        "wide.hud.ago < 3 and abs(wide.hud.move) < 0.01",
+        "0.09 < screen.find.crest.cx - shots['levelled'].find.crest.cx < 0.16",
+        "abs(shots['levelled'].find.letters.cx - screen.find.letters.cx) < 0.025 and abs(shots['levelled'].find.letters.cy - screen.find.letters.cy) < 0.02",
+        "0.8 < (shots['levelled'].find.letters.x[1] - shots['levelled'].find.letters.x[0]) / (screen.find.letters.x[1] - screen.find.letters.x[0]) < 1.2",
+        "0.72 < shots['levelled'].find.letters.n / screen.find.letters.n < 1.32",
+        "screen.ask is not None"
+      ],
+      "stop_on_fail": false,
+      "note": "At the same window height the original aspect gives the reference word size. Compare the trimmed bright-letter bounds and pixel counts across aspects. Independently ask about overlapping outlines on the same wide PNG as the wording question, with the original-aspect PNG for reference. Flag a secondary copies or unreadable answer for inspection. The bright-letter comparison determines the geometry verdict."
+    },
+    {
+      "press": "0:set=widescreen=true,0:set=draw_distance=100,0f:wait:5f",
+      "note": "Restore the play view."
+    }
   ]
 }

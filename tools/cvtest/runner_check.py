@@ -3,6 +3,7 @@ and end_game, each case one of the ways a step could pass with nothing checked.
 
 usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
 
+  ask-shot    two questions on the same saved screenshot, a missing reference scored as a failure
   capture     a screenshot that could not be taken: the step fails (it passed: "not screen.flat" holds of nothing),
               and passes where the step says "capture": false
   state       a step that ends with no game state: it fails (its expects were skipped and it passed)
@@ -206,6 +207,40 @@ def case_kill(cv, folder):
     cv.end_game(stubborn_game(cv, folder / "k2"), rows, False)
     if not rows or not rows[-1]["ok"] or not any("killed" in w for w in rows[-1]["warnings"]):
         return "a game killed for not closing is not reported as a warning in another test"
+    return None
+
+
+def case_ask_shot(cv, folder):
+    """Two questions can read one captured PNG even after another frame is presented."""
+    from unittest.mock import patch
+    import judge
+
+    game = FakeGame(folder, [STATE], pictures=lambda n: picture(n * 25))
+    question = {"question": "read this", "choices": {"read": "readable"}}
+    answer = ({"answer": "read", "why": "stand-in"}, {})
+    with patch.object(judge, "codex_exec", return_value=answer) as ask:
+        ok, rows = steps(cv, game, {"steps": [
+            {"press": "0f:wait:1f", "shot": "wide", "ask": question},
+            {"press": "0f:wait:1f", "shot": "narrow", "ask": dict(question, shot="wide", reference="narrow", warn_on=["read"])},
+            {"press": "0f:wait:1f", "ask": dict(question, shot="missing"), "expect": ["screen.ask is not None"]},
+        ]}, folder)
+    paths = [call.args[0] for call in ask.call_args_list]
+    wide = folder / "shots" / "001_wide.png"
+    narrow = folder / "shots" / "002_narrow.png"
+    if paths != [[wide], [wide, narrow]] or wide.read_bytes() == narrow.read_bytes():
+        return f"questions used {paths} for two different frames"
+    if not any("secondary picture check: read" in w for w in rows[1]["warnings"]):
+        return "a flagged secondary answer was missing from the report"
+    if ok or not rows[0]["ok"] or not rows[1]["ok"] or rows[2]["ok"]:
+        return "a missing named screenshot must fail its scored question"
+    outage = folder / "outage"
+    with patch.object(judge, "codex_exec", side_effect=RuntimeError("judge offline")):
+        ok, rows = steps(cv, FakeGame(outage, [STATE], picture(70)), {"steps": [{
+            "press": "0f:wait:1f", "ask": question,
+            "expect": ["screen.ask is not None", "screen.ask is None or screen.ask.answer == 'read'"],
+        }]}, outage)
+    if ok or len(rows[0]["errors"]) != 1 or "ask: judge offline" not in rows[0]["warnings"]:
+        return "an unavailable judge must fail separately from a wrong answer"
     return None
 
 
@@ -602,7 +637,7 @@ def case_sound(cv, folder):
 
 
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
-         ("retries", case_retries), ("kill", case_kill), ("exited", case_exited), ("find", case_find),
+         ("retries", case_retries), ("kill", case_kill), ("exited", case_exited), ("find", case_find), ("ask-shot", case_ask_shot),
          ("bars", case_bars), ("column", case_column), ("samples", case_samples), ("until", case_until),
          ("late", case_late), ("watchdog", case_watchdog), ("areas", case_areas),
          ("check", case_check), ("sound", case_sound)]
