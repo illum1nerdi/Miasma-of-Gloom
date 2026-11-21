@@ -599,6 +599,8 @@ def tests():
     t.append(scenario("status-names-es", *eu, "--set", "game_language=5"))
     for i, g in enumerate(gpus()):
         t.append(scenario("gpu", "--set", f"gpu={g}", test=f"gpu-{i + 1}"))
+        # and the European release's new game played on it: its courtyard drawn, Hector walking
+        t.append(scenario("gpu-eu", *eu, "--set", f"gpu={g}", test=f"gpu-{i + 1}-eu", needs=["eu"]))
     d = discs()
     pkg = package()
     pkgs = str(pkg) if pkg else "<package>"

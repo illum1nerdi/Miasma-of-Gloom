@@ -1,0 +1,31 @@
+{
+ "name": "gpu-eu",
+ "after": "newgame.json",
+ "release": "eu",
+ "note": "The graphics card chosen plays the European release: --release eu --set gpu=<name> (each card the launcher lists, CastlevaniaLauncher --list-gpus): the log's one D3D12 adapter line names that card, the new game reaches the first courtyard drawn (not flat), and Hector walks its first leg toward the door (over 400 units at more than 20 frames a second). A world frozen after the start (the pause menu up) fails the walk.",
+ "steps": [
+  {
+   "press": "0f:wait:30f",
+   "shot": "courtyard",
+   "note": "the European release's new game in the first courtyard, drawn by the card chosen (the log's one adapter line)",
+   "expect": [
+    "len(found(runlog, r'^D3D12 adapter: ')) == 1",
+    "settings.gpu != '' and found(runlog, r'^D3D12 adapter: ')[0].startswith('D3D12 adapter: ' + settings.gpu)",
+    "release == 'eu'",
+    "map == 5 and room == 1 and player.active",
+    "not screen.flat"
+   ]
+  },
+  {
+   "press": "0:walk=-5165/-4876/120:8000",
+   "shot": "walked",
+   "note": "Hector walks the courtyard's first leg toward its door (door-arrows.json's): the world runs on that card",
+   "expect": [
+    "map == 5 and room == 1",
+    "abs(player.pos[0] - prev.player.pos[0]) + abs(player.pos[2] - prev.player.pos[2]) > 400",
+    "step.fps > 20",
+    "not screen.flat"
+   ]
+  }
+ ]
+}
