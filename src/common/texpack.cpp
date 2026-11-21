@@ -125,6 +125,59 @@ uint64_t TextureHash(const std::vector<uint8_t>& idx, uint32_t w, uint32_t h, bo
     return XXH3_64bits_digest(&st);
 }
 
+// A path as UTF-8, whatever its folders are called: on Windows from its UTF-16 names (an unpaired surrogate, which
+// NTFS allows, as WTF-8 has it, so no two names give one string), on Linux its bytes as they are. Never the code
+// page's narrow form (path::string() on Windows), which throws for a name the code page cannot hold (a folder named in
+// Chinese on code page 1252; through 1.15's test builds that ended the game): every log line, sort key and name read
+// here goes through this; the files themselves are opened by their native paths
+std::string Utf8(const fs::path& p) {
+#ifdef _WIN32
+    const std::wstring& w = p.native();
+    std::string s;
+    s.reserve(w.size());
+    for (size_t i = 0; i < w.size(); i++) {
+        uint32_t c = w[i];
+        if (c >= 0xD800 && c < 0xDC00 && i + 1 < w.size() && w[i + 1] >= 0xDC00 && w[i + 1] < 0xE000)
+            c = 0x10000 + ((c - 0xD800) << 10) + (uint32_t(w[++i]) - 0xDC00);
+        if (c < 0x80) {
+            s += char(c);
+        } else if (c < 0x800) {
+            s += char(0xC0 | c >> 6);
+            s += char(0x80 | (c & 0x3F));
+        } else if (c < 0x10000) {
+            s += char(0xE0 | c >> 12);
+            s += char(0x80 | (c >> 6 & 0x3F));
+            s += char(0x80 | (c & 0x3F));
+        } else {
+            s += char(0xF0 | c >> 18);
+            s += char(0x80 | (c >> 12 & 0x3F));
+            s += char(0x80 | (c >> 6 & 0x3F));
+            s += char(0x80 | (c & 0x3F));
+        }
+    }
+    return s;
+#else
+    return p.native();
+#endif
+}
+
+// a path written as UTF-8 (a material manifest's map, CV_TEXTURES on Linux), never through the code page
+fs::path FromUtf8(const std::string& s) {
+#ifdef _WIN32
+    if (s.empty()) return {};
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0);
+    std::wstring w(size_t(n > 0 ? n : 0), L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), w.data(), n);
+    return fs::path(w);
+#else
+    return fs::path(s);
+#endif
+}
+
+// ASCII letters only, the same on every system and locale (bytes of UTF-8 above 0x7F kept as they are)
+char AsciiUpper(char c) { return c >= 'a' && c <= 'z' ? char(c - 'a' + 'A') : c; }
+char AsciiLower(char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; }
+
 uint64_t PaletteHash(const uint32_t* palette, uint32_t n) {
     uint32_t gs[256];
     for (uint32_t i = 0; i < n; i++) {
@@ -350,18 +403,36 @@ public:
             on_ = on;
             epoch_++;
             LOGR("texpack: switched %s", on ? "on" : "off");
-            if (on && !indexing_.exchange(true)) std::thread([this] { Index(); }).detach();
+            if (on && !indexing_.exchange(true)) {
+                try {
+                    std::thread([this] { Index(); }).detach();
+                } catch (const std::exception& e) {  // no thread to be had: tried again at the next switch
+                    indexing_ = false;
+                    LOGW("texpack: the pack's pictures not indexed (%s)", e.what());
+                }
+            }
         }
         return epoch_ + (ready_ ? 1u : 0u);
     }
 
 private:
-    // Of the pictures with one name, the one drawn: any other folder's before the HD extras' (a folder named
-    // CastlevaniaCOD-PC-HD-extras anywhere in its path, the port's own pictures of what packs lack, some of its
-    // folders made for one pack holding what another has: a pack's own picture is drawn wherever it has one, whatever
-    // folders of the extras a player left in), then CV_TEXTURES' earlier folder before a later one, then by path, its
-    // folders' names compared as NTFS lists them (letters as capitals), so the choice is the same on Windows and on
-    // Linux, whose folders list in no order
+    // Of the pictures with one name, the one drawn: any other folder's before the HD extras' (the port's own pictures
+    // of what packs lack, some of its folders made for one pack holding what another has: a pack's own picture is
+    // drawn wherever it has one, whatever folders of the extras a player left in), then CV_TEXTURES' earlier folder
+    // before a later one, then by path, its folders' names compared as NTFS lists them (letters as capitals), so the
+    // choice is the same on Windows and on Linux, whose folders list in no order.
+    //
+    // The HD extras' picture: one with a folder named CastlevaniaCOD-PC-HD-extras on its path, the whole name and
+    // nothing else (ASCII letters in either case), anywhere from the drive down: in the textures folder (or a
+    // CV_TEXTURES folder), or the textures (or CV_TEXTURES) folder itself or a folder it is in, so CV_TEXTURES naming a
+    // folder inside the extras is the extras too. A folder whose name only contains it (My-CastlevaniaCOD-PC-HD-
+    // extras-remake) is another pack's.
+    //
+    // The order is by each name's UTF-8 (Utf8: the same bytes for the same name on both systems, whatever the code
+    // page), its ASCII letters as capitals (AsciiUpper; the locale plays no part), compared byte by byte as unsigned,
+    // so any other character, accented or not Latin, sorts by its Unicode code point after every ASCII one and is not
+    // folded (É and é are two names here, where NTFS folds them: only the order between two such names of one
+    // picture can differ from Explorer's, never between Windows and Linux); the exact path last
     struct Rank {
         bool extras = false;
         size_t folder = 0;
@@ -372,26 +443,46 @@ private:
             return order != o.order ? order < o.order : path < o.path;
         }
     };
+    static bool ExtrasFolder(const std::string& utf8) {
+        static constexpr char kName[] = "castlevaniacod-pc-hd-extras";
+        if (utf8.size() != sizeof(kName) - 1) return false;
+        for (size_t i = 0; i < utf8.size(); i++)
+            if (AsciiLower(utf8[i]) != kName[i]) return false;
+        return true;
+    }
     static Rank RankOf(const fs::path& root, size_t folder, const fs::path& file) {
-        auto lower = [](std::string s) {
-            std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-            return s;
-        };
         Rank r;
         r.folder = folder;
+        std::error_code ec;
+        fs::path whole = fs::absolute(root, ec);
+        for (const fs::path& part : (ec ? root : whole).lexically_normal()) r.extras = r.extras || ExtrasFolder(Utf8(part));
         fs::path rel = file.lexically_relative(root);
-        r.path = rel.generic_string();
-        r.extras = lower(root.filename().string()).find("castlevaniacod-pc-hd-extras") != std::string::npos;
+        size_t parts = size_t(std::distance(rel.begin(), rel.end()));
+        size_t n = 0;
         for (const fs::path& part : rel) {
-            std::string s = part.string();
-            r.extras = r.extras || lower(s).find("castlevaniacod-pc-hd-extras") != std::string::npos;
-            std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return char(std::toupper(c)); });
+            std::string s = Utf8(part);
+            if (++n < parts) r.extras = r.extras || ExtrasFolder(s);  // a folder, not the picture's own name
+            r.path += (r.path.empty() ? "" : "/") + s;
+            std::transform(s.begin(), s.end(), s.begin(), AsciiUpper);
             r.order += s + '\x01';  // under any character of a name: a folder's own entries before a longer name's
         }
         return r;
     }
 
+    // the startup's index, and the one a thread of its own makes when the pack is first switched on while the game
+    // runs: nothing it meets may end the game (an exception left on that thread would), the pack left without its
+    // pictures at worst
     void Index() {
+        try {
+            IndexPictures();
+        } catch (const std::exception& e) {
+            LOGW("texpack: the pack's pictures not indexed (%s); the game's own textures are drawn", e.what());
+        } catch (...) {
+            LOGW("texpack: the pack's pictures not indexed; the game's own textures are drawn");
+        }
+    }
+
+    void IndexPictures() {
         std::string dirs;
         std::vector<fs::path> manifests;
         struct Found {
@@ -406,29 +497,34 @@ private:
             std::error_code ec;
             for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
                 if (!it->is_regular_file(ec)) continue;
-                if (it->path().filename() == "manifest.json" && it->path().parent_path().filename() == "materials") {
-                    manifests.push_back(it->path());
-                    continue;
+                // a file that cannot be read as a picture's name or ranked: left out, said once, never the end
+                try {
+                    if (it->path().filename() == "manifest.json" && it->path().parent_path().filename() == "materials") {
+                        manifests.push_back(it->path());
+                        continue;
+                    }
+                    std::string ext = Utf8(it->path().extension());
+                    std::transform(ext.begin(), ext.end(), ext.begin(), AsciiLower);
+                    if (ext != ".png" && ext != ".dds") continue;
+                    // texture-palette-bits, no region
+                    std::string name = Utf8(it->path().stem());
+                    unsigned long long t = 0, p = 0;
+                    unsigned bits = 0;
+                    char tail = 0;
+                    if (std::sscanf(name.c_str(), "%llx-%llx-%8x%c", &t, &p, &bits, &tail) != 3) continue;
+                    uint32_t psm = bits & 0x3F;
+                    if (psm != 0x13 && psm != 0x14) continue;  // PSMT8, PSMT4
+                    Rank rank = RankOf(dir, f, it->path());
+                    bool extras = rank.extras;
+                    auto [at, added] = found.try_emplace(Key{t, p}, Found{rank, it->path(), extras});
+                    if (added) continue;
+                    at->second.extras_too |= extras;
+                    if (rank < at->second.rank) at->second.rank = std::move(rank), at->second.file = it->path();
+                } catch (const std::exception& e) {
+                    LOGW("texpack: %s left out (%s)", Utf8(it->path()).c_str(), e.what());
                 }
-                std::string ext = it->path().extension().string();
-                std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-                if (ext != ".png" && ext != ".dds") continue;
-                // texture-palette-bits, no region
-                std::string name = it->path().stem().string();
-                unsigned long long t = 0, p = 0;
-                unsigned bits = 0;
-                char tail = 0;
-                if (std::sscanf(name.c_str(), "%llx-%llx-%8x%c", &t, &p, &bits, &tail) != 3) continue;
-                uint32_t psm = bits & 0x3F;
-                if (psm != 0x13 && psm != 0x14) continue;  // PSMT8, PSMT4
-                Rank rank = RankOf(dir, f, it->path());
-                bool extras = rank.extras;
-                auto [at, added] = found.try_emplace(Key{t, p}, Found{rank, it->path(), extras});
-                if (added) continue;
-                at->second.extras_too |= extras;
-                if (rank < at->second.rank) at->second.rank = std::move(rank), at->second.file = it->path();
             }
-            dirs += (dirs.empty() ? "" : "; ") + dir.string();
+            dirs += (dirs.empty() ? "" : "; ") + Utf8(dir);
         }
         if (dirs.empty()) return;
         size_t beaten = 0;  // names the HD extras have a picture of and another folder too
@@ -445,7 +541,13 @@ private:
         material_of_.assign(files_.size(), -1);
         static const bool off = std::getenv("CV_MATERIALS") && std::string(std::getenv("CV_MATERIALS")) == "0";
         if (g_texture_pack_materials && !off)
-            for (const fs::path& m : manifests) ReadManifest(m);
+            for (const fs::path& m : manifests) {
+                try {
+                    ReadManifest(m);
+                } catch (const std::exception& e) {
+                    LOGW("texpack: %s left out (%s)", Utf8(m).c_str(), e.what());
+                }
+            }
         unsigned n = std::clamp(std::thread::hardware_concurrency() / 2, 2u, 6u);
         for (unsigned i = 0; i < n; i++) std::thread([this] { Work(); }).detach();
         ready_ = true;
@@ -521,7 +623,7 @@ public:
                 if (Observing2())
                     LOGR("texpack bind: %d.%d epoch %u load %u %016llx-%016llx %s %ux%u at %ux%u%s", room >> 8,
                          room & 255, epoch, loads_, (unsigned long long)u.key.texture, (unsigned long long)u.key.palette,
-                         pack ? files_[size_t(u.id - 1)].filename().string().c_str() : "the port's own", u.size.raw_w,
+                         pack ? Utf8(files_[size_t(u.id - 1)].filename()).c_str() : "the port's own", u.size.raw_w,
                          u.size.raw_h, u.size.w, u.size.h, fresh ? " (handed over now)" : "");
             }
         }
@@ -537,7 +639,7 @@ public:
                 w.draws++;
                 w.bound += u.bound;
                 w.matched |= pack;
-                if (pack) w.picture = files_[size_t(u.id - 1)].filename().string();
+                if (pack) w.picture = Utf8(files_[size_t(u.id - 1)].filename());
                 if (u.bound) w.size = u.size;
             }
         }
@@ -635,8 +737,8 @@ public:
         }
         // CV_TEXPACK_TRACE: every picture handed over, not only the first ones
         static const bool trace = std::getenv("CV_TEXPACK_TRACE") != nullptr;
-        if (trace) LOGR("texpack: %s at %ux%u", files_[size_t(id - 1)].filename().string().c_str(), e.pixels->width, e.pixels->height);
-        else LOG_FIRST(40, "texpack: %s at %ux%u", files_[size_t(id - 1)].filename().string().c_str(), e.pixels->width, e.pixels->height);
+        if (trace) LOGR("texpack: %s at %ux%u", Utf8(files_[size_t(id - 1)].filename()).c_str(), e.pixels->width, e.pixels->height);
+        else LOG_FIRST(40, "texpack: %s at %ux%u", Utf8(files_[size_t(id - 1)].filename()).c_str(), e.pixels->width, e.pixels->height);
         return std::move(e.pixels);
     }
 
@@ -676,16 +778,16 @@ private:
         std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
         Json root;
         if (!JsonReader(text).Read(root) || root.kind != Json::kObject) {
-            LOGW("texpack: %s is not a material manifest", file.string().c_str());
+            LOGW("texpack: %s is not a material manifest", Utf8(file).c_str());
             return;
         }
         if (root.Str("schema") != "pcsx2-material-replacements-v1") {
-            LOGW("texpack: %s has schema %s, not pcsx2-material-replacements-v1", file.string().c_str(),
+            LOGW("texpack: %s has schema %s, not pcsx2-material-replacements-v1", Utf8(file).c_str(),
                  root.Str("schema").c_str());
             return;
         }
         if (const Json* on = root.Get("enabled"); on && on->kind == Json::kBool && !on->number) {
-            LOGR("texpack: %s has its materials turned off", file.string().c_str());
+            LOGR("texpack: %s has its materials turned off", Utf8(file).c_str());
             return;
         }
         const Json* list = root.Get("materials");
@@ -699,9 +801,9 @@ private:
             if (!maps) continue;
             // a map's path is the manifest folder's, never above it
             auto map = [&](const char* key) {
-                std::string rel = maps->Str(key);
-                fs::path path = (file.parent_path() / fs::path(rel)).lexically_normal();
-                bool inside = !rel.empty() && rel.find("..") == std::string::npos && fs::path(rel).is_relative();
+                std::string rel = maps->Str(key);  // UTF-8, as JSON is
+                fs::path path = (file.parent_path() / FromUtf8(rel)).lexically_normal();
+                bool inside = !rel.empty() && rel.find("..") == std::string::npos && FromUtf8(rel).is_relative();
                 std::error_code ec;
                 return inside && fs::is_regular_file(path, ec) ? path : fs::path();
             };
@@ -748,7 +850,7 @@ private:
             }
         }
         LOGR("texpack: %zu materials in %s, %zu for pictures of the pack, %zu of them with height maps%s", listed,
-             file.string().c_str(), matched, heights,
+             Utf8(file).c_str(), matched, heights,
              missing ? (", " + std::to_string(missing) + " without both maps").c_str() : "");
     }
 
@@ -776,7 +878,7 @@ private:
         uint64_t seen = XXH3_64bits(guest, gpu::LevelSize(d, 0)) ^ (palette ? XXH3_64bits(palette, 1024) * 31 : 0) ^
                         (uint64_t(d.format) << 56 | uint64_t(d.width) << 32 | d.height);
         std::string what;
-        if (id) what = "picture " + files_[size_t(id - 1)].filename().string();
+        if (id) what = "picture " + Utf8(files_[size_t(id - 1)].filename());
         else if (!palette) what = "not looked for";
         else {
             char name[48];
@@ -877,7 +979,7 @@ private:
             c.w = d.width;
             c.h = d.height;
             if (id) {
-                c.picture = files_[size_t(id - 1)].filename().string();
+                c.picture = Utf8(files_[size_t(id - 1)].filename());
                 c.material = material_of_.size() > id - 1 && material_of_[size_t(id - 1)] >= 0;
             }
             it = census_index_.emplace(tried, int(census_list_.size())).first;
@@ -931,7 +1033,7 @@ private:
         std::error_code ec;
         fs::create_directories(file.parent_path(), ec);
 #ifndef _WIN32
-        if (!linuximage::WritePng(file, bgra.data(), w, h, w * 4)) LOGW("texpack: %s not written", file.string().c_str());
+        if (!linuximage::WritePng(file, bgra.data(), w, h, w * 4)) LOGW("texpack: %s not written", Utf8(file).c_str());
     }
 #else
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -950,7 +1052,7 @@ private:
                   fmt == GUID_WICPixelFormat32bppBGRA &&
                   SUCCEEDED(frame->WritePixels(h, w * 4, UINT(bgra.size()), const_cast<BYTE*>(bgra.data()))) &&
                   SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit());
-        if (!ok) LOGW("texpack: %s not written", file.string().c_str());
+        if (!ok) LOGW("texpack: %s not written", Utf8(file).c_str());
         frame.Reset();
         enc.Reset();
         stream.Reset();
@@ -972,11 +1074,19 @@ private:
     static std::vector<fs::path> Folders() {
         std::error_code ec;
         std::vector<fs::path> dirs;
+        // read as the system holds it: on Windows its UTF-16 (the narrow getenv would make a name outside the code
+        // page into question marks), on Linux its bytes
+#ifdef _WIN32
+        if (const wchar_t* list = _wgetenv(L"CV_TEXTURES")) {
+            std::wstring s = list;
+#else
         if (const char* list = std::getenv("CV_TEXTURES")) {
             std::string s = list;
+#endif
             for (size_t at = 0; at <= s.size();) {
                 size_t end = std::min(s.find(';', at), s.size());
-                if (end > at && fs::is_directory(s.substr(at, end - at), ec)) dirs.emplace_back(s.substr(at, end - at));
+                fs::path dir(s.substr(at, end - at));
+                if (end > at && fs::is_directory(dir, ec)) dirs.push_back(std::move(dir));
                 at = end + 1;
             }
             return dirs;
@@ -1008,9 +1118,16 @@ private:
                 queue_.pop_front();
             }
             uint32_t raw_w = 0, raw_h = 0;
-            std::shared_ptr<gpu::Replacement> r = Load(codec, files_[i], raw_w, raw_h);
-            if (!r) LOGW("texpack: %s does not load", files_[i].filename().string().c_str());
-            if (r && material_of_[i] >= 0) {
+            std::shared_ptr<gpu::Replacement> r;
+            // a picture that cannot be opened is drawn as the game's own (Failed), never the end of the game
+            try {
+                r = Load(codec, files_[i], raw_w, raw_h);
+            } catch (const std::exception& e) {
+                LOGW("texpack: %s (%s)", Utf8(files_[i].filename()).c_str(), e.what());
+                r = nullptr;
+            }
+            if (!r) LOGW("texpack: %s does not load", Utf8(files_[i].filename()).c_str());
+            if (r && material_of_[i] >= 0) try {
                 const MaterialEntry& e = materials_[size_t(material_of_[i])];
                 auto m = std::make_shared<gpu::Material>();
                 bool ok = LoadPicture(codec, e.normal, false, m->normal) && LoadPicture(codec, e.orm, false, m->orm);
@@ -1024,16 +1141,18 @@ private:
                             m->params[2][3] = -std::abs(m->params[2][3]);
                         else
                             LOGW("texpack: %s does not load at its ORM map's size; its occlusion is read as the depth",
-                                 e.height.filename().string().c_str());
+                                 Utf8(e.height.filename()).c_str());
                     }
                     r->material = std::move(m);
                     mapped_.fetch_add(1, std::memory_order_relaxed);
                     static std::atomic<int> logged{0};
                     if (logged.fetch_add(1) < 8)
-                        LOGR("texpack: %s with its material maps", files_[i].filename().string().c_str());
+                        LOGR("texpack: %s with its material maps", Utf8(files_[i].filename()).c_str());
                 } else {
-                    LOGW("texpack: the material maps of %s do not load", files_[i].filename().string().c_str());
+                    LOGW("texpack: the material maps of %s do not load", Utf8(files_[i].filename()).c_str());
                 }
+            } catch (const std::exception& e) {  // the picture without its material maps
+                LOGW("texpack: the material maps of %s do not load (%s)", Utf8(files_[i].filename()).c_str(), e.what());
             }
             std::lock_guard lock(m_);
             state_[i].pixels = std::move(r);
@@ -1128,7 +1247,7 @@ private:
         h = ch;
         return true;
 #else
-        std::string ext = file.extension().string();
+        std::string ext = Utf8(file.extension());
         std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
         if (ext == ".dds") {
             std::ifstream f(file, std::ios::binary);
@@ -1193,7 +1312,7 @@ public:
             std::lock_guard lock(obs_m_);
             char b[768];
             std::string name = scope_.largest.id && scope_.largest.id != kOwnButtons && scope_.largest.id <= files_.size()
-                                   ? files_[size_t(scope_.largest.id - 1)].filename().string()
+                                   ? Utf8(files_[size_t(scope_.largest.id - 1)].filename())
                                    : std::string();
             std::snprintf(b, sizeof(b),
                           ",\"epoch\":%u,\"loading\":%d,\"room\":{\"map\":%d,\"room\":%d,\"epoch\":%u,\"load\":%u,"

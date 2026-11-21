@@ -379,6 +379,11 @@ def tests():
         scenario("texpack-live-on", "--set", "texture_pack=false", needs=["textures"]),
         # 1.15: a pack's own picture before the HD extras' of the same name, whatever order the folders list in
         scenario("texpack-extras"),
+        # 1.15: a pack in a folder named outside the Windows code page (the game ended), at the start and switched on
+        # while playing; a folder only named like the extras; CV_TEXTURES naming a folder inside the extras
+        scenario("texpack-names"),
+        scenario("texpack-names-live"),
+        scenario("texpack-extras-nested"),
         # 1.9.1: the save room's grille drawn with the pack (its near-transparent texels no longer pass the alpha test)
         scenario("save-grille", needs=["textures"]),
         scenario("save-grille", *eu, "--set", "game_language=1", test="save-grille-eu", needs=["eu", "textures"]),

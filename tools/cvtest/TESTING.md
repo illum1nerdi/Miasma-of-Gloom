@@ -66,7 +66,10 @@
   one in place of one with the same name in a later one: pictures tried out beside a pack without changing it. A
   picture in a `CastlevaniaCOD-PC-HD-extras` folder gives way to any other of the same name, wherever it is (the
   extras fill what a pack lacks, never its own art), and of two others the first by path is drawn, the same on
-  Windows and Linux (`texpack-extras`).
+  Windows and Linux (`texpack-extras`). The extras' folder is one named exactly that, anywhere on the picture's
+  path, the `CV_TEXTURES` folder's own path included (`texpack-extras-nested`); a folder only containing the
+  name is a pack's. Folder names outside the Windows code page are read as they are (`texpack-names`,
+  `texpack-names-live`; a scenario's `fixture` makes such a folder for its run, `{fixture}` in its env).
   `CV_TEXPACK_BINDS=1` has the telemetry's `texpack` say which textures the room's 3D draws drew since it
   loaded, how many of them the pack matched and how many the renderer drew with its picture (`room`), and the largest
   picture bound and at what size; `CV_TEXPACK_WATCH=<name>=<texture>-<palette>,...` follows those textures by name

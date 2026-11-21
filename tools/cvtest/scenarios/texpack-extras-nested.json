@@ -1,0 +1,40 @@
+{
+  "name": "texpack-extras-nested",
+  "note": "CV_TEXTURES naming a folder inside the HD extras (its gaps), listed before a pack's folder: still the extras' (texpack.cpp Rank: a folder named CastlevaniaCOD-PC-HD-extras on the CV_TEXTURES folder's own path counts), so the pack's picture is drawn where both have one, although CV_TEXTURES' earlier folder wins between two packs. Before 1.15 only the folder's own name was looked at: the extras' magenta logo was drawn. The backdrop, which the extras alone have, theirs.",
+  "env": {
+    "CV_TEXTURES": "{repo}/tools/cvtest/probe-extras/CastlevaniaCOD-PC-HD-extras/gaps;{repo}/tools/cvtest/probe-extras/SLUS-21168",
+    "CV_TEXPACK_TRACE": "1"
+  },
+  "steps": [
+    {
+      "press": "0:wait:11000",
+      "expect": [
+        "not player.active"
+      ],
+      "judge": false
+    },
+    {
+      "until": "frame >= 640",
+      "timeout": 60,
+      "shot": "title",
+      "judge": false,
+      "tint": {
+        "logo": [
+          0.2,
+          0.18,
+          0.8,
+          0.5
+        ]
+      },
+      "note": "the logo in the pack's green",
+      "expect": [
+        "found(runlog, 'texpack: 2 pictures')",
+        "found(runlog, r'texpack: b0f0108366aad095-5623c99b0b0ecf41-00006653\\.png at 4x4')",
+        "not found(runlog, r'texpack: b0f0108366aad095-5623c99b0b0ecf41-00006653\\.png at 8x8')",
+        "found(runlog, r'texpack: b6b4a1f431c15313-b014ec40749e17ab-00006653\\.png at 8x8')",
+        "found(runlog, 'texpack: 1 of the HD extras')",
+        "screen.tint.logo > 40"
+      ]
+    }
+  ]
+}

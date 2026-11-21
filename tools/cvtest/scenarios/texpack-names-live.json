@@ -1,0 +1,92 @@
+{
+  "name": "texpack-names-live",
+  "note": "texpack-names' fixture with the pack switched on while the game runs (texture_pack false at the start, then the live set=texture_pack=true at the title): the pictures are indexed on a thread of their own (texpack.cpp Epoch), where in 1.15's first builds the folder named 城堡 ended the game on Windows (an exception on that thread). Then the same choices as at a start: both green, the pack's pictures handed over and never the extras'. the run's fixture (made by pathlib from tools/cvtest/probe-extras' made-up pictures) is two CV_TEXTURES folders: main has the title logo's name in a folder named 城堡 (green, 4x4; beside it 説明.png, a picture whose own name is outside the code page, no pack's name) and in CastlevaniaCOD-PC-HD-extras (magenta, 8x8), with the misty backdrop's there too (magenta, 8x8); the second, a folder named ルート, has the backdrop's in My-CastlevaniaCOD-PC-HD-extras-remake (green, 4x4), a pack's folder only named like the extras. ",
+  "fixture": {
+    "main/城堡/SLUS-21168/b0f0108366aad095-5623c99b0b0ecf41-00006653.png": "probe-extras/SLUS-21168/replacements/b0f0108366aad095-5623c99b0b0ecf41-00006653.png",
+    "main/城堡/説明.png": "probe-extras/SLUS-21168/replacements/b0f0108366aad095-5623c99b0b0ecf41-00006653.png",
+    "main/CastlevaniaCOD-PC-HD-extras/gaps/b0f0108366aad095-5623c99b0b0ecf41-00006653.png": "probe-extras/CastlevaniaCOD-PC-HD-extras/gaps/b0f0108366aad095-5623c99b0b0ecf41-00006653.png",
+    "main/CastlevaniaCOD-PC-HD-extras/gaps/b6b4a1f431c15313-b014ec40749e17ab-00006653.png": "probe-extras/CastlevaniaCOD-PC-HD-extras/gaps/b0f0108366aad095-5623c99b0b0ecf41-00006653.png",
+    "ルート/My-CastlevaniaCOD-PC-HD-extras-remake/b6b4a1f431c15313-b014ec40749e17ab-00006653.png": "probe-extras/SLUS-21168/replacements/b0f0108366aad095-5623c99b0b0ecf41-00006653.png"
+  },
+  "settings": {
+    "texture_pack": false
+  },
+  "env": {
+    "CV_TEXTURES": "{fixture}/main;{fixture}/ルート",
+    "CV_TEXPACK_TRACE": "1"
+  },
+  "steps": [
+    {
+      "press": "0:wait:11000",
+      "expect": [
+        "not player.active"
+      ],
+      "judge": false
+    },
+    {
+      "until": "frame >= 640",
+      "timeout": 60,
+      "shot": "off",
+      "judge": false,
+      "tint": {
+        "logo": [
+          0.2,
+          0.18,
+          0.8,
+          0.5
+        ],
+        "backdrop": [
+          0.01,
+          0.62,
+          0.25,
+          0.95
+        ]
+      },
+      "note": "the game's own title, the pack not indexed",
+      "expect": [
+        "not texpack.on and not texpack.ready",
+        "not found(runlog, r'texpack: \\d+ pictures')"
+      ]
+    },
+    {
+      "press": "0:set=texture_pack=true,0:wait:500",
+      "judge": false,
+      "expect": [
+        "texpack.on"
+      ]
+    },
+    {
+      "until": "texpack.ready and frame >= 900",
+      "timeout": 60,
+      "shot": "on",
+      "judge": false,
+      "tint": {
+        "logo": [
+          0.2,
+          0.18,
+          0.8,
+          0.5
+        ],
+        "backdrop": [
+          0.01,
+          0.62,
+          0.25,
+          0.95
+        ]
+      },
+      "note": "switched on: the logo and the backdrop in the packs' green",
+      "expect": [
+        "found(runlog, 'texpack: switched on')",
+        "found(runlog, 'texpack: 2 pictures')",
+        "found(runlog, r'texpack: b0f0108366aad095-5623c99b0b0ecf41-00006653\\.png at 4x4')",
+        "not found(runlog, r'texpack: b0f0108366aad095-5623c99b0b0ecf41-00006653\\.png at 8x8')",
+        "found(runlog, r'texpack: b6b4a1f431c15313-b014ec40749e17ab-00006653\\.png at 4x4')",
+        "not found(runlog, r'texpack: b6b4a1f431c15313-b014ec40749e17ab-00006653\\.png at 8x8')",
+        "found(runlog, 'texpack: 2 of the HD extras')",
+        "screen.tint.logo > 40",
+        "screen.tint.backdrop > 40",
+        "screen.tint.logo - shots['off'].tint.logo > 40"
+      ]
+    }
+  ]
+}

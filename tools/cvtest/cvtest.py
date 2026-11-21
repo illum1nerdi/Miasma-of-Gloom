@@ -17,6 +17,9 @@ A scenario is JSON:
    "env": {"CV_RUMBLE_TRACE": "1", ...},  optional: the game's environment besides (XBE_VIRTUAL_PAD=1: the presses go
                                           to a virtual controller the game reads through SDL, src/common/keyboard.cpp;
                                           {repo} in a value: this repository's folder)
+   "fixture": {"<path>": "<file>", ...}, optional: a folder made for the run, those files of tools/cvtest at those
+                                          paths in it (make_fixture: names a repository holds badly); {fixture} in an
+                                          env value is that folder
    "platforms": ["linux"],                optional: where it runs (windows, linux); elsewhere it is skipped
    "needs": ["textures"],                 optional: skipped without an HD texture pack in the textures folder the
                                           game finds (this repository's); "env:<VARIABLE>" without that folder named
@@ -1026,7 +1029,9 @@ class Game:
         env = dict(os.environ if env is None else env, CV_PAD_LIVE=str(self.live))
         env["XBE_NO_PADS"] = "1"  # a controller plugged into the PC left out: the run's presses alone
         env["XBE_BACKGROUND"] = "1"  # its windows behind the others, never taking the focus from whoever uses the PC
-        env.update({k: v.replace("{repo}", str(REPO)) for k, v in scenario.get("env", {}).items()})  # {repo}: this repository
+        # {repo}: this repository; {fixture}: the run's fixture folder (make_fixture)
+        env.update({k: v.replace("{repo}", str(REPO)).replace("{fixture}", str(folder.parent / "fixture"))
+                    for k, v in scenario.get("env", {}).items()})
         self.menu_state = folder / "menu-state.json"  # where the settings menu's controls are (src/common/menu.cpp)
         env["CV_MENU_STATE"] = str(self.menu_state)
         if LINUX and WAYLAND:
@@ -1669,6 +1674,16 @@ def skipped(scenario, install=None):
     return None
 
 
+def make_fixture(scenario, folder):
+    """"fixture": {"<path in the run's fixture folder>": "<a file of tools/cvtest>", ...}: a folder made for the run
+    from the repository's own files, under names a repository holds badly (a folder named outside the Windows code
+    page, made here by pathlib alike on Windows and Linux); {fixture} in an env value is that folder"""
+    for dest, src in scenario.get("fixture", {}).items():
+        to = folder / dest
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(Path(__file__).resolve().parent / src, to)
+
+
 def end_game(game, results, clean_exit=False):
     """the game closed; an end row in results (and True) when it left crash dumps (failed), was killed for not
     closing or ended with another code than 0 (failed where clean_exit, the test being about the game closing, a
@@ -1708,6 +1723,7 @@ def run(scenario_path, build, keep, judge_model=None, review=None, overrides=Non
         print(f"{name}: skipped, {why}")
         return True
     out = REPO / "out" / "test" / f"{'install-' if install else ''}{name}-{time.strftime('%Y%m%d-%H%M%S')}"
+    make_fixture(scenario, out / "fixture")
     game = Game(build, install or out / "game", scenario, installed=bool(install), env=env)
     shots = out / "shots"
     shots.mkdir(parents=True)
