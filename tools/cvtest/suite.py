@@ -1051,6 +1051,49 @@ def command(test):
     return test["cmd"] + (cvtest_args() if test.get("scenario") else [])
 
 
+# Linux's sound: in WSL the VM stops when nothing runs in it and starts again with the next wsl call, and WSLg's sound
+# server (its socket, PULSE_SERVER unix:/mnt/wslg/PulseServer) comes some seconds after the start: a game started
+# before it plays with no sound. A run waits for it before its first test, SOUND_WAIT seconds at most
+SOUND_WAIT = 60
+
+
+def sound_socket():
+    """the sound server's socket a Linux run plays through (PULSE_SERVER's unix: path, else WSLg's), or None"""
+    v = os.environ.get("PULSE_SERVER", "")
+    if v.startswith("unix:"):
+        return Path(v[5:])
+    return Path("/mnt/wslg/PulseServer") if Path("/mnt/wslg").is_dir() else None
+
+
+def wait_sound(sock, timeout, poll=0.5):
+    """whether the socket is there, waited for up to timeout seconds"""
+    end = time.monotonic() + timeout
+    while not sock.exists():
+        if time.monotonic() >= end:
+            return False
+        time.sleep(poll)
+    return True
+
+
+def sound_problem():
+    """on Linux, why a run has no real sound (None when it has one): the dummy driver asked for, or the sound server's
+    socket that did not come"""
+    if not LINUX:
+        return None
+    if os.environ.get("SDL_AUDIODRIVER") == "dummy":
+        return "SDL_AUDIODRIVER=dummy, no real sound"
+    sock = sound_socket()
+    if sock is not None and not wait_sound(sock, SOUND_WAIT):
+        return f"no sound server: {sock} did not come within {SOUND_WAIT} s"
+    return None
+
+
+def without_sound(chosen, why):
+    """the results of the tests about sound (area audio) on a run with no real sound: failed, for that reason, unplayed"""
+    return {t["name"]: {"result": "failed", "why": f"environment: {why}", "seconds": 0, "played": "not played"}
+            for t in chosen if "audio" in t["areas"]}
+
+
 def run_test(test, folder):
     """the test's result: passed, failed or skipped, why, its seconds and its report"""
     if test.get("broken"):
@@ -1362,6 +1405,13 @@ def main():
     i = len(results)
     if retry:
         print(f"{i} passed previously in {retry}; retrying {len(chosen) - i}", flush=True)
+    nosound = sound_problem()
+    if nosound:  # said once; the tests about sound fail for it, never pass on no sound
+        print(f"WARNING: {nosound}: the tests about sound fail, unplayed", flush=True)
+        for name, r in without_sound([t for t in chosen if t["name"] not in results], nosound).items():
+            i += 1
+            results[name] = r
+            print(f"  [{i}/{len(chosen)}] {name} ... failed: {r['why']}", flush=True)
     for session, members in plan([t for t in chosen if t["name"] not in results], "--alone" in args):
         if session and len(members) > 1:
             print(f"  session {session}: {', '.join(t['name'] for t in members)} ...", flush=True)
@@ -1381,6 +1431,8 @@ def main():
              f"{round((time.time() - started) / 60)} minutes.", ""]
     if retry:
         lines.extend([f"Passing tests carried forward from {retry}. Each result's log is in full-results.json.", ""])
+    if nosound:
+        lines.extend([f"**No real sound: {nosound}.** The tests about sound failed for it, unplayed.", ""])
     # click retries: clicks on the settings menu a test played again (cvtest warns of each): passed, but a dropped
     # click may be a defect, so they are counted apart
     lines.extend(["| test | result | seconds | click retries | played | why | report |", "|---|---|---|---|---|---|---|"])

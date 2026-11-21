@@ -31,6 +31,8 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
               every tracked file in PATH_AREAS; a changed file chooses its areas' rows, one nobody mapped the release tier
   check       suite.py --check: ready with both platforms' release runs, an old or failed weekly run said loudly but
               not blocking; not ready without a release-tier test, on another commit, package or base, or failed
+  sound       suite.py on Linux: a sound server's socket that comes late is waited for, one that never comes (or the
+              dummy driver) is said and fails the tests about sound, unplayed
 
 --cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
 exit code is 1 if any is a gap. The kill case waits the 8 s cvtest gives a game to close.
@@ -558,11 +560,52 @@ def case_check(cv, folder):
     return None
 
 
+def case_sound(cv, folder):
+    """suite.py on Linux: a sound server's socket that comes a moment after the run starts is waited for; one that never
+    comes (or the dummy driver asked for) is the run's sound problem, and its tests about sound fail for it, unplayed"""
+    import os
+    import threading
+    import time
+    spec = importlib.util.spec_from_file_location("suite_checked3", HERE / "suite.py")
+    suite = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(suite)
+    folder.mkdir(parents=True, exist_ok=True)
+    late = folder / "PulseServer"
+    threading.Timer(0.4, late.write_text, ("",)).start()
+    if not suite.wait_sound(late, 3, poll=0.05):
+        return "a socket that came 0.4 s in was not waited for"
+    t0 = time.monotonic()
+    if suite.wait_sound(folder / "never", 0.3, poll=0.05) or time.monotonic() - t0 > 2:
+        return "a socket that never came was taken, or waited for past the time"
+    saved = dict(os.environ)
+    suite.LINUX, suite.SOUND_WAIT = True, 0.3
+    try:
+        os.environ.pop("SDL_AUDIODRIVER", None)
+        os.environ["PULSE_SERVER"] = f"unix:{folder / 'never'}"
+        why = suite.sound_problem()
+        if not why or "did not come" not in why:
+            return f"a sound server that never came was no problem: {why!r}"
+        os.environ["PULSE_SERVER"] = f"unix:{late}"
+        if suite.sound_problem() is not None:
+            return "a sound server that is there was taken for a problem"
+        os.environ["SDL_AUDIODRIVER"] = "dummy"
+        if not suite.sound_problem():
+            return "the dummy driver was taken for real sound"
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+    rows = [{"name": "newgame", "areas": ("boot", "movies", "audio")}, {"name": "lockon", "areas": ("lockon",)}]
+    got = suite.without_sound(rows, "no sound server")
+    if set(got) != {"newgame"} or got["newgame"]["result"] != "failed" or "environment" not in got["newgame"]["why"]:
+        return f"the tests about sound were not failed for the environment alone: {got}"
+    return None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
          ("retries", case_retries), ("kill", case_kill), ("exited", case_exited), ("find", case_find),
          ("bars", case_bars), ("column", case_column), ("samples", case_samples), ("until", case_until),
          ("late", case_late), ("watchdog", case_watchdog), ("areas", case_areas),
-         ("check", case_check)]
+         ("check", case_check), ("sound", case_sound)]
 
 
 def main():

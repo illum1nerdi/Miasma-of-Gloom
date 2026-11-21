@@ -13,7 +13,9 @@
   pass. This PC's discs and WSL setup are in `out\test\suite.json` (its format at the top of `suite.py`). A feature
   added gets a test there, with its areas and its tier. `--build <folder>` plays another build than this platform's
   own (a private one: every cvtest run, the graphics cards' listing and the record take it), `--packages <folder>`
-  installs another folder's packages than `out\release`, `--linux-build` is the Linux half's build.
+  installs another folder's packages than `out\release`, `--linux-build` is the Linux half's build. On Linux a run first waits up to a minute for the sound
+  server's socket (WSLg's comes some seconds after WSL starts its VM); without it, or with `SDL_AUDIODRIVER=dummy`,
+  it says so once and in the summary, and fails the tests about sound (area audio) for that reason, unplayed.
 - Tiers. **Smoke** (`runner`, `newgame`, `newgame-eu`): in every focused run. **Release** (`RELEASE_ROWS` in
   `suite.py`, about 30 tests): per release one shared game that boots, plays and touches each headline feature once
   (the sessions `usa` and `eu`), a save of the USA release loaded in the European one, the Brazilian Portuguese
