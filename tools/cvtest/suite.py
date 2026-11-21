@@ -199,6 +199,7 @@ SESSIONS = {
     "usa-2": ["hud-levelup", "buttons-ps2", "vpad", "vpad-ps2", "menu-pad", "sprint", "sprint-stays",
               "speed-door", "door-arrows", "mouse-camera", "boom-balcony", "boom-channel",
               "boom-temple-slope", "boom-warp-pad", "boom-clock", "volume"],
+    "usa-lock": ["lockon-new", "mouse-lockon"],
     "wide": ["filters-pack", "qol", "wide-1610", "lockon"],
     "eu": ["newgame-eu", "texpack-eu", "hud-levelup-eu", "buttons-xbox-eu", "speed-eu", "wide-1610-eu", "moai-off-eu",
            "moai-on-eu", "sprint-eu", "sprint-stays-eu", "shadow-eu", "stick-eu", "vpad-eu",
@@ -206,8 +207,11 @@ SESSIONS = {
            "widescreen-eu"],
     **{f"eu-{code}": [f"{name}-eu-{code}" for name in ("hud-levelup", "buttons-xbox", "speed", "wide-1610", "moai-off",
                                                        "moai-on", "widescreen")] for code, _ in LOCALES},
+    "wide-eu": ["qol-eu", "lockon-eu"],
+    **{f"wide-eu-{code}": [f"qol-eu-{code}", f"lockon-eu-{code}"] for code, _ in LOCALES},
     "ptbr": ["hud-levelup-ptbr", "buttons-xbox-ptbr", "speed-ptbr", "wide-1610-ptbr", "moai-off-ptbr", "moai-on-ptbr",
              "widescreen-ptbr"],
+    "wide-ptbr": ["qol-ptbr", "lockon-ptbr"],
     "pack-off": ["filters-nopack", "texpack-off", "texpack-live-on"],
 }
 

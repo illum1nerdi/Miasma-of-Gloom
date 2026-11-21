@@ -39,15 +39,17 @@ European release in English, the pack on, no translation), with the same scenari
 one environment (two tests wanting a variable apart never share). Each test's expects read the log of the new game and
 its own, never the tests' before it. The sessions: `usa` and `usa-2` (the USA release), `wide` (1600x900), `eu` (the
 European release in English), `eu-de`, `eu-fr`, `eu-es`, `eu-it` and `ptbr` (per language: the level up, the button
-icons, the speed-up, 16:10, the Moai off then on, widescreen last), `pack-off`.
+icons, the speed-up, 16:10, the Moai off then on, widescreen last), `wide-eu`, `wide-eu-de` ... `wide-eu-it`, `wide-ptbr`
+(1600x900: the quality-of-life settings, then the lock-on), `usa-lock` (the lock-on with the new camera, then the
+mouse's), `pack-off`.
 
 Played alone, and why: `ao` (its regions are a new game's view of the courtyard; a session's warp back leaves Hector by
 the fountain, its water scrolling where ao looks for still ground); `dullahan`, `dullahan-eu`, `hud-boss*` (the
 Dullahan's fight, which a game has once); `bot`, `bot-eu`, `first-save` (a fresh game's fight and route are what they
 test); `playtime*` (the first-save route again, with the clock); `sprint-ps2`, `sprint-eu-ps2` (their lock-on by R1
 at the Executioner, whom the sprint before them let out of his wall: in a session they found him no more);
-`mouse-camera-new` (the log's line of the mouse turning the camera comes once a game); the lock-on tests but
-`lockon` (each at the Executioner, once a game); every scenario about the whole run (cvtest's
+`mouse-camera-new`, `mouse-lockon-new` (the log's line of the mouse turning the camera comes once a game, which
+the mouse test before them in a session had); every scenario about the whole run (cvtest's
 `WHOLE_RUN`: a save of its own, timings, a shader cache, telemetry, a memory dump, the vendors' libraries, a live
 folder made late: the save-backed HUD and devil tests, the boom camera's traced tests, `sky-lid`, `pillar-wide`, the
 shader caches, `aa`, `fg`, `rt-memory`, `player-*`); `xinput` and `texpack-drawn*` (an environment that changes the
