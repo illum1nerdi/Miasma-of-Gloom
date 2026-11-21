@@ -29,6 +29,8 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
   watchdog    a scenario's "watchdog" ends an until waiting past it and fails it; a timed-out until says its "why"
   areas       suite.py's areas: every row (both platforms) in one or more of the vocabulary, every area a row's,
               every tracked file in PATH_AREAS; a changed file chooses its areas' rows, one nobody mapped the release tier
+  check       suite.py --check: ready with both platforms' release runs, an old or failed weekly run said loudly but
+              not blocking; not ready without a release-tier test, on another commit, package or base, or failed
 
 --cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
 exit code is 1 if any is a gap. The kill case waits the 8 s cvtest gives a game to close.
@@ -494,10 +496,70 @@ def case_areas(cv, folder):
     return "; ".join(problems) or None
 
 
+def case_check(cv, folder):
+    """suite.py --check: ready with both platforms' release runs on the commits checked out (their release tier in
+    them, what changed counted from the last release, the packages they tested), whatever the weekly runs; not ready
+    when one lacks a release-tier test, ran on another commit or another package; a weekly run older than ten days or
+    failed said loudly, never blocking"""
+    import contextlib
+    import io
+    import time
+    spec = importlib.util.spec_from_file_location("suite_checked2", HERE / "suite.py")
+    suite = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(suite)
+    out, pkgs = folder / "out", folder / "packages"
+    out.mkdir(parents=True)
+    pkgs.mkdir()
+    for plat in ("windows", "linux"):
+        (pkgs / suite.package_name(plat)).write_bytes(plat.encode())
+    suite.OUT, suite.PACKAGES = out, pkgs
+    at = {"port": "a" * 40, "port_changes": False, "sdk": "b" * 40, "sdk_changes": False}
+    suite.commits = lambda: dict(at)
+    suite.last_release = lambda: "c" * 40
+    real_git = suite.git
+    suite.git = lambda path, *args: "c" * 40 if args[:1] == ("rev-parse",) else real_git(path, *args)
+
+    def receipt(plat, kind, **over):
+        names = suite.release_names(plat)
+        r = dict(at, tier=kind, base="c" * 40, tests=names, passed=True, package=suite.sha256(
+            pkgs / suite.package_name(plat)), when=time.strftime("%Y-%m-%d %H:%M"), counts={"passed": len(names)},
+                 results={n: "passed" for n in names})
+        r.update(over)
+        (out / f"suite-{plat}-{kind}.json").write_text(json.dumps(r), encoding="utf-8")
+
+    def run():
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            code = suite.check()
+        return code, said.getvalue()
+    for plat in ("windows", "linux"):
+        receipt(plat, "release")
+    code, said = run()
+    if code != 0 or "WARNING" not in said or "no weekly run" not in said:
+        return f"both release runs passed, no weekly run: not ready, or the weekly run not said ({said!r})"
+    old = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 12 * 86400))
+    receipt("windows", "weekly", when=old)
+    receipt("linux", "weekly", passed=False, results={"lockon": "failed"})
+    code, said = run()
+    if code != 0 or "OLDER THAN" not in said or "IT DID NOT PASS" not in said:
+        return f"an old and a failed weekly run blocked the release or were not said loudly: {said!r}"
+    for over, what in ((dict(tests=["runner"]), "a release run without its tier's tests"),
+                       (dict(port="d" * 40), "a release run on another commit"),
+                       (dict(package="0" * 64), "a release run of another package"),
+                       (dict(base="e" * 40), "a release run counting what changed from another commit"),
+                       (dict(passed=False), "a release run that did not pass")):
+        receipt("linux", "release", **over)
+        code, said = run()
+        if code == 0:
+            return f"{what} was taken for ready: {said!r}"
+    return None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
          ("retries", case_retries), ("kill", case_kill), ("exited", case_exited), ("find", case_find),
          ("bars", case_bars), ("column", case_column), ("samples", case_samples), ("until", case_until),
-         ("late", case_late), ("watchdog", case_watchdog), ("areas", case_areas)]
+         ("late", case_late), ("watchdog", case_watchdog), ("areas", case_areas),
+         ("check", case_check)]
 
 
 def main():

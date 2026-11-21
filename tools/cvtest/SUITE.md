@@ -1,18 +1,20 @@
 # The regression suite
 
-Every feature of this port and the tests that cover it. `tools/cvtest/suite.py` runs them all, one after another,
-on the platform it runs on; a release is made only from a commit both platforms passed in full
-(`suite.py --check`). A feature added gets its test here and in `suite.py` with it.
+Every feature of this port and the tests that cover it, in three tiers (TESTING.md, Tiers). `tools/cvtest/suite.py`
+runs them one after another on the platform it runs on: while working, the smoke set and the areas a change touches
+(`--changed`, `--area`); before a release, the release tier and what changed since the last release on both platforms
+(`--tier release`, which `suite.py --check` wants for the commit released); one night a week, everything (`--tier
+weekly`, or no option). A feature added gets its test here and in `suite.py` with it, its areas and its tier.
 
-    python -I tools\cvtest\suite.py --linux       Windows, then Linux in WSL (under an hour each)
-    python3 -I tools/cvtest/suite.py              Linux alone
-    python -I tools\cvtest\suite.py --quick       the shorter list, during work
+    python -I tools\cvtest\suite.py --tier release --linux   before a release: Windows, then Linux in WSL
+    python -I tools\cvtest\suite.py --linux                  the weekly run, everything, both platforms
+    python3 -I tools/cvtest/suite.py --tier release          Linux alone
     python -I tools\cvtest\suite.py --changed     the smoke set and the areas of what changed since the last release
     python -I tools\cvtest\suite.py --area texpack,buttons --list   what a focused run of those areas would play
-    python -I tools\cvtest\suite.py --check       both platforms passed on this commit, with these packages
+    python -I tools\cvtest\suite.py --check       both platforms' release runs on this commit, with these packages
 
-After a completed full run, `suite.py --retry-failed <run folder>` reruns every failed or skipped test on that
-platform. It verifies the port and SDK commits, clean working trees, package and dev binary hashes, configuration,
+After a completed release or weekly run, `suite.py --retry-failed <run folder>` (with the same `--tier`) reruns
+every failed or skipped test on that platform. It verifies the port and SDK commits, clean working trees, package and dev binary hashes, configuration,
 and test list before carrying forward a passing result with its original log. The new report links to the earlier
 run. Every listed test must pass before the runner writes the release record.
 

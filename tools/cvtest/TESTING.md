@@ -7,12 +7,27 @@
   the same new game play in sessions, one game each (`cvtest.py --session`): the new game once, then each scenario
   from the courtyard where it starts Hector (warped back, healed, menus closed, the settings the one before changed
   put back), each still a test with its own report; `--alone` plays every scenario in a game of its own. `--linux`
-  (on Windows) then runs it on Linux in WSL; `--quick` runs a shorter list, `--only` and `--from` some of it. A
+  (on Windows) then runs it on Linux in WSL; `--tier` a tier of it (below; `--quick` is `--tier release`),
+  `--only` and `--from` some of it. A
   test that needs what the PC lacks (a disc, the HD pack, a package) is skipped, and a run with one skipped is not a
-  pass. This PC's discs and WSL setup are in `out\test\suite.json` (its format at the top of `suite.py`). A full run
-  that passed on a commit without changes records it (`out\test\suite-<platform>.json`, with the packages'
-  SHA-256), which `--check` reads: a release needs both platforms' for the commit released. A feature added gets a
-  test there.
+  pass. This PC's discs and WSL setup are in `out\test\suite.json` (its format at the top of `suite.py`). A feature
+  added gets a test there, with its areas and its tier. `--build <folder>` plays another build than this platform's
+  own (a private one: every cvtest run, the graphics cards' listing and the record take it), `--packages <folder>`
+  installs another folder's packages than `out\release`, `--linux-build` is the Linux half's build.
+- Tiers. **Smoke** (`runner`, `newgame`, `newgame-eu`): in every focused run. **Release** (`RELEASE_ROWS` in
+  `suite.py`, about 30 tests): per release one shared game that boots, plays and touches each headline feature once
+  (the sessions `usa` and `eu`), a save of the USA release loaded in the European one, the Brazilian Portuguese
+  translation playing, the fixes of the last releases that bit twice (the lock-on marker, the pause menu's last
+  column, the Spanish status names, the European release's Dullahan callback), the localized cells where one
+  language broke alone (Spanish), and the packages as a player installs them (install, update, launcher, discs).
+  **Weekly**: everything, one night a week. `suite.py --tier release` plays the release tier and what changed since
+  the last release (as `--changed` would; `--since <commit>` another base, with no record); passed with nothing
+  skipped on a commit without changes it records `out\test\suite-<platform>-release.json` (the commits, the
+  packages' SHA-256, the build, the base and its tests), and `suite.py --check` wants both platforms' for the commit
+  checked out, the packages in `out\release` and the release tier as it is now: a release needs both platforms.
+  The weekly run (`--tier weekly`, or no option) records `out\test\suite-<platform>-weekly.json` whatever its
+  result; `--check` says each one's age, commit and result, loudly when it is older than ten days or did not pass,
+  and does not wait for it.
 - Focused runs, while working on a change: every test has one or more areas (`AREAS` in `suite.py`, the Areas
   column of [SUITE.md](SUITE.md): boot, saves, camera, lockon, widescreen, hud, texpack, translation, input-pad, ...).
   `suite.py --area camera,lockon` plays the smoke set (`runner`, `newgame`, `newgame-eu`) and those areas' tests;

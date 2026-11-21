@@ -24,12 +24,16 @@ base (the last release by default) and in the working tree (PATH_AREAS), each of
 release in English, the Brazilian Portuguese translation) unless --all-cells; both say what they chose and why first.
 --tier plays a tier (TESTING.md, Tiers); --list lists what the others would play, each test's tier and areas.
 
-The summary is out/test/suite-<time>/summary.md, with each test's own report. A full run (no --quick, --only or
---from) that passed with nothing skipped also writes out/test/suite-<platform>.json: the commits it ran on (this
-repository's and the SDK's beside it, neither with changes), the packages' SHA-256 and the time. --check says whether
-both platforms' are there for the commits checked out now and the packages in out/release, which a release needs.
---retry-failed keeps a full run's passing results and logs and reruns its failed or skipped tests. It needs the same
-clean checkouts, package, dev binaries, configuration, and test list. Each attempt gets its own report folder.
+The summary is out/test/suite-<time>/summary.md, with each test's own report. The release run (--tier release: the
+release tier and what changed since the last release, --quick the same) that passed with nothing skipped writes
+out/test/suite-<platform>-release.json: the commits it ran on (this repository's and the SDK's beside it, neither
+with changes), the packages' SHA-256, the build, the base what changed was counted from, its tests and the time. The
+weekly run (--tier weekly, or no option: every test) writes out/test/suite-<platform>-weekly.json whatever its
+result. --check says whether both platforms' release runs are there for the commits checked out now, the packages in
+out/release and the release tier as it is now, which a release needs, and each weekly run's age and result (loudly
+when older than ten days or failed; a release does not wait for it). --retry-failed keeps a release or weekly run's
+passing results and logs and reruns its failed or skipped tests. It needs the same clean checkouts, package, dev
+binaries, configuration, and test list. Each attempt gets its own report folder.
 
 This PC's own paths are in out/test/suite.json (out/ is not in the repository):
   {"discs": {"usa": "<the USA xiso>", "eu": "<the European disc image>", "other": "<another release's image>",
@@ -431,11 +435,11 @@ LANGUAGES = {1: "en", 3: "de", 4: "fr", 5: "es", 6: "it"}
 
 def cell_of(test):
     s = test.get("set", {})
-    if s.get("translation") or "CV_MODS" in test.get("env", {}):
+    if s.get("translation"):
         return "ptbr"
     if test.get("release") == "eu" or (test.get("needs") and "eu" in test["needs"] and not test.get("scenario")):
         return "eu-" + LANGUAGES.get(s.get("game_language", 1), str(s.get("game_language")))
-    return "usa"
+    return "ptbr" if "CV_MODS" in test.get("env", {}) else "usa"
 
 
 def path_areas(path):
@@ -1137,33 +1141,70 @@ def prior_passes(folder, identity):
             if row["result"] == "passed" and Path(row["log"]).is_file()}
 
 
+def release_names(platform):
+    """the release tier's tests on a platform (its smoke set and release rows there), without listing its cards"""
+    saved = PLATFORM, LINUX, _GPUS
+    globals().update(PLATFORM=platform, LINUX=platform == "linux", _GPUS=([], None))
+    try:
+        return [t["name"] for t in tests() if t["tier"] in ("smoke", "release")]
+    finally:
+        globals().update(PLATFORM=saved[0], LINUX=saved[1], _GPUS=saved[2])
+
+
+WEEKLY_DAYS = 10  # a weekly run older than this is said loudly by --check
+
+
 def check():
-    """whether both platforms passed the full suite on the commits checked out, with the packages in out/release"""
+    """whether both platforms passed the release run (the release tier and what changed since the last release) on the
+    commits checked out, with the packages in out/release (or --packages); the weekly runs' age and result said, which
+    a release does not wait for"""
     now = commits()
     ok = True
     if now["port_changes"] or now["sdk_changes"]:
         print("changes not committed: the suite has not run on them")
         ok = False
-    rel = REPO / "out" / "release"
-    for platform, name in (("windows", f"CastlevaniaCOD-PC-{version()}.zip"),
-                           ("linux", f"CastlevaniaCOD-PC-{version()}-linux.tar.xz")):
-        stamp = OUT / f"suite-{platform}.json"
+    base = git(REPO, "rev-parse", last_release())
+    rel = Path(PACKAGES or REPO / "out" / "release")
+    for platform in ("windows", "linux"):
+        stamp = OUT / f"suite-{platform}-release.json"
         try:
             s = json.loads(stamp.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            print(f"{platform}: no full run passed ({stamp})")
+            print(f"{platform}: no release run passed ({stamp})")
             ok = False
-            continue
-        problems = []
-        if s["port"] != now["port"] or s["sdk"] != now["sdk"]:
-            problems.append(f"ran on {s['port'][:7]} / SDK {s['sdk'][:7]}, not {now['port'][:7]} / {now['sdk'][:7]}")
-        p = rel / name
-        if not p.exists():
-            problems.append(f"no {name}")
-        elif s.get("package") != sha256(p):
-            problems.append(f"{name} is not the one it tested")
-        print(f"{platform}: {'; '.join(problems) if problems else 'passed on ' + s['when']}")
-        ok &= not problems
+            s = None
+        if s is not None:
+            problems = []
+            if s["port"] != now["port"] or s["sdk"] != now["sdk"]:
+                problems.append(f"ran on {s['port'][:7]} / SDK {s['sdk'][:7]}, not {now['port'][:7]} / {now['sdk'][:7]}")
+            if s.get("tier") != "release" or not s.get("passed"):
+                problems.append("not a release run that passed")
+            if s.get("base") != base:
+                problems.append(f"what changed was counted from {str(s.get('base'))[:7]}, not the last release {base[:7]}")
+            missing = [n for n in release_names(platform) if n not in s.get("tests", [])]
+            if missing:
+                problems.append(f"the release tier's {', '.join(missing)} not in it")
+            p = rel / package_name(platform)
+            if not p.exists():
+                problems.append(f"no {p.name}")
+            elif s.get("package") != sha256(p):
+                problems.append(f"{p.name} is not the one it tested")
+            print(f"{platform}: {'; '.join(problems) if problems else 'the release run passed on ' + s['when']}")
+            ok &= not problems
+        weekly = OUT / f"suite-{platform}-weekly.json"
+        try:
+            w = json.loads(weekly.read_text(encoding="utf-8"))
+            days = (time.time() - time.mktime(time.strptime(w["when"], "%Y-%m-%d %H:%M"))) / 86400
+            c = w.get("counts", {})
+            said = (f"{platform}: the weekly run of {w['when']} ({days:.0f} days ago, port {w['port'][:7]}): "
+                    f"{c.get('passed', 0)} passed, {c.get('failed', 0)} failed, {c.get('skipped', 0)} skipped")
+            if days > WEEKLY_DAYS or not w.get("passed"):
+                said = "WARNING: " + said + (f"; OLDER THAN {WEEKLY_DAYS} DAYS" if days > WEEKLY_DAYS else "") + (
+                    "; IT DID NOT PASS: " + ", ".join(k for k, v in w.get("results", {}).items() if v != "passed")[:400]
+                    if not w.get("passed") else "")
+            print(said)
+        except (OSError, ValueError, KeyError):
+            print(f"WARNING: {platform}: no weekly run recorded ({weekly})")
     print("ready to release" if ok else "not ready to release")
     return 0 if ok else 1
 
@@ -1175,7 +1216,7 @@ def main():
     args = sys.argv[1:]
     # a word the suite does not know (--help, a mistyped flag) must not start a run: it prints the usage instead
     known = {"--quick", "--list", "--no-packages", "--alone", "--linux", "--check", "--all-cells"}
-    valued = {"--only", "--from", "--retry-failed", "--build", "--packages", "--linux-build", "--tier", "--area"}
+    valued = {"--only", "--from", "--retry-failed", "--build", "--packages", "--linux-build", "--tier", "--area", "--since"}
     i = 0
     while i < len(args):
         if args[i] in valued and i + 1 < len(args):
@@ -1205,8 +1246,19 @@ def main():
         if tier not in ("smoke", "release", "weekly"):
             print(f"--tier: smoke, release or weekly, not {tier!r}")
             return 2
+        if "--area" in args or "--changed" in args:
+            print("--tier is a run of its own: not with --area or --changed (the release tier has what changed)")
+            return 2
         chosen = [t for t in chosen if tier == "weekly" or t["tier"] == "smoke" or t["tier"] == tier]
         print(f"the {tier} tier: {len(chosen)} tests")
+        if tier == "release":  # and what changed since the last release (or --since), as --changed plays it
+            base = args[args.index("--since") + 1] if "--since" in args else last_release()
+            files, sdk = changed_files(base)
+            print(f"with what changed since the last release ({git(REPO, 'rev-parse', '--short', base)}): "
+                  f"{len(files)} files{', the SDK' if sdk else ''}")
+            more = select(all_tests, (), files, sdk, all_cells="--all-cells" in args)
+            chosen = [t for t in all_tests if t in chosen or t in more]
+            print(f"the release run: {len(chosen)} tests")
     if "--area" in args or "--changed" in args:
         areas = [a for a in args[args.index("--area") + 1].split(",") if a] if "--area" in args else []
         unknown = [a for a in areas if a not in AREAS]
@@ -1238,15 +1290,21 @@ def main():
         chosen = chosen[next(i for i, t in enumerate(chosen) if t["name"] == first):]
     if "--no-packages" in args:
         chosen = [t for t in chosen if "package" not in t["needs"]]
-    full = chosen == all_tests
+    # the runs that leave a record: the release run (the release tier and what changed since the last release) and
+    # the weekly one (every test); a run of some of them leaves none
+    some = any(flag in args for flag in ("--only", "--from", "--no-packages", "--area", "--changed")) or (
+        "--since" in args and git(REPO, "rev-parse", args[args.index("--since") + 1]) != git(REPO, "rev-parse",
+                                                                                            last_release()))
+    kind = None if some else "release" if tier == "release" else "weekly" if tier in (None, "weekly") else None
     at = commits()
     names = [t["name"] for t in chosen]
-    identity = inputs(at, names) if full else None
+    identity = dict(inputs(at, names), tier=kind, base=git(REPO, "rev-parse", last_release())) if kind and inputs(
+        at, names) else None
     results = {}
     retry = None
     if "--retry-failed" in args:
-        if not full or any(flag in args for flag in ("--linux", "--quick", "--only", "--from", "--no-packages")):
-            print("--retry-failed takes one platform and its whole test list")
+        if not kind or "--linux" in args:
+            print("--retry-failed takes one platform and the whole release or weekly run's tests")
             return 2
         try:
             retry = Path(args[args.index("--retry-failed") + 1]).resolve()
@@ -1292,18 +1350,23 @@ def main():
     retried = sum(r.get("retries") or 0 for r in results.values())
     print(f"suite on {PLATFORM}: {counts['passed']} passed, {counts['failed']} failed, {counts['skipped']} skipped"
           f"{f', {retried} click retries' if retried else ''}: {folder / 'summary.md'}")
-    verified = identity is not None and inputs(commits(), names) == identity
-    if full and verified:
+    now = inputs(commits(), names)
+    verified = identity is not None and now is not None and dict(now, tier=kind, base=identity["base"]) == identity
+    if kind and verified:
         receipt = dict(inputs=identity, results=results, previous=str(retry) if retry else None)
         (folder / "full-results.json").write_text(json.dumps(receipt, indent=1), encoding="utf-8")
-    if full and passed and verified:
-        stamp = dict(at, package=identity["package"], when=time.strftime("%Y-%m-%d %H:%M"),
+    # the release run's record when it passed with nothing skipped (--check needs both platforms'); the weekly run's
+    # whatever its result (--check says its age and result, a release does not wait for it)
+    if kind and verified and (passed or kind == "weekly"):
+        stamp = dict(at, package=identity["package"], when=time.strftime("%Y-%m-%d %H:%M"), tier=kind,
+                     base=identity["base"], tests=names, passed=passed, counts=counts, build=identity["build"],
+                     minutes=round((time.time() - started) / 60),
                      results={k: v["result"] for k, v in results.items()}, report=str(folder))
-        temp = folder / "release-record.tmp"
+        temp = folder / "record.tmp"
         temp.write_text(json.dumps(stamp, indent=1), encoding="utf-8")
-        temp.replace(OUT / f"suite-{PLATFORM}.json")
-        print(f"full suite passed: out/test/suite-{PLATFORM}.json")
-    elif full and passed:
+        temp.replace(OUT / f"suite-{PLATFORM}-{kind}.json")
+        print(f"the {kind} run {'passed' if passed else 'did not pass'}: out/test/suite-{PLATFORM}-{kind}.json")
+    elif kind and passed:
         print("passed, but the build inputs were missing, dirty, or changed: no record for a release")
     code = 0 if passed else 1
     if "--linux" in args and not LINUX:
