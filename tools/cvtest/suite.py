@@ -368,6 +368,10 @@ def tests():
         scenario("texpack", needs=["textures"]),
         scenario("texpack", "--set", "texture_pack=false", test="texpack-off"),
         scenario("texpack", "--set", "texture_pack_size=1024", test="texpack-1024", needs=["textures"]),
+        # 1.15: what the courtyard DREW with a pack's pictures and a material's maps, read from the frame
+        # (tools/cvtest/probe-courtyard's made-up colours): the binds above count what was handed to the renderer
+        scenario("texpack-drawn"),
+        scenario("texpack-drawn", *eu, "--set", "game_language=1", test="texpack-drawn-eu", needs=["eu"]),
         # 1.15: the courtyard's checks on the European release too (its textures and their names are the USA's)
         scenario("texpack", *eu, "--set", "game_language=1", test="texpack-eu", needs=["eu", "textures"]),
         scenario("texpack", *eu, "--set", "game_language=1", "--set", "texture_pack=false", test="texpack-off-eu",

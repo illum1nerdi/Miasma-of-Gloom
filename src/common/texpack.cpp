@@ -574,10 +574,20 @@ public:
     // each bind then tells the extension (Sampled, widescreen.cpp), which tells Drawn: a picture handed over is bound at
     // the next draw of the texture whose id it is, and every draw of that texture after with the same id is drawn with
     // it (the renderer's own copy, no Replaced). CV_TEXPACK_BINDS=2 logs each picture's first bind in a room and epoch.
-    // CV_TEXPACK_WATCH=<name>=<texture hash>-<palette hash>,...: the draws of those textures by name since the epoch
+    // CV_TEXPACK_WATCH=<name>=<texture hash>-<palette hash>,...: the draws of those textures by name since the epoch.
+    // Bound here is handed over, not drawn: the renderer makes the picture's GPU texture (and its material's maps)
+    // after Replaced, and should that fail it draws the game's own texture and tells Sampled the same; it also keeps
+    // a texture per palette address, which this, by the texture's address alone, does not. What was drawn is read from
+    // the frame (the test texpack-drawn, tools/cvtest/probe-courtyard's colours)
     static bool Observing() {
-        static const bool on = std::getenv("CV_TEXPACK_BINDS") != nullptr;
+        static const bool on = BindsSwitch() >= 1;
         return on;
+    }
+    // CV_TEXPACK_BINDS as written: 1, or 2 (with the bind lines); unset, empty, 0 or anything else, off
+    static int BindsSwitch() {
+        const char* v = std::getenv("CV_TEXPACK_BINDS");
+        std::string s = v ? v : "";
+        return s == "1" ? 1 : s == "2" ? 2 : 0;
     }
 
     // a draw bound the texture at data (Sampled, not a target); world: a 3D draw of the world (widescreen.cpp's
@@ -744,7 +754,7 @@ public:
 
 private:
     static bool Observing2() {
-        static const bool on = Observing() && std::string(std::getenv("CV_TEXPACK_BINDS")) == "2";
+        static const bool on = BindsSwitch() == 2;
         return on;
     }
 

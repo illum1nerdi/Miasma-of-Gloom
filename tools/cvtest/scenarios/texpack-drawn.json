@@ -1,0 +1,178 @@
+{
+  "name": "texpack-drawn",
+  "after": "newgame.json",
+  "env": {
+    "CV_TEXTURES": "{repo}/tools/cvtest/probe-courtyard",
+    "CV_TEXPACK_BINDS": "1",
+    "CV_TEXPACK_WATCH": "balustrade=73c8bae3126a92bb-aa65f4bac6d2642d,door=95c68dfb3a1920bb-dd99437f1aab367c,plaque=904d4d0bd067f24e-cd2e03876b6c48d9,puffs=0fa7bae89574efee-fd73371508b03e98"
+  },
+  "note": "What the first courtyard (5.1) DREW with a texture pack's pictures, found in the frame: tools/cvtest/probe-courtyard has made-up pictures of the four fixtures texpack follows (texpack.json's watch) in colours the courtyard does not have: its balustrade magenta, its door cyan, its plaque (the carved wall behind the statue) yellow, its puffs (the fountain's spray) green, each found where it is drawn (find); and the plaque's own material maps, whose occlusion is a checker (ao_strength 1), so the wall is a yellow and black checker only where the renderer bound them (the SDK's D3D12Backend::MakeReplacement, both maps or neither): at its left or its right end (the fountain's green spray moves over one at times) 3 in 10 or more of its yellow-or-black pixels black (about half, measured), plain yellow without them. The telemetry's binds (CV_TEXPACK_BINDS: the picture handed to the renderer, every draw of that texture after) are checked too, as a second, descriptive check: they count a picture the renderer could not make as bound (a GPU texture refused after the handover; the review of 1.15), the frame does not.",
+  "steps": [
+    {
+      "until": "texpack.room.map == 5 and texpack.room.room == 1 and texpack.loading == 0 and texpack.watch.balustrade.draws > 0 and texpack.watch.door.draws > 0 and texpack.watch.plaque.draws > 0 and texpack.watch.puffs.draws > 0",
+      "timeout": 30,
+      "poll": "30f:wait",
+      "note": "the room loaded and its pictures loaded"
+    },
+    {
+      "press": "0f:wait:30f",
+      "shot": "courtyard",
+      "find": {
+        "balustrade": {
+          "box": [
+            0.0,
+            0.0,
+            1.0,
+            0.3
+          ],
+          "min": [
+            60,
+            0,
+            60
+          ],
+          "max": [
+            255,
+            50,
+            255
+          ]
+        },
+        "door": {
+          "box": [
+            0.0,
+            0.0,
+            1.0,
+            0.12
+          ],
+          "min": [
+            0,
+            60,
+            60
+          ],
+          "max": [
+            50,
+            255,
+            255
+          ]
+        },
+        "plaque": {
+          "box": [
+            0.0,
+            0.2,
+            1.0,
+            0.75
+          ],
+          "min": [
+            60,
+            60,
+            0
+          ],
+          "max": [
+            255,
+            255,
+            50
+          ]
+        },
+        "puffs": {
+          "box": [
+            0.55,
+            0.25,
+            1.0,
+            0.65
+          ],
+          "min": [
+            0,
+            60,
+            0
+          ],
+          "max": [
+            50,
+            255,
+            50
+          ]
+        },
+        "left_dark": {
+          "box": [
+            0.0,
+            0.24,
+            0.22,
+            0.44
+          ],
+          "min": [
+            0,
+            0,
+            0
+          ],
+          "max": [
+            24,
+            24,
+            24
+          ]
+        },
+        "left_yellow": {
+          "box": [
+            0.0,
+            0.24,
+            0.22,
+            0.44
+          ],
+          "min": [
+            60,
+            60,
+            0
+          ],
+          "max": [
+            255,
+            255,
+            50
+          ]
+        },
+        "right_dark": {
+          "box": [
+            0.78,
+            0.24,
+            1.0,
+            0.44
+          ],
+          "min": [
+            0,
+            0,
+            0
+          ],
+          "max": [
+            24,
+            24,
+            24
+          ]
+        },
+        "right_yellow": {
+          "box": [
+            0.78,
+            0.24,
+            1.0,
+            0.44
+          ],
+          "min": [
+            60,
+            60,
+            0
+          ],
+          "max": [
+            255,
+            255,
+            50
+          ]
+        }
+      },
+      "note": "each fixture in its colour where it is drawn; the wall's checker at either of its ends (the fountain's spray, which moves, covers one at times)",
+      "expect": [
+        "screen.find.balustrade is not None and screen.find.balustrade.n > 5000",
+        "screen.find.door is not None and screen.find.door.n > 3000",
+        "screen.find.plaque is not None and screen.find.plaque.n > 20000",
+        "screen.find.puffs is not None and screen.find.puffs.n > 500",
+        "any(y is not None and y.n > 1000 and k is not None and k.n > 0.3 * (k.n + y.n) for k, y in ((screen.find.left_dark, screen.find.left_yellow), (screen.find.right_dark, screen.find.right_yellow)))",
+        "all(w.bound > 0 and w.matched for w in (texpack.watch.balustrade, texpack.watch.door, texpack.watch.plaque, texpack.watch.puffs))",
+        "texpack.watch.plaque.material and texpack.mapped == 1"
+      ]
+    }
+  ]
+}

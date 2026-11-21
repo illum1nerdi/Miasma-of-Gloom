@@ -74,7 +74,10 @@
   loaded, how many of them the pack matched and how many the renderer drew with its picture (`room`), and the largest
   picture bound and at what size; `CV_TEXPACK_WATCH=<name>=<texture>-<palette>,...` follows those textures by name
   (`watch.<name>`: draws, those with the picture bound since the pack was last switched, the picture and its sizes);
-  `CV_TEXPACK_BINDS=2` also logs each picture's first bind in a room.
+  `CV_TEXPACK_BINDS=2` also logs each picture's first bind in a room (any other value, 0 among them, is off).
+  Bound there is the picture handed to the renderer and the draws of that texture after: should the renderer
+  fail to make its GPU texture (or a material map) it draws the game's own and the count does not see it.
+  What was drawn is read from the frame (`texpack-drawn`, `tools/cvtest/probe-courtyard`).
 - `CV_MODS=<folder>` looks for the translations in that folder instead of `mods` beside the game (the suite's
   `translation`, `translation-nodub` and `translation-eu` play the Brazilian Portuguese pack from the folder
   `out\test\suite.json` names as `translation`). The game logs the pack's files as each is first read in place of

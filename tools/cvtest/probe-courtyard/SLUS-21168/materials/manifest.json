@@ -1,0 +1,24 @@
+{
+ "schema": "pcsx2-material-replacements-v1",
+ "game_serial": "SLUS-21168",
+ "enabled": true,
+ "materials": [
+  {
+   "semantic_key": "904d4d0bd067f24e:cd2e03876b6c48d9:0x0:00006214",
+   "material_family": "vegetation",
+   "maps": {
+    "normal": "maps/plaque_normal.png",
+    "orm": "maps/plaque_orm.png"
+   },
+   "response": {
+    "normal_strength": 1.0,
+    "response_strength": 0.75,
+    "specular_strength": 0.0,
+    "ao_strength": 1.0,
+    "roughness_bias": 0.0,
+    "metalness_scale": 0.0,
+    "parallax_strength": 0.0
+   }
+  }
+ ]
+}
