@@ -12,7 +12,9 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
   retries     a click played again is counted (only warned of)
   kill        a game that does not close is killed: a failure in a test about closing ("clean_exit"), a warning
               in the report's end row elsewhere (said nowhere)
-  bars        a step's "bars": shots of a still scene registered (a moved one found, one with nothing to register
+  exited      a game that had already ended with code 42 when it is closed: a failure in a test about closing (it
+              passed, its code never collected), a warning elsewhere
+  bars       a step's "bars": shots of a still scene registered (a moved one found, one with nothing to register
               by not), a grille's bars strong over the sky between them, 1 without them
   column      a step's "column": the screen's last physical column in step with the rows a column inside it ends,
               and not when it alone is a row lower, the bars stop short of it or it is black
@@ -22,6 +24,8 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
   until       an until that never holds fails its step and stops the run; one on the settings, an earlier shot
               (shots["<shot>"]) or the release holds as the same expect would (until saw no settings: always None);
               "stable": 2 takes a page held two polls in a row, not one passed through
+  late        an until whose state holds only in a poll that came back after its time (a stalled game) fails (the
+              late true passed); one that holds in time passes
   watchdog    a scenario's "watchdog" ends an until waiting past it and fails it; a timed-out until says its "why"
 
 --cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
@@ -67,7 +71,7 @@ class FakeGame:
     def alive(self):
         return True
 
-    def play(self, entries):
+    def play(self, entries, limit=None):
         self.n += 1
         s = self.states(self.n) if callable(self.states) else self.states[min(self.n, len(self.states)) - 1]
         return s, 0.1, None
@@ -400,10 +404,55 @@ def case_watchdog(cv, folder):
     return None
 
 
+def case_exited(cv, folder):
+    """a game that had already ended with a code other than 0 when the run closes it (a crash between its last step
+    and the close, no dump): a test about closing fails, another's end row warns of the code"""
+    for clean in (True, False):
+        game = cv.Game.__new__(cv.Game)
+        game.folder = folder / f"e{clean}"
+        game.folder.mkdir(parents=True, exist_ok=True)
+        game.hwnd = None
+        game.proc = subprocess.Popen([sys.executable, "-c", "raise SystemExit(42)"])
+        game.proc.wait()
+        rows = []
+        cv.end_game(game, rows, clean)
+        said = [e for r in rows for e in r["errors"] + r["warnings"] if "42" in e]
+        if clean and (all(r["ok"] for r in rows) or not said):
+            return "a game that had ended with code 42 before the close left a test about closing passed"
+        if not clean and not said:
+            return "a game that had ended with code 42 before the close is not reported in another test's end row"
+    return None
+
+
+class LateGame(FakeGame):
+    """a game whose command comes back only after the until's time has run out (a stall), with the state it waits for"""
+
+    def play(self, entries, limit=None):
+        import time
+        self.n += 1
+        time.sleep(2.5)
+        return dict(STATE, frame=100 + self.n, map=99), 2.5, None
+
+
+def case_late(cv, folder):
+    """an until whose state holds only in a poll that came back after its time (and the poll's own length) fails:
+    the late true is not taken, on the first poll and on a later one"""
+    game = LateGame(folder / "l", [STATE], pictures=picture(120))
+    ok, rows = steps(cv, game, {"steps": [{"until": "map == 99", "timeout": 0.3, "poll": "0f:wait:1f"}]}, folder / "l")
+    if ok:
+        return "an until that held only in a poll that came back 2.2 s after its time passed (a late true)"
+    # in time it holds: a poll that comes back within its own length is taken
+    game = FakeGame(folder / "m", lambda n: dict(STATE, frame=100 + n, map=99 if n >= 2 else 5), pictures=picture(120))
+    ok, rows = steps(cv, game, {"steps": [{"until": "map == 99", "timeout": 1, "poll": "0f:wait:1f"}]}, folder / "m")
+    if not ok:
+        return f"an until that held in time failed: {rows[0]['errors']}"
+    return None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
-         ("retries", case_retries), ("kill", case_kill), ("find", case_find), ("bars", case_bars),
-         ("column", case_column), ("samples", case_samples), ("until", case_until),
-         ("watchdog", case_watchdog)]
+         ("retries", case_retries), ("kill", case_kill), ("exited", case_exited), ("find", case_find),
+         ("bars", case_bars), ("column", case_column), ("samples", case_samples), ("until", case_until),
+         ("late", case_late), ("watchdog", case_watchdog)]
 
 
 def main():

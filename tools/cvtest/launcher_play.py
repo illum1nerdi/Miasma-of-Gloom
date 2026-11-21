@@ -95,36 +95,43 @@ def main():
     shutil.rmtree(pkg / "logs", ignore_errors=True)
     la = lt.Launcher(pkg, env, out, more_env={"CV_TELEMETRY": str(tele), "CV_TELEMETRY_EVERY": "30",
                                               "CV_NO_OPEN": "1"})
-    if not la.click("play"):
-        errors.append("Play could not be clicked")
-    names = lt.wait(lambda: (set(lt.family_names(la.proc.pid).values()) & {lt.USA + lt.EXE, lt.EU + lt.EXE}) or None,
-                    20) or set()
+    try:
+        if not la.click("play"):
+            errors.append("Play could not be clicked")
+        names = lt.wait(lambda: (set(lt.family_names(la.proc.pid).values()) & {lt.USA + lt.EXE, lt.EU + lt.EXE}) or None,
+                        20) or set()
 
-    def started():
-        # a package's first start builds the game code behind a window of its own: Start, once it is ready
-        if not lt.LINUX:
-            for p in lt.family_names(la.proc.pid):
-                for h in cvtest.windows(p):
-                    if cvtest.window_class(h).endswith("GameCode"):
-                        cvtest.press_enter(h)
-        # up once its title's menu is (telemetry ui), whatever it plays with
-        return any((st.get("ui") or {}).get("screen") == "title" for st in telemetry(tele))
+        def started():
+            # a package's first start builds the game code behind a window of its own: Start, once it is ready
+            if not lt.LINUX:
+                for p in lt.family_names(la.proc.pid):
+                    for h in cvtest.windows(p):
+                        if cvtest.window_class(h).endswith("GameCode"):
+                            cvtest.press_enter(h)
+            # up once its title's menu is (telemetry ui), whatever it plays with
+            return any((st.get("ui") or {}).get("screen") == "title" for st in telemetry(tele))
 
-    # a package's first start builds the game code first: minutes
-    lt.wait(started, 900, poll=1)
-    time.sleep(2)  # the title's menu drawn a moment
-    log, states = lt.log_text(pkg), telemetry(tele)
-    game_win = None
-    for p in lt.family_names(la.proc.pid):
-        for h in cvtest.windows(p):
-            if cvtest.window_class(h) in ("game", "Castlevania"):
-                game_win = h
-    if game_win and not lt.LINUX:
-        time.sleep(2)
-        img = cvtest.capture(game_win)
-        if img:
-            cvtest.write_png(out / "game.png", *img)
-    la.close()
+        # a package's first start builds the game code first: minutes
+        titled = lt.wait(started, 900, poll=1)
+        if not titled:  # a stall: what the game showed last, never taken for a game that played
+            last = telemetry(tele)[-1:]
+            errors.append(f"the game's title did not come within 900 s (last ui: {last[0].get('ui') if last else None!r})")
+        time.sleep(2)  # the title's menu drawn a moment
+        log, states = lt.log_text(pkg), telemetry(tele)
+        game_win = None
+        for p in lt.family_names(la.proc.pid):
+            for h in cvtest.windows(p):
+                if cvtest.window_class(h) in ("game", "Castlevania"):
+                    game_win = h
+        if game_win and not lt.LINUX:
+            time.sleep(2)
+            img = cvtest.capture(game_win)
+            if img:
+                cvtest.write_png(out / "game.png", *img)
+        if not lt.LINUX and not (out / "game.png").is_file():  # the picture this test promises
+            errors.append("no picture of the game window (game.png)")
+    finally:  # the launcher and the game it started end, whatever happened (an exception too)
+        la.close()
     lines = [l.split("] ", 1)[-1] for l in log.splitlines()]
     if names != {lt.USA + lt.EXE}:
         errors.append(f"Play started {sorted(names) or 'nothing'}")

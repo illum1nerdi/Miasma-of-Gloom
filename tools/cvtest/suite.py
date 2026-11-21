@@ -2,7 +2,8 @@ r"""The regression suite: every feature of the port, each by the tests that cove
 which), run in full before every release, on Windows and on Linux.
 
 usage: python -I tools/cvtest/suite.py [--quick] [--only <test>[,<test>...]] [--from <test>] [--list]
-                                       [--no-packages] [--alone] [--linux]
+                                       [--no-packages] [--alone] [--linux] [--build <folder>] [--packages <folder>]
+                                       [--linux-build <WSL folder>]
        python -I tools/cvtest/suite.py --check
        python -I tools/cvtest/suite.py --retry-failed <full run folder>
 
@@ -13,7 +14,10 @@ new game they come after once (cvtest.py --session), each still a test with its 
 plays each in a game of its own instead. --quick runs the shorter list marked so, --only some of them, --from the
 list from one on; --no-packages leaves the packages out; --linux, run on Windows, then runs the Linux half in WSL.
 A test that needs what this PC lacks (a disc, the HD texture pack, a package, the other platform, a folder of
-suite.json's, a GeForce RTX) is skipped and said so, never passed.
+suite.json's, a GeForce RTX) is skipped and said so, never passed. --build plays another build's game (a private
+one: every cvtest run, the graphics cards' listing and the receipt take it), --packages installs the packages of
+another folder than out/release; --linux-build is the Linux half's --build. The graphics cards are listed once: a
+listing that failed fails the row gpu, none listed skips it.
 
 The summary is out/test/suite-<time>/summary.md, with each test's own report. A full run (no --quick, --only or
 --from) that passed with nothing skipped also writes out/test/suite-<platform>.json: the commits it ran on (this
@@ -98,24 +102,46 @@ def version():
     return m.group(1) if m else "0"
 
 
+# --build <folder>: the dev build the scenarios play (cvtest --build), the graphics cards are listed from and the
+# receipt records, instead of this platform's own (out/build/release on Windows, CV_BUILD on Linux); --packages
+# <folder>: the release packages the package tests install, instead of out/release. Set by main() before anything
+# reads them, so a private build's run never starts or reads the owner's
+BUILD = None
+PACKAGES = None
+
+
+def package_name(platform=PLATFORM):
+    return f"CastlevaniaCOD-PC-{version()}" + ("-linux.tar.xz" if platform == "linux" else ".zip")
+
+
 def package():
-    name = f"CastlevaniaCOD-PC-{version()}" + ("-linux.tar.xz" if LINUX else ".zip")
-    p = REPO / "out" / "release" / name
+    p = Path(PACKAGES or REPO / "out" / "release") / package_name()
     return p if p.exists() else None
 
 
 def dev_build():
+    if BUILD:
+        return Path(BUILD)
     return Path(os.environ.get("CV_BUILD", REPO.parent / "build")) if LINUX else REPO / "out" / "build" / "release"
 
 
+_GPUS = None
+
+
 def gpus():
-    """the graphics cards the launcher offers (--list-gpus) that the game can draw with"""
-    exe = dev_build() / ("CastlevaniaLauncher" + ("" if LINUX else ".exe"))
-    try:
-        r = subprocess.run([str(exe), "--list-gpus"], capture_output=True, text=True, timeout=60)
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    return [l.split(" ", 1)[1] for l in r.stdout.splitlines() if l.startswith("d3d12 ") and "(software)" not in l]
+    """the graphics cards the launcher offers (--list-gpus) that the game can draw with, listed once a run: (names,
+    None), or ([], why) when the listing itself failed (no launcher, a crash, a timeout), which is not zero cards"""
+    global _GPUS
+    if _GPUS is None:
+        exe = dev_build() / ("CastlevaniaLauncher" + ("" if LINUX else ".exe"))
+        try:
+            r = subprocess.run([str(exe), "--list-gpus"], capture_output=True, text=True, timeout=60)
+            _GPUS = ([l.split(" ", 1)[1] for l in r.stdout.splitlines()
+                      if l.startswith("d3d12 ") and "(software)" not in l], None) if r.returncode == 0 else (
+                [], f"{exe.name} --list-gpus ended with code {r.returncode}")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            _GPUS = ([], f"{exe} --list-gpus: {type(e).__name__}: {e}")
+    return _GPUS
 
 
 def scenario(name, *args, test=None, quick=False, needs=(), before=None, env=None, platforms=("windows", "linux")):
@@ -631,10 +657,14 @@ def tests():
         t.append(scenario("pctext-eu", *eu, "--set", f"game_language={n}", test=f"pctext-eu-{lang}", needs=["eu"]))
     # 1.11.1: the Spanish status screen says Hielo and Oscuro, not Hieloo and Oscur (issue 21)
     t.append(scenario("status-names-es", *eu, "--set", "game_language=5"))
-    for i, g in enumerate(gpus()):
+    cards, failed = gpus()
+    for i, g in enumerate(cards):
         t.append(scenario("gpu", "--set", f"gpu={g}", test=f"gpu-{i + 1}"))
         # and the European release's new game played on it: its courtyard drawn, Hector walking
         t.append(scenario("gpu-eu", *eu, "--set", f"gpu={g}", test=f"gpu-{i + 1}-eu", needs=["eu"]))
+    if not cards:  # no card rows at all would pass unseen: the listing's failure fails, no card at all is skipped
+        t.append({"name": "gpu", "cmd": [], "needs": [], "broken": failed,
+                  "lacks": None if failed else "the launcher lists no graphics card the game can draw with"})
     d = discs()
     pkg = package()
     pkgs = str(pkg) if pkg else "<package>"
@@ -680,6 +710,8 @@ def tests():
 
 def lacks(test):
     """what this PC lacks for the test, or None"""
+    if test.get("lacks"):
+        return test["lacks"]
     d = discs()
     for need in test["needs"]:
         if need == "package" and not package():
@@ -690,7 +722,7 @@ def lacks(test):
             return f"no {need} disc in {CONFIG}"
         if need in ("movies", "materials", "vendor", "translation") and not folder(need):
             return f"no {need} folder in {CONFIG}"
-        if need == "rtx" and not any("GeForce RTX" in g for g in gpus()):
+        if need == "rtx" and not any("GeForce RTX" in g for g in gpus()[0]):
             return "no GeForce RTX for NVIDIA DLSS"
         # a player's save sent with an issue: in out/test/saves, never in the repository
         if need.startswith("save:") and not (REPO / "out" / "test" / "saves" / need[5:]).is_dir():
@@ -698,8 +730,20 @@ def lacks(test):
     return None
 
 
+def cvtest_args():
+    """what every cvtest run of the suite is given: the dev build it plays (--build), always named"""
+    return ["--build", str(dev_build())]
+
+
+def command(test):
+    """the test's command line: a scenario's (cvtest.py) with the build it plays"""
+    return test["cmd"] + (cvtest_args() if test.get("scenario") else [])
+
+
 def run_test(test, folder):
     """the test's result: passed, failed or skipped, why, its seconds and its report"""
+    if test.get("broken"):
+        return {"result": "failed", "why": test["broken"], "seconds": 0}
     missing = lacks(test)
     if missing:
         return {"result": "skipped", "why": missing, "seconds": 0}
@@ -708,7 +752,7 @@ def run_test(test, folder):
     log = folder / f"{test['name']}.log"
     started = time.time()
     with open(log, "w", encoding="utf-8", errors="replace") as f:
-        code = subprocess.run(PY + test["cmd"], stdout=f, stderr=subprocess.STDOUT, cwd=REPO,
+        code = subprocess.run(PY + command(test), stdout=f, stderr=subprocess.STDOUT, cwd=REPO,
                               env=dict(os.environ, **test["env"])).returncode
     text = log.read_text(encoding="utf-8", errors="replace")
     seconds = round(time.time() - started)
@@ -745,7 +789,8 @@ def run_session(name, members, folder):
                 t["before"]()
         log = folder / f"session-{name}.log"
         with open(log, "w", encoding="utf-8", errors="replace") as f:
-            code = subprocess.run(PY + [str(HERE / "cvtest.py"), "--session", str(spec), "--results", str(got)],
+            code = subprocess.run(PY + [str(HERE / "cvtest.py"), "--session", str(spec), "--results", str(got),
+                                        *cvtest_args()],
                                   stdout=f, stderr=subprocess.STDOUT, cwd=REPO, env=dict(os.environ, **env)).returncode
         try:
             parts = json.loads(got.read_text(encoding="utf-8"))["parts"]
@@ -807,8 +852,9 @@ def inputs(at, names):
     settings = {k: v for k, v in os.environ.items() if k.startswith(("CV_", "XBE_", "VK_", "SDL_"))
                 or k in ("PULSE_SERVER", "GALLIUM_DRIVER", "XDG_RUNTIME_DIR")}
     env_digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
-    return dict(at, platform=PLATFORM, package=sha256(pkg), tests=names, environment=env_digest,
-                config=sha256(CONFIG) if CONFIG.is_file() else None, binaries={f: sha256(build / f) for f in files})
+    return dict(at, platform=PLATFORM, package=sha256(pkg), package_file=str(pkg), tests=names,
+                environment=env_digest, config=sha256(CONFIG) if CONFIG.is_file() else None, build=str(build),
+                binaries={f: sha256(build / f) for f in files})
 
 
 def prior_passes(folder, identity):
@@ -861,7 +907,7 @@ def main():
     args = sys.argv[1:]
     # a word the suite does not know (--help, a mistyped flag) must not start a run: it prints the usage instead
     known = {"--quick", "--list", "--no-packages", "--alone", "--linux", "--check"}
-    valued = {"--only", "--from", "--retry-failed"}
+    valued = {"--only", "--from", "--retry-failed", "--build", "--packages", "--linux-build"}
     i = 0
     while i < len(args):
         if args[i] in valued and i + 1 < len(args):
@@ -872,6 +918,14 @@ def main():
             print(__doc__.split("\n\n")[1] if args[i] in ("--help", "-h") else f"suite.py: unknown argument {args[i]!r}\n\n"
                   + __doc__.split("\n\n")[1])
             return 0 if args[i] in ("--help", "-h") else 2
+    global BUILD, PACKAGES
+    if "--build" in args:
+        BUILD = Path(args[args.index("--build") + 1]).resolve()
+        if not BUILD.is_dir():
+            print(f"--build: no folder {BUILD}")
+            return 2
+    if "--packages" in args:
+        PACKAGES = Path(args[args.index("--packages") + 1]).resolve()
     if "--check" in args:
         return check()
     all_tests = tests()
@@ -959,18 +1013,35 @@ def main():
         print("passed, but the build inputs were missing, dirty, or changed: no record for a release")
     code = 0 if passed else 1
     if "--linux" in args and not LINUX:
-        code |= linux_half([a for a in args if a != "--linux"])
+        code |= linux_half(args)
     return code
 
 
 def linux_half(args):
-    """the same suite in WSL, as this PC's suite.json sets it up"""
+    """the same suite in WSL, as this PC's suite.json sets it up: --linux-build is its --build (a WSL path), the
+    packages' folder the same one read through /mnt"""
     w = config().get("wsl", {})
     if not w.get("repo"):
         print(f"--linux: no \"wsl\" in {CONFIG}")
         return 1
+    out, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a == "--linux":
+            i += 1
+        elif a == "--build":  # this platform's
+            i += 2
+        elif a == "--linux-build":
+            out += ["--build", args[i + 1]]
+            i += 2
+        elif a == "--packages":
+            out += [a, linux_path(str(Path(args[i + 1]).resolve()))]
+            i += 2
+        else:
+            out.append(a)
+            i += 1
     env = " ".join(f"{k}={v!r}" for k, v in w.get("env", {}).items())
-    cmd = f"cd {w['repo']!r} && env {env} python3 -I tools/cvtest/suite.py {' '.join(args)}"
+    cmd = f"cd {w['repo']!r} && env {env} python3 -I tools/cvtest/suite.py {' '.join(repr(a) for a in out)}"
     print("suite on linux, in WSL:")
     return subprocess.run(["wsl.exe", "-d", w.get("distro", "Ubuntu"), "--", "bash", "-lc", cmd]).returncode
 

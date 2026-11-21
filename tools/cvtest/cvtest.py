@@ -1140,8 +1140,9 @@ class Game:
         _, _, err = self.play(f"0:click={name},0f:wait:4f")
         return err
 
-    def play(self, entries):
-        """one command; the state after it, its frames per second, or an error"""
+    def play(self, entries, limit=None):
+        """one command; the state after it, its frames per second, or an error. limit (time.monotonic()): an until's
+        time, past which (and the command's own length) it is not waited for longer"""
         self.n += 1
         tmp = self.live / "cmd.tmp"
         tmp.write_text("\n".join(e.strip() for e in entries.replace("\n", ",").split(",") if e.strip()) + "\n")
@@ -1149,6 +1150,8 @@ class Game:
         done = self.live / f"done-{self.n}.txt"
         start = time.time()
         deadline = start + command_ms(entries) / 1000 + 30
+        if limit is not None:
+            deadline = min(deadline, start + max(0, limit - time.monotonic()) + late_grace(entries))
         while not done.exists():
             if not self.alive():
                 return None, None, f"the game exited (code {self.proc.returncode})"
@@ -1170,7 +1173,7 @@ class Game:
 
     def close(self):
         """closed as a player closes it; killed (self.killed) when it has not ended 8 s on. self.exit_code: its code,
-        None when it had ended before (or was killed)"""
+        that of its end when it had ended before, None when it was killed"""
         self.killed, self.exit_code = False, None
         if self.alive():
             close_window(self.proc, self.hwnd)
@@ -1179,6 +1182,12 @@ class Game:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.killed = True
+                try:  # reaped
+                    self.proc.wait(5)
+                except subprocess.TimeoutExpired:
+                    pass
+        else:  # it had ended already (between the last step and the close): its own code, not None
+            self.exit_code = self.proc.poll()
 
 
 # Jev's defect answers run high (tools/cvtest/bakeoff.py: 20 of 26 clean pictures over 0.5). Alone, a shot is called
@@ -1206,6 +1215,11 @@ def judge_warnings(j, state, screen, cut=None):
     return out
 
 
+def late_grace(entries):
+    """how long past an until's time a poll sent before it may still come back: its command's own length and a second"""
+    return command_ms(entries) / 1000 + 1
+
+
 def poll_until(game, expr, timeout, poll, poll_by, state, settings=None, shots=None, extra=None, why=None,
                deadline=None, stable=1):
     """plays poll (or the poll_by entries whose expression holds) until expr holds; the state, seconds, an error.
@@ -1213,7 +1227,8 @@ def poll_until(game, expr, timeout, poll, poll_by, state, settings=None, shots=N
     settings, shots (the run's shots so far) and extra (release). A timeout's error says why's value in the last
     state (where the game was instead: its screen, say); deadline (time.monotonic()) is the scenario's watchdog,
     which ends the wait first when it comes before the timeout. stable: the polls in a row expr must hold after
-    (a page settled, not one passed through)"""
+    (a page settled, not one passed through). The time is looked at before each poll is sent and when its state
+    comes: a state that holds but came back past the time (and its command's own length) is late, and fails"""
     limit = time.monotonic() + timeout
     watchdog = deadline is not None and deadline < limit
     limit = min(limit, deadline) if deadline is not None else limit
@@ -1227,13 +1242,14 @@ def poll_until(game, expr, timeout, poll, poll_by, state, settings=None, shots=N
             if state and held(when, state):
                 entries = then
                 break
-        state, s, err = game.play(entries)
+        state, s, err = game.play(entries, limit=limit)
         seconds += s or 0
+        late = time.monotonic() > limit + late_grace(entries)
         run = run + 1 if not err and held(expr, state) else 0
-        if err or run >= stable:
+        if err or (run >= stable and not late):
             return state, seconds, err
-        if time.monotonic() > limit:
-            said = ""
+        if late or time.monotonic() > limit:
+            said = " (it held only after the time had run out)" if run >= stable else ""
             if why:
                 try:
                     said = f" ({why}: {value(why, state, prev, {}, {}, settings, shots, extra)!r})"
