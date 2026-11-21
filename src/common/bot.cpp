@@ -11,7 +11,8 @@
 // for half a second, the other way each time, and gives up after 8 tries (20 in a fight). While a story scene plays,
 // a room loads or the pause menu is up it leaves the pad alone. CV_TEST_BOT_NO_ATTACK=1, a test's red control for a
 // fight: it steers, closes in and faces the enemy as ever but presses no attack button ("no_attack" in its state), and
-// keeps Hector's HP full while an enemy is near, so the fight goes on with him alive (the enemies win otherwise).
+// keeps Hector's HP full while an enemy is near, so the fight goes on with him alive (the enemies win otherwise). Only
+// in a game a test drives (Testing, keyboard.cpp): a player's game never takes it.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -30,6 +31,7 @@ bool PauseMenuUp();                         // telemetry.cpp
 bool ModalUp();                             // telemetry.cpp
 void HealPlayer();                          // telemetry.cpp
 int RoomId();                               // telemetry.cpp
+std::string TestSwitch(const char* name);   // keyboard.cpp: a test's switch, empty unless a test drives this game
 struct EnemyInfo {                          // game/enemies.cpp
     uint32_t actor;
     uint16_t type;
@@ -52,10 +54,10 @@ constexpr uint32_t kScenes = 0x28000;  // story scene, room change (telemetry.cp
 constexpr uint32_t kStuckFrames = 45, kAsideFrames = 30, kMaxAside = 8, kClearFrames = 30;
 constexpr uint32_t kMaxAsideFighting = 20;  // an enemy that keeps backing off is chased longer
 constexpr int kNoRoom = -2;            // RoomId() gives -1 before the game has a room
-const bool kNoAttack = [] {
-    const char* v = std::getenv("CV_TEST_BOT_NO_ATTACK");
-    return v && std::atoi(v) == 1;
-}();
+bool NoAttack() {
+    static const bool on = TestSwitch("CV_TEST_BOT_NO_ATTACK") == "1";
+    return on;
+}
 
 struct Bot {
     std::vector<BotGoal> goals;
@@ -128,7 +130,7 @@ void Steer(Bot& b, uint32_t frame) {
     }
     b.empty_since = 0;
     bool fighting = near != nullptr;
-    if (fighting && kNoAttack) HealPlayer();
+    if (fighting && NoAttack()) HealPlayer();
     if (fighting != b.fighting) {  // to an enemy or back to the walk: distances start over
         b.fighting = fighting;
         b.best = 1e30f;
@@ -217,7 +219,7 @@ void BotPad(input::Pad& p) {
     if (!b.press) return;
     p.lx = b.lx;
     p.ly = b.ly;
-    if (b.attack && !kNoAttack) p.analog[b.button] = 0xFF;
+    if (b.attack && !NoAttack()) p.analog[b.button] = 0xFF;
 }
 
 // for the state: the goals, how each ended, the distance to the current one
@@ -230,6 +232,6 @@ std::string BotJson() {
     char out[256];
     snprintf(out, sizeof(out), "{\"goals\":%zu,\"done\":%zu,\"results\":%s],\"dist\":%.1f,\"aside\":%u,\"enemies_at_start\":%d}",
              b.goals.size(), b.at, r.c_str(), b.dist, b.aside, b.start_enemies);
-    if (kNoAttack) return std::string(out, std::strlen(out) - 1) + ",\"no_attack\":true}";
+    if (NoAttack()) return std::string(out, std::strlen(out) - 1) + ",\"no_attack\":true}";
     return out;
 }

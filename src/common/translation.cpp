@@ -44,6 +44,9 @@ namespace fs = std::filesystem;
 
 std::string g_translation;       // the pack's folder in mods, empty none (game_info.cpp keeps it)
 bool g_translation_dub = true;   // its voices with its texts (movie\, sound\)
+bool Testing();                            // keyboard.cpp: a test drives this game
+std::string TestSwitch(const char* name);  // keyboard.cpp: a test's switch, empty unless a test drives this game
+extern std::atomic<uint32_t> g_observer_locks;  // telemetry.cpp: the observations' locks taken (tests)
 
 namespace {
 
@@ -431,11 +434,12 @@ void WatchMap() {
     };
 }
 
-// Tests only (a game a test plays, CV_PAD_LIVE; tools/cvtest translation.json): the texts the game looks up by their
-// ID as it gets them. CV_TEXT_PIN=<id>: that ID's lookups, "translation" in the game state (TranslationJson below): how
-// many, the last one's source (catalog: the pack's text given in place of the table's; table: the table's own) and
-// both texts as the game has them, each change of source logged with its text. CV_TEXT_TRACE=1: each ID's first lookup
-// logged, its source and text (to find one a scene draws)
+// Tests only (a game a test drives: Testing, keyboard.cpp; tools/cvtest translation.json): the texts the game looks up
+// by their ID as it gets them. CV_TEXT_PIN=<id> (1 to 65535): that ID's lookups, "translation" in the game state
+// (TranslationJson below): how many, the last one's source (catalog: the pack's text given in place of the table's;
+// table: the table's own) and both texts as the game has them, each change of source logged with its text.
+// CV_TEXT_TRACE=1: each ID's first lookup logged, its source and text (to find one a scene draws). Without them (and in
+// a player's game) a lookup takes no lock; with the pin alone, only the pinned ID's does
 std::mutex g_seen_m;
 std::set<uint32_t> g_seen;  // CV_TEXT_TRACE's IDs logged
 struct Pin {
@@ -445,8 +449,18 @@ struct Pin {
     uint32_t text = 0, table = 0;  // the addresses of the text given and of the table's own
 } g_pin;
 
-bool Testing() {
-    static const bool on = std::getenv("CV_PAD_LIVE") != nullptr;
+long TextPin() {  // -1 none
+    static const long pin = [] {
+        std::string v = TestSwitch("CV_TEXT_PIN");
+        char* end = nullptr;
+        long id = v.empty() ? 0 : std::strtol(v.c_str(), &end, 0);
+        return end && !*end && id > 0 && id <= 0xFFFF ? id : -1L;
+    }();
+    return pin;
+}
+
+bool TextTrace() {
+    static const bool on = TestSwitch("CV_TEXT_TRACE") == "1";
     return on;
 }
 
@@ -463,16 +477,12 @@ std::string Printable(const std::string& s) {  // for the log: one line
 }
 
 void Observe(uint8_t* base, uint32_t id, uint32_t original, uint32_t given) {
-    static const long pin = [] {
-        const char* v = std::getenv("CV_TEXT_PIN");
-        return v && *v ? std::strtol(v, nullptr, 0) : -1L;
-    }();
-    static const bool trace = [] {
-        const char* v = std::getenv("CV_TEXT_TRACE");
-        return v && std::strcmp(v, "1") == 0;
-    }();
+    long pin = TextPin();
+    bool trace = TextTrace();
+    if (!trace && long(id) != pin) return;  // nothing asked of this ID: no lock
     int source = given != original ? 1 : 0;
     std::lock_guard lock(g_seen_m);
+    g_observer_locks.fetch_add(1, std::memory_order_relaxed);
     if (trace && g_seen.insert(id).second)
         LOGR("translation: text %u from the %s: %s", id, source ? "catalog" : "table",
              Printable(GuestText(base, given)).c_str());
@@ -595,6 +605,10 @@ static uint32_t Filled(uint8_t* base, uint32_t id, uint32_t given) {
 }
 
 void TextFill(uint32_t id, uint32_t name) {
+    if (!Testing()) {
+        LOGE("translation: textfill refused: no test drives this game (Testing)");
+        return;
+    }
     g_fill_name = name;
     g_fill_id = id;
     g_fill_given = 0;

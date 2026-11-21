@@ -8,6 +8,7 @@
 // The same read puts right the European release's Spanish status screen (data\statusep.dar), whose element list said
 // "Hieloo" and "Oscur" on the console too (issue 21): see kStatusEP.
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cctype>
 #include <cstdint>
@@ -23,6 +24,9 @@
 #include "core/log.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
+
+bool Observed();  // keyboard.cpp: a test drives this game, or its state is recorded (CV_TELEMETRY)
+extern std::atomic<uint32_t> g_observer_locks;  // telemetry.cpp: the observations' locks taken (tests)
 
 namespace {
 
@@ -234,7 +238,8 @@ bool EndsWith(const std::string& s, const char* tail) {
     return true;
 }
 
-// Tests only (a game a test plays, CV_PAD_LIVE; tools/cvtest pctext.json): what each message file holds once read,
+// Tests only (a game a test drives or whose state is recorded: Observed, keyboard.cpp; tools/cvtest pctext.json; a
+// player's game takes no lock and keeps nothing): what each message file holds once read,
 // message by message, the bytes as the game has them after this file's change compared with the PC words (and the
 // zeros after them), so a message left as the release has it, or changed to other words, is told by its offset
 // ("pctext" in the game state, PcTextJson below)
@@ -245,14 +250,10 @@ struct Seen {
 std::mutex g_seen_m;
 Seen g_seen[std::size(kFiles)];
 
-bool Testing() {
-    static const bool on = std::getenv("CV_PAD_LIVE") != nullptr;
-    return on;
-}
-
 void Track(size_t f, uint64_t offset, const uint8_t* data, size_t size) {
     const File& file = kFiles[f];
     std::lock_guard lock(g_seen_m);
+    g_observer_locks.fetch_add(1, std::memory_order_relaxed);
     Seen& s = g_seen[f];
     if (!s.read) {
         s.read = true;
@@ -287,7 +288,7 @@ void Read(const std::string& path, uint64_t offset, uint8_t* data, size_t size) 
         const uint8_t* data;
         size_t size;
         ~Tracked() {
-            if (Testing()) Track(size_t(file - kFiles), offset, data, size);
+            if (Observed()) Track(size_t(file - kFiles), offset, data, size);
         }
     } tracked{file, offset, data, size};
     int changed = 0;

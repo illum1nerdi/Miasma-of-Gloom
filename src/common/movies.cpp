@@ -86,6 +86,8 @@ extern "C" {
 bool g_hd_movies = true;    // a movie pack's HD movies drawn (the settings file, menu.cpp)
 bool g_movie_full_brightness = true;  // the movie's frame twice as bright as the game draws it (the settings file)
 uint32_t g_movie_view = 1;  // 0 the game's 4:3, 1 the picture whole as large as it goes, 2 the screen filled
+bool Observed();            // keyboard.cpp: a test drives this game, or its state is recorded (CV_TELEMETRY)
+extern std::atomic<uint32_t> g_movie_samples;  // telemetry.cpp: the movie frames' pixels read (tests)
 
 namespace {
 
@@ -656,7 +658,7 @@ public:
         if (!active_) return 0;
         uint32_t pitch = d.pitch ? d.pitch : kW * 4;
         alpha_ = guest[size_t(kH / 2) * pitch + (kW / 2) * 4 + 3];
-        Uploaded(guest, pitch);
+        if (Observed()) Uploaded(guest, pitch);  // tests' only: a player's game reads nothing more of the frame
         const Movie* mv = Current();
         if (!mv) {
             // no HD version: the game's frames, placed as movie_view says
@@ -831,8 +833,10 @@ private:
     }
 
     // a frame of the movie's the game uploaded: counted, and whether its picture changed (a sum of 64 of its pixels
-    // across the middle of the frame, where every movie has its picture)
+    // across the middle of the frame, where every movie has its picture). Where the state is read only (Observed):
+    // uploads and changed stay 0 in a player's game
     void Uploaded(const uint8_t* guest, uint32_t pitch) {
+        g_movie_samples.fetch_add(64, std::memory_order_relaxed);
         uint64_t sum = 0;
         for (uint32_t i = 0; i < 64; i++) {
             const uint8_t* px = guest + size_t(120 + (i / 8) * 30) * pitch + size_t(40 + (i % 8) * 80) * 4;

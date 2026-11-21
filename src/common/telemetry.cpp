@@ -221,6 +221,12 @@ extern uint32_t g_speed_up;     // keyboard.cpp
 extern uint32_t g_evo_crystals;  // menu.cpp
 extern std::atomic<uint32_t> g_evo_taken, g_evo_added, g_evo_refused;  // game/hooks.cpp
 extern std::atomic<uint32_t> g_glows, g_last_glow_frame, g_glow_effects, g_glow_skipped, g_glow_attacks;  // game/hooks.cpp
+bool Testing();   // keyboard.cpp: a test drives this game
+bool Observed();  // keyboard.cpp: that, or the state recorded (CV_TELEMETRY)
+// tests: what the observations did, each counted only where it runs (a player's game never gets there, so they stay 0
+// there): their locks taken (game/hooks.cpp's glow, pc_text.cpp's reads, translation.cpp's looked-up texts) and the
+// movie frames' pixels read (movies.cpp). "tests" in the state
+std::atomic<uint32_t> g_observer_locks{0}, g_movie_samples{0};
 bool MenuOpen();         // menu.cpp
 float MenuScroll();      // menu.cpp
 unsigned MenuTextOverflow();  // menu.cpp
@@ -633,6 +639,11 @@ std::string GameStateJson() {
                std::to_string(g_glow_skipped.load(std::memory_order_relaxed)) + ",\"glow_attacks\":" +
                std::to_string(g_glow_attacks.load(std::memory_order_relaxed)) + "}";
     }
+    // the tests' gate (keyboard.cpp): a test drives this game, its state is observed; and what the observations did
+    out += std::string(",\"tests\":{\"driven\":") + (Testing() ? "true" : "false") + ",\"observed\":" +
+           (Observed() ? "true" : "false") + ",\"observer_locks\":" +
+           std::to_string(g_observer_locks.load(std::memory_order_relaxed)) + ",\"movie_samples\":" +
+           std::to_string(g_movie_samples.load(std::memory_order_relaxed)) + "}";
     // the speed-up: the setting (0 off, 2, 4) and the game's speed now (keyboard.cpp, the SDK's app::Speed)
     out += ",\"speed\":{\"setting\":" + std::to_string(g_speed_up) + ",\"times\":" + std::to_string(app::Speed()) +
            ",\"shown\":" + std::to_string(gpu::g_frames_shown.load(std::memory_order_relaxed)) + "}";

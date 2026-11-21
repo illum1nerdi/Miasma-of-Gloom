@@ -100,22 +100,31 @@ void TelemetryFrame(const input::Pad& p);        // telemetry.cpp
 void RequestWarp(int map, int room, int entry);  // game/warp.cpp
 extern std::atomic<bool> g_test_boom_fade, g_test_weapon_fade;
 int RoomId();                                    // telemetry.cpp: map * 256 + room
+bool Testing();                                  // below: a test drives this game
+std::string TestSwitch(const char* name);        // below: a test's switch, empty unless a test drives this game
 
 namespace {
 
-// tests: a motor of the game's rumble made 0 (KeyboardRumble), a fight's red control: 1 the left, 2 the right; in one
-// room (map * 256 + room) or -1 in any. CV_TEST_RUMBLE_MUTE=left|right from the start, in room 5.12 (the knights'
-// fight) or CV_TEST_RUMBLE_MUTE_ROOM's (<map>.<room>, or any); the live set=test_rumble_mute=left|right|off from then
-// on, in any room. Nothing is muted without them
-int MuteMotor(const char* v) { return !v ? 0 : !std::strcmp(v, "left") ? 1 : !std::strcmp(v, "right") ? 2 : 0; }
-std::atomic<int> g_test_rumble_mute{MuteMotor(std::getenv("CV_TEST_RUMBLE_MUTE"))};
-std::atomic<int> g_test_rumble_mute_room{[] {
-    const char* v = std::getenv("CV_TEST_RUMBLE_MUTE_ROOM");
-    int map = 5, room = 12;
-    if (v && !std::strcmp(v, "any")) return -1;
-    if (v) std::sscanf(v, "%d.%d", &map, &room);
-    return map * 256 + room;
-}()};
+// tests: a motor of the game's rumble made 0 (KeyboardRumble), a fight's red control. One word, so that a pad read on
+// another thread sees the motor and its room together: 0 nothing muted; else the motor in its low two bits (1 the
+// left, 2 the right) and either 4 (in any room) or its room's map * 256 + room shifted left by 8. CV_TEST_RUMBLE_MUTE=
+// left|right from the start (TestsInit), in room 5.12 (the knights' fight) or CV_TEST_RUMBLE_MUTE_ROOM's (<map>.<room>,
+// each 0 to 255, or any); the live set=test_rumble_mute=left|right|off from then on, in any room. Only in a game a test
+// drives (Testing); nothing is muted without them
+std::atomic<uint32_t> g_test_rumble_mute{0};
+constexpr uint32_t kMuteAnyRoom = 4;
+int MuteMotor(const std::string& v) { return v == "left" ? 1 : v == "right" ? 2 : 0; }
+uint32_t MuteWord(int motor, int room) {  // room -1: any
+    return motor ? uint32_t(motor) | (room < 0 ? kMuteAnyRoom : uint32_t(room) << 8) : 0;
+}
+// "<map>.<room>" (each 0 to 255) as map * 256 + room, "any" as -1; -2 when it is neither
+int MuteRoom(const std::string& v) {
+    if (v == "any") return -1;
+    unsigned map = 0, room = 0;
+    char end = 0;
+    if (std::sscanf(v.c_str(), "%u.%u%c", &map, &room, &end) != 2 || map > 255 || room > 255) return -2;
+    return int(map * 256 + room);
+}
 
 }  // namespace
 extern std::atomic<uint32_t> g_mouse_input_frame;
@@ -400,8 +409,15 @@ void ApplySetting(const std::string& entry) {
     else if (key == "boom_weapon_fade") g_test_weapon_fade = on;
     else if (key == "boom_fade") g_test_boom_fade = on;
     else if (key == "test_rumble_mute") {  // tests: a motor muted from now on, in any room (KeyboardRumble)
-        g_test_rumble_mute_room = -1;
-        g_test_rumble_mute = MuteMotor(value.c_str());
+        if (!Testing()) {
+            LOGE("live: test_rumble_mute refused: no test drives this game (Testing)");
+            return;
+        }
+        if (value != "left" && value != "right" && value != "off") {
+            LOGE("live: test_rumble_mute=%s is not left, right or off", value.c_str());
+            return;
+        }
+        g_test_rumble_mute.store(MuteWord(MuteMotor(value), -1), std::memory_order_relaxed);
     }
     else if (key == "vsync") st.vsync = on;
     else if (key == "fps_cap") st.fps_cap = n;
@@ -591,11 +607,18 @@ void LiveWait() {
             for (const Step& s : l.steps) {
                 if (s.map >= 0) RequestWarp(s.map, s.room, s.entry);
                 if (s.heal) HealPlayer();
-                for (size_t i = 0; i + 1 < s.pokes.size(); i += 2) PokeGuest(s.pokes[i], s.pokes[i + 1]);
-                for (size_t i = 0; i + 2 < s.devils.size(); i += 3) PokeDevil(s.devils[i], s.devils[i + 1], int32_t(s.devils[i + 2]));
-                if (s.fill >= 0) TextFill(uint32_t(s.fill), uint32_t(s.fill_name));
-                for (size_t i = 0; i + 2 < s.copies.size(); i += 3) CopyGuest(s.copies[i], s.copies[i + 1], s.copies[i + 2]);
-                if (s.play_time >= 0) SetPlayTime(uint32_t(s.play_time));
+                // the entries that write the game's memory or its play time: only in a game a test drives (Testing),
+                // never in one whose live folder came after its start
+                bool writes = !s.pokes.empty() || !s.devils.empty() || s.fill >= 0 || !s.copies.empty() || s.play_time >= 0;
+                if (writes && !Testing()) {
+                    LOGE("live: poke, devil, textfill, memcopy and playtime refused: no test drives this game (Testing)");
+                } else if (writes) {
+                    for (size_t i = 0; i + 1 < s.pokes.size(); i += 2) PokeGuest(s.pokes[i], s.pokes[i + 1]);
+                    for (size_t i = 0; i + 2 < s.devils.size(); i += 3) PokeDevil(s.devils[i], s.devils[i + 1], int32_t(s.devils[i + 2]));
+                    if (s.fill >= 0) TextFill(uint32_t(s.fill), uint32_t(s.fill_name));
+                    for (size_t i = 0; i + 2 < s.copies.size(); i += 3) CopyGuest(s.copies[i], s.copies[i + 1], s.copies[i + 2]);
+                    if (s.play_time >= 0) SetPlayTime(uint32_t(s.play_time));
+                }
                 if (s.capture) gpu::g_capture = true, g_wide_trace_frame = true;  // as the F10 menu's capture
                 if (s.plug >= 0) input::VirtualPlug(s.plug == 1);
                 if (!s.click.empty()) MenuClick(s.click);
@@ -620,6 +643,55 @@ void LiveWait() {
 }
 
 }  // namespace
+
+// The tests' one gate, decided once, at the game's start (TestsInit, from GameInit, asks first: before the game runs).
+// Testing(): a test drives this game, CV_PAD_LIVE naming a folder that is there then (tools/cvtest makes it before it
+// starts the game). Only then do the tests' switches act: CV_TEST_EVO_ONE_PICKUP and CV_TEST_SKIP_DULLAHAN_GLOW
+// (game/hooks.cpp), CV_TEST_BOT_NO_ATTACK (bot.cpp), CV_TEST_RUMBLE_MUTE and CV_RUMBLE_TRACE (here), CV_TEXT_PIN,
+// CV_TEXT_TRACE (translation.cpp) and the live entries that write the game's memory (poke, devil, textfill, memcopy,
+// playtime, set=test_rumble_mute): a player's game started from a shell that still has one of them set plays as ever.
+// Observed(): Testing(), or the state recorded (CV_TELEMETRY names a file): only then do the read-only observations
+// run (the Dullahan's glow, game/hooks.cpp; a movie's uploads, movies.cpp; the PC messages as read, pc_text.cpp),
+// otherwise each is a branch on this cached flag. A CV_PAD_LIVE whose folder is not there leaves the gate off; the
+// live channel still waits for its commands there (LiveOn), so a runner can make the folder once the game has logged
+// that it plays as a player's ("live": "late", tools/cvtest).
+bool Testing() {
+    static const bool on = [] {
+        const char* v = std::getenv("CV_PAD_LIVE");
+        std::error_code ec;
+        return v && *v && fs::is_directory(fs::path(v), ec);
+    }();
+    return on;
+}
+
+bool Observed() {
+    static const bool on = Testing() || [] {
+        const char* v = std::getenv("CV_TELEMETRY");
+        return v && *v;
+    }();
+    return on;
+}
+
+// a test's switch (an environment variable): its value in a game a test drives, empty otherwise (and unset). Its users
+// take only the values they name ("1", "left", ...): "0", empty or anything else is off
+std::string TestSwitch(const char* name) {
+    const char* v = Testing() ? std::getenv(name) : nullptr;
+    return v ? v : "";
+}
+
+// the game's start (setup.cpp GameInit): the gate decided and said, and the switches read at the start
+void TestsInit() {
+    const char* live = std::getenv("CV_PAD_LIVE");
+    if (Testing()) LOGR("tests: a test drives this game (CV_PAD_LIVE %s)", live);
+    else if (live && *live) LOGR("tests: no test drives this game: CV_PAD_LIVE's folder %s is not there", live);
+    if (!Testing() && Observed()) LOGR("tests: the state recorded (CV_TELEMETRY), no test driving: observations only");
+    if (int motor = MuteMotor(TestSwitch("CV_TEST_RUMBLE_MUTE"))) {
+        std::string at = TestSwitch("CV_TEST_RUMBLE_MUTE_ROOM");
+        int room = at.empty() ? 5 * 256 + 12 : MuteRoom(at);
+        if (room == -2) LOGE("tests: CV_TEST_RUMBLE_MUTE_ROOM=%s is not <map>.<room> or any: nothing muted", at.c_str());
+        else g_test_rumble_mute.store(MuteWord(motor, room), std::memory_order_relaxed);
+    }
+}
 
 // the settings file changed by another program, the launcher kept open beside the game: what the in-game menu
 // changes at once (HDR and its levels, render scale, filtering, widescreen, vsync, the game's options) changes here
@@ -938,12 +1010,15 @@ struct Motors {
 std::mutex g_rumble_m;
 Motors g_motors[4];
 thread_local bool t_rumble_own = false;  // a rumble of RumbleFrame's going out
-const bool kRumbleTrace = std::getenv("CV_RUMBLE_TRACE") != nullptr;
-// its lines: the first 400 of each kind, all with CV_RUMBLE_TRACE=all (a test's fight late in a long run)
-const uint32_t kRumbleTraceMost = [] {
-    const char* v = std::getenv("CV_RUMBLE_TRACE");
-    return v && !std::strcmp(v, "all") ? ~0u : 400u;
-}();
+// CV_RUMBLE_TRACE's lines, in a game a test drives (Testing): the first 400 of each kind with 1, all with all (a test's
+// fight late in a long run); 0 none (unset, empty, 0 or anything else)
+uint32_t RumbleTraceMost() {
+    static const uint32_t most = [] {
+        std::string v = TestSwitch("CV_RUMBLE_TRACE");
+        return v == "all" ? ~0u : v == "1" ? 400u : 0u;
+    }();
+    return most;
+}
 
 // at the game's read of a pad: the motors as the game left them in the frame before, or stopped
 void RumbleFrame(int port, bool stop) {
@@ -958,10 +1033,12 @@ void RumbleFrame(int port, bool stop) {
         left = m.want[0];
         right = m.want[1];
     }
-    static uint32_t n = 0;
-    if (kRumbleTrace && n++ < kRumbleTraceMost)
-        LOGR("rumble sent %u: port %d, %u / %u at frame %llu", n, port + 1, left, right,
-             static_cast<unsigned long long>(d3d::Swaps()));
+    // its number taken at once: the game reads the pad on more than one thread
+    static std::atomic<uint32_t> sent{0};
+    if (uint32_t most = RumbleTraceMost())
+        if (uint32_t n = sent.fetch_add(1, std::memory_order_relaxed) + 1; n <= most)
+            LOGR("rumble sent %u: port %d, %u / %u at frame %llu", n, port + 1, left, right,
+                 static_cast<unsigned long long>(d3d::Swaps()));
     t_rumble_own = true;
     input::Rumble(port, left, right);  // through KeyboardRumble, which takes it as it is
     t_rumble_own = false;
@@ -1078,23 +1155,22 @@ void KeyboardPad(int port, input::Pad& p) {
 // muted motor (g_test_rumble_mute) is 0 in both.
 void KeyboardRumble(int port, uint16_t& left, uint16_t& right) {
     if (port < 0 || port >= 4) return;
-    if (int mute = g_test_rumble_mute.load(std::memory_order_relaxed)) {
-        int room = g_test_rumble_mute_room.load(std::memory_order_relaxed);
-        uint16_t& motor = mute == 1 ? left : right;
-        if (motor && (room < 0 || RoomId() == room)) {
+    if (uint32_t mute = g_test_rumble_mute.load(std::memory_order_relaxed)) {  // the motor and its room as one
+        uint16_t& motor = (mute & 3) == 1 ? left : right;
+        if (motor && ((mute & kMuteAnyRoom) || RoomId() == int(mute >> 8))) {
             static std::atomic<bool> said{false};
             if (!said.exchange(true))
-                LOGR("rumble: the %s motor muted for a test from frame %llu (it asked %u)", mute == 1 ? "left" : "right",
+                LOGR("rumble: the %s motor muted for a test from frame %llu (it asked %u)", (mute & 3) == 1 ? "left" : "right",
                      static_cast<unsigned long long>(d3d::Swaps()), motor);
             motor = 0;
         }
     }
     std::lock_guard lock(g_rumble_m);
     Motors& m = g_motors[port];
-    if (kRumbleTrace && !t_rumble_own && (m.want[0] != left || m.want[1] != right)) {
-        static uint32_t n = 0;
-        if (n++ < kRumbleTraceMost) LOGR("rumble %u: port %d, %u / %u at frame %llu", n, port + 1, left, right,
-                            static_cast<unsigned long long>(d3d::Swaps()));
+    if (uint32_t most = RumbleTraceMost(); most && !t_rumble_own && (m.want[0] != left || m.want[1] != right)) {
+        static uint32_t n = 0;  // under g_rumble_m
+        if (n++ < most) LOGR("rumble %u: port %d, %u / %u at frame %llu", n, port + 1, left, right,
+                             static_cast<unsigned long long>(d3d::Swaps()));
     }
     m.want[0] = left;
     m.want[1] = right;

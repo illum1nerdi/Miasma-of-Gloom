@@ -76,11 +76,13 @@ void TexturePackInit();   // texpack.cpp
 void MoviesInit();        // movies.cpp
 void PcTextInit();        // pc_text.cpp
 void TranslationInit();   // translation.cpp
+void TestsInit();         // keyboard.cpp: whether a test drives this game, decided once
 
 // GameInfo::init: settings loaded, nothing of the game touched yet
 void MenuToRenderer();  // menu.cpp
 
 void GameInit() {
+    TestsInit();  // first: the tests' gate is decided before anything asks it
     MenuToRenderer();  // DLSS is loaded with the device, by the setting as the game starts
     AskForGame();
     TexturePackInit();

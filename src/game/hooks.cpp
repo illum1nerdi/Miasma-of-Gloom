@@ -16,6 +16,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <string>
+#include <vector>
 
 #include "app/app.h"
 #include "common/release.h"
@@ -232,14 +234,18 @@ X86_FUNC(CV_HOOK(CV_LAMENT_FLAG)) {
 // takes crystals away, and Hector's own attributes of those numbers, are left alone. g_evo_taken and g_evo_added count
 // them for tests (telemetry.cpp). CV_TEST_EVO_ONE_PICKUP=1, a test's fixture: once a crystal has been taken, a later
 // one adds 0 (the game's add and its evolution check still run, and change nothing), so a test sees exactly one pickup
-// however many crystals lie about; g_evo_refused counts those. Nothing changes without it.
+// however many crystals lie about; g_evo_refused counts those. Only in a game a test drives (Testing, keyboard.cpp):
+// a player's game started with it still set takes every crystal. Nothing changes without it.
 std::atomic<uint32_t> g_evo_taken{0}, g_evo_added{0}, g_evo_refused{0};
+bool Observed();                           // keyboard.cpp: a test drives this game, or its state is recorded
+std::string TestSwitch(const char* name);  // keyboard.cpp: a test's switch, empty unless a test drives this game
+extern std::atomic<uint32_t> g_observer_locks;  // telemetry.cpp: the observations' locks taken (tests)
 
 namespace {
-const bool kEvoOnePickup = [] {
-    const char* v = std::getenv("CV_TEST_EVO_ONE_PICKUP");
-    return v && std::atoi(v) == 1;
-}();
+bool EvoOnePickup() {
+    static const bool on = TestSwitch("CV_TEST_EVO_ONE_PICKUP") == "1";
+    return on;
+}
 }  // namespace
 
 X86_EXTERN_FUNC(CV_ORIGINAL(CV_ADD_ATTRIBUTE));
@@ -249,7 +255,7 @@ X86_FUNC(CV_HOOK(CV_ADD_ATTRIBUTE)) {
     std::memcpy(&who, base + ctx.esp + 4, 4);
     std::memcpy(&attribute, base + ctx.esp + 8, 4);
     std::memcpy(&amount, base + ctx.esp + 12, 4);
-    if (who != 0 && attribute >= 0x29 && attribute <= 0x2D && amount > 0 && kEvoOnePickup &&
+    if (who != 0 && attribute >= 0x29 && attribute <= 0x2D && amount > 0 && EvoOnePickup() &&
         g_evo_taken.load(std::memory_order_relaxed) >= 1) {
         uint32_t n = g_evo_refused.fetch_add(1, std::memory_order_relaxed) + 1;
         LOGR("evo: crystal %u refused (CV_TEST_EVO_ONE_PICKUP): devil %u, attribute 0x%X, %d, frame %u", n, who, attribute,
@@ -349,37 +355,55 @@ X86_FUNC(CV_HOOK(CV_NAME_CODE)) {
 // 16 pieces), which the draw list calls each frame the effect lives. The callers take nothing back from it. That
 // callback is the one the European release's analysis missed through 1.10.0 (EU 0x21FE40, config/game_eu.toml): its
 // first call trapped, the game closed. Here an effect made in the Dullahan's room (9.14) counts as one glow when its
-// draw callback has run to its end for the first time: the state's boss.glows (telemetry.cpp), boss.last_glow_frame
+// draw callback has run to its end for the first time (its guest code ran through; whether it drew is not seen here):
+// the state's boss.glows (telemetry.cpp), boss.last_glow_frame
 // the frame of the latest (d3d::Swaps), boss.glow_effects the effects made there. An attack asks for one from the
 // motion handler's call (0x2205FE: the sword lights up) and some 60 frames later for one every other frame from
 // 0x220A88 for about three seconds (seen in play, 2026-11-20): boss.glow_attacks counts the first kind drawn, one an
 // attack. CV_TEST_SKIP_DULLAHAN_GLOW=1, a
 // test's red control: in that room the draw callback returns at once, so the effect is made and lives its time and the
-// fight goes on, but nothing of it is drawn and no glow counts (boss.glow_skipped those effects). Nothing changes
-// without it.
+// fight goes on, but nothing of it is drawn and no glow counts (boss.glow_skipped those effects). Both hooks observe
+// only where the state is read (Observed, keyboard.cpp) and the switch acts only in a game a test drives (Testing): in
+// a player's game each goes straight to the game's own function, nothing read, locked, counted or logged.
 std::atomic<uint32_t> g_glows{0}, g_last_glow_frame{0}, g_glow_effects{0}, g_glow_skipped{0}, g_glow_attacks{0};
 
 namespace {
 
-const bool kSkipGlow = [] {
-    const char* v = std::getenv("CV_TEST_SKIP_DULLAHAN_GLOW");
-    return v && std::atoi(v) == 1;
-}();
+bool SkipGlow() {
+    static const bool on = TestSwitch("CV_TEST_SKIP_DULLAHAN_GLOW") == "1";
+    return on;
+}
 std::mutex g_glow_m;
 struct NewGlow {
     uint32_t effect = 0;  // made and not yet drawn, by address
     bool start = false;   // asked for at an attack's start
 };
-NewGlow g_glow_new[8];
-uint32_t g_glow_at = 0;
+// those made and not drawn yet, oldest first (an attack asks for one every other frame, each drawn in the frame after:
+// a few at a time), kept to kGlowsWaiting: past that (effects made and never drawn, their room left first) the oldest
+// gives its place
+std::vector<NewGlow> g_glow_new;
+constexpr size_t kGlowsWaiting = 256;
 constexpr uint32_t kGlowStart = CV_PICK(0x2205FE, 0x220E2E);  // the motion handler's call (sub_002205E0's)
 
 bool GlowRoom(const uint8_t* base) { return base[cv::kMapRoom] == 9 && base[cv::kMapRoom + 1] == 14; }
+
+// the effect's entry taken out when it is waiting (under g_glow_m): whether it was, and asked at an attack's start
+bool TakeGlow(uint32_t effect, bool& start) {
+    auto it = std::find_if(g_glow_new.begin(), g_glow_new.end(), [&](const NewGlow& e) { return e.effect == effect; });
+    if (it == g_glow_new.end()) return false;
+    start = it->start;
+    g_glow_new.erase(it);
+    return true;
+}
 
 }  // namespace
 
 X86_EXTERN_FUNC(CV_ORIGINAL(CV_GLOW_SPAWN));
 X86_FUNC(CV_HOOK(CV_GLOW_SPAWN)) {
+    if (!Observed()) {  // a player's game: the game's own, nothing else
+        CV_ORIGINAL(CV_GLOW_SPAWN)(ctx, base);
+        return;
+    }
     uint32_t back = 0;
     std::memcpy(&back, base + ctx.esp, 4);
     CV_ORIGINAL(CV_GLOW_SPAWN)(ctx, base);
@@ -390,39 +414,43 @@ X86_FUNC(CV_HOOK(CV_GLOW_SPAWN)) {
         return;
     }
     std::lock_guard lock(g_glow_m);
-    g_glow_new[g_glow_at++ % 8] = {ctx.eax, back - 5 == kGlowStart};
+    g_observer_locks.fetch_add(1, std::memory_order_relaxed);
+    if (g_glow_new.size() >= kGlowsWaiting) g_glow_new.erase(g_glow_new.begin());
+    g_glow_new.push_back({ctx.eax, back - 5 == kGlowStart});
     uint32_t n = g_glow_effects.fetch_add(1, std::memory_order_relaxed) + 1;
     LOGR("dullahan glow effect %u: %08X, asked at %08X, frame %u", n, ctx.eax, back - 5, d3d::Swaps());
 }
 
 X86_EXTERN_FUNC(CV_ORIGINAL(CV_GLOW_DRAW));
 X86_FUNC(CV_HOOK(CV_GLOW_DRAW)) {
+    if (!Observed()) {  // a player's game: the game's own, nothing else
+        CV_ORIGINAL(CV_GLOW_DRAW)(ctx, base);
+        return;
+    }
     uint32_t effect = 0, back = 0;
     std::memcpy(&back, base + ctx.esp, 4);
     std::memcpy(&effect, base + ctx.esp + 4, 4);
-    bool room = GlowRoom(base);
-    if (room && kSkipGlow) {
+    bool room = GlowRoom(base), start = false;
+    if (room && SkipGlow()) {
         ctx.esp += 4;  // its ret: the caller takes its argument back
         std::lock_guard lock(g_glow_m);
-        for (NewGlow& e : g_glow_new)
-            if (e.effect == effect) {
-                e = {};
-                uint32_t n = g_glow_skipped.fetch_add(1, std::memory_order_relaxed) + 1;
-                LOGR("dullahan glow skipped %u: %08X (CV_TEST_SKIP_DULLAHAN_GLOW), frame %u", n, effect, d3d::Swaps());
-            }
+        g_observer_locks.fetch_add(1, std::memory_order_relaxed);
+        if (TakeGlow(effect, start)) {
+            uint32_t n = g_glow_skipped.fetch_add(1, std::memory_order_relaxed) + 1;
+            LOGR("dullahan glow skipped %u: %08X (CV_TEST_SKIP_DULLAHAN_GLOW), frame %u", n, effect, d3d::Swaps());
+        }
         return;
     }
     CV_ORIGINAL(CV_GLOW_DRAW)(ctx, base);
     if (!room) return;
     std::lock_guard lock(g_glow_m);
-    for (NewGlow& e : g_glow_new)
-        if (e.effect == effect) {
-            uint32_t frame = d3d::Swaps();
-            g_last_glow_frame.store(frame, std::memory_order_relaxed);
-            if (e.start) g_glow_attacks.fetch_add(1, std::memory_order_relaxed);
-            uint32_t n = g_glows.fetch_add(1, std::memory_order_release) + 1;
-            LOGR("dullahan glow %u: %08X drawn%s, called from %08X, frame %u", n, effect, e.start ? " (an attack's first)" : "",
-                 back, frame);
-            e = {};
-        }
+    g_observer_locks.fetch_add(1, std::memory_order_relaxed);
+    if (TakeGlow(effect, start)) {
+        uint32_t frame = d3d::Swaps();
+        g_last_glow_frame.store(frame, std::memory_order_relaxed);
+        if (start) g_glow_attacks.fetch_add(1, std::memory_order_relaxed);
+        uint32_t n = g_glows.fetch_add(1, std::memory_order_release) + 1;
+        LOGR("dullahan glow %u: %08X drawn%s, called from %08X, frame %u", n, effect, start ? " (an attack's first)" : "",
+             back, frame);
+    }
 }
