@@ -13,6 +13,19 @@
   that passed on a commit without changes records it (`out\test\suite-<platform>.json`, with the packages'
   SHA-256), which `--check` reads: a release needs both platforms' for the commit released. A feature added gets a
   test there.
+- Focused runs, while working on a change: every test has one or more areas (`AREAS` in `suite.py`, the Areas
+  column of [SUITE.md](SUITE.md): boot, saves, camera, lockon, widescreen, hud, texpack, translation, input-pad, ...).
+  `suite.py --area camera,lockon` plays the smoke set (`runner`, `newgame`, `newgame-eu`) and those areas' tests;
+  `suite.py --changed [<base>]` plays the smoke set and the areas of every file changed since base (by default the
+  last release: its tag, else the commit that set the version in `CMakeLists.txt`), with the working tree's changes
+  and new files: `PATH_AREAS` maps each file of the repository to its areas (a scenario or a route to the tests that
+  play it, the SDK beside it to every rendering area and the boot, a file the whole game hangs on or that nobody
+  mapped to the release tier, said so). Both print each file and what it chose before they start, and play an
+  area's tests of the core cells, the USA release, the European one in English and the Brazilian Portuguese
+  translation: the other languages' copies of the same tests are named as left to the weekly run (`--all-cells`
+  plays them too). `--list` with them lists what they would play, without playing it; `--list` alone every test
+  with its tier and areas. `runner_check.py` (areas) checks that every test has an area, every area a test and every
+  file of the repository a place in `PATH_AREAS`.
 - `python -I tools\cvtest\cvtest.py tools\cvtest\scenarios\newgame.json` plays a scenario in a test folder of its own
   (`out\test\<scenario>-<time>`, its own settings and saves) through `CV_PAD_LIVE`, checks the game state after
   every step (`src\common\telemetry.cpp`: map and room, Hector's position, HP, the camera, menus), the log and

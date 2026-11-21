@@ -3,7 +3,8 @@ which), run in full before every release, on Windows and on Linux.
 
 usage: python -I tools/cvtest/suite.py [--quick] [--only <test>[,<test>...]] [--from <test>] [--list]
                                        [--no-packages] [--alone] [--linux] [--build <folder>] [--packages <folder>]
-                                       [--linux-build <WSL folder>]
+                                       [--linux-build <WSL folder>] [--tier smoke|release|weekly]
+                                       [--area <area>[,<area>...]] [--changed [<base>]] [--all-cells]
        python -I tools/cvtest/suite.py --check
        python -I tools/cvtest/suite.py --retry-failed <full run folder>
 
@@ -18,6 +19,10 @@ suite.json's, a GeForce RTX) is skipped and said so, never passed. --build plays
 one: every cvtest run, the graphics cards' listing and the receipt take it), --packages installs the packages of
 another folder than out/release; --linux-build is the Linux half's --build. The graphics cards are listed once: a
 listing that failed fails the row gpu, none listed skips it.
+--area plays the smoke set (SMOKE) and the tests of those areas (AREAS), --changed those of the files changed since
+base (the last release by default) and in the working tree (PATH_AREAS), each of the core cells (USA, the European
+release in English, the Brazilian Portuguese translation) unless --all-cells; both say what they chose and why first.
+--tier plays a tier (TESTING.md, Tiers); --list lists what the others would play, each test's tier and areas.
 
 The summary is out/test/suite-<time>/summary.md, with each test's own report. A full run (no --quick, --only or
 --from) that passed with nothing skipped also writes out/test/suite-<platform>.json: the commits it ran on (this
@@ -178,6 +183,268 @@ SESSIONS = {
     "eu": ["newgame-eu", "widescreen-eu", "rooms-eu"],
     "pack-off": ["filters-nopack", "texpack-off", "texpack-live-on"],
 }
+
+
+# --- areas: what each test is about, and which tests a change of a file calls for (--area, --changed) -------------
+# the fixed vocabulary; every row has one or more (a scenario's by AREAS_BY_SCENARIO, a row with the Brazilian
+# Portuguese translation also translation), every area at least one row (runner_check: areas)
+AREAS = ("boot", "saves", "camera", "lockon", "widescreen", "hud", "map", "view", "texpack", "buttons", "movies",
+         "subtitles", "audio", "text-pc", "language", "translation", "names-codes", "combat", "devils", "speed",
+         "input-pad", "input-keys-mouse", "settings-menu", "settings-file", "render-aa-upscale", "render-rt",
+         "shadows", "shader-cache", "adapters", "display", "launcher", "install-update", "discs", "runner")
+AREAS_BY_SCENARIO = {
+    "newgame": ("boot", "movies", "audio"), "warp": ("boot",), "rooms": ("boot", "view"),
+    "bot": ("combat",), "route": ("boot", "combat"), "first-save": ("saves", "combat"),
+    "keep-save": ("saves",), "load-save": ("saves",), "trevor": ("names-codes", "combat"),
+    "crazy": ("names-codes", "combat"), "moai": ("saves", "settings-file"), "buttons": ("buttons", "input-pad"),
+    "buttons-live": ("buttons", "settings-menu"), "button-pictures": ("buttons", "texpack"),
+    "filters": ("texpack", "view"), "widescreen": ("widescreen", "hud", "map", "text-pc"),
+    "pause-bars": ("widescreen", "hud"), "devil-name": ("devils", "hud", "text-pc"),
+    "sky-lid": ("camera", "view", "widescreen"), "qol": ("settings-menu", "input-pad", "widescreen"),
+    "lockon": ("lockon", "hud", "camera"), "chain-punch": ("devils", "hud", "combat"),
+    "invincible-vase": ("devils", "combat"), "steal-words": ("devils", "hud", "text-pc"),
+    "hud-panel": ("hud", "devils"), "evo-crystals": ("devils",), "evo-crystals-usa": ("devils",),
+    "hud-levelup": ("hud", "combat"), "levelup-text": ("hud", "text-pc", "widescreen"),
+    "hud-boss": ("hud", "combat", "widescreen"), "shadow": ("shadows",), "texpack": ("texpack",),
+    "texpack-drawn": ("texpack",), "texpack-live": ("texpack", "settings-menu"),
+    "texpack-live-on": ("texpack", "settings-menu"), "texpack-extras": ("texpack",),
+    "texpack-names": ("texpack",), "texpack-names-live": ("texpack", "settings-menu"),
+    "texpack-extras-nested": ("texpack",), "save-grille": ("texpack",), "shadercache-cold": ("shader-cache",),
+    "shadercache-warm": ("shader-cache",), "cache-versions-usa": ("shader-cache",),
+    "cache-versions-eu": ("shader-cache",), "cache-versions-usa-warm": ("shader-cache",),
+    "stick": ("input-pad", "camera"), "vpad": ("input-pad",), "vpad-motors": ("input-pad",),
+    "xinput": ("input-pad",), "lock-twin": ("input-pad", "lockon"), "menu": ("settings-menu", "settings-file"),
+    "menu-pad": ("settings-menu", "input-pad"), "keys-menu": ("input-keys-mouse", "settings-menu"),
+    "mouse-camera": ("input-keys-mouse", "camera"), "mouse-lockon": ("input-keys-mouse", "lockon", "camera"),
+    "boom-open": ("camera",), "boom-corner": ("camera",), "boom-balcony": ("camera",), "boom-channel": ("camera",),
+    "boom-temple-slope": ("camera",), "boom-warp-pad": ("camera",), "boom-clock": ("camera",),
+    "boom-fade": ("camera",), "sprint": ("input-pad",), "sprint-stays": ("input-pad",),
+    "sprint-keys": ("input-keys-mouse",), "speed": ("speed", "input-pad", "hud"),
+    "speed-keys": ("speed", "input-keys-mouse"), "speed-door": ("speed",), "door-arrows": ("view",),
+    "pillar-wide": ("widescreen", "view"), "settings-migrate": ("settings-file",),
+    "settings-current": ("settings-file",), "translation": ("translation", "audio", "movies"),
+    "translation-nodub": ("translation", "audio", "movies"), "translation-eu": ("translation", "language"),
+    "translation-name": ("translation", "text-pc"), "translation-map": ("translation", "map"),
+    "status-labels-ptbr": ("translation", "text-pc", "hud"), "status-names-es": ("text-pc", "language"),
+    "dullahan": ("combat",), "title-combo": ("input-pad", "boot"), "playtime": ("saves", "text-pc", "speed"),
+    "menu-scroll": ("settings-menu",), "menu-fit": ("settings-menu",), "ao": ("shadows", "render-aa-upscale"),
+    "taa": ("render-aa-upscale",), "wide-1610": ("widescreen", "hud"), "movies-hd": ("movies",),
+    "movie-brightness": ("movies",), "subtitles": ("subtitles", "movies"), "volume": ("audio", "settings-menu"),
+    "surface": ("texpack",), "aa": ("render-aa-upscale",), "aa-dlss": ("render-aa-upscale",),
+    "fg": ("render-aa-upscale",), "dlss-linux": ("render-aa-upscale",), "fsr-linux": ("render-aa-upscale",),
+    "hud-upscale": ("render-aa-upscale", "hud"), "rt-memory": ("render-rt",), "door-arrows-rt": ("render-rt", "view"),
+    "hdr-linux": ("display",), "display": ("display",), "wayland": ("display",), "keyboard": ("input-keys-mouse",),
+    "keys-remap": ("input-keys-mouse",), "fps": ("speed", "settings-menu"), "language": ("language", "text-pc"),
+    "pctext": ("text-pc", "saves"), "pctext-eu": ("text-pc", "saves", "language"), "gpu": ("adapters",),
+    "gpu-eu": ("adapters",), "player-switches": ("combat", "input-pad"), "player-evo": ("devils",),
+    "player-motors": ("input-pad",), "observed-switches": ("runner",),
+}
+# rows that are no scenario: the runner's own checks, the packages' tests (and "gpu", the cards' listing failed)
+AREAS_BY_ROW = {
+    "runner": ("runner",), "install-usa": ("install-update", "discs"), "install-eu": ("install-update", "discs"),
+    "install-eu-folder": ("install-update", "discs"), "install-eu-de": ("install-update", "discs", "language"),
+    "install-ptbr": ("install-update", "translation"), "launcher-ptbr": ("launcher", "translation"),
+    "install-dlss": ("install-update", "render-aa-upscale"), "update": ("install-update", "launcher"),
+    "launcher": ("launcher", "install-update", "settings-file"), "discs": ("discs",), "gpu": ("adapters",),
+}
+# what the files of the repository are about: a changed file's areas (--changed), by its path's longest prefix in
+# here. () is a file no test plays (documents, offline tools): nothing more than the smoke set. RELEASE_TIER: a file
+# every part of the game hangs on (the recompilation's configuration, the build, the European release's addresses):
+# the whole release tier. A path in none of these is said on the console and gets the release tier too; runner_check
+# (areas) wants every tracked file in here
+RELEASE_TIER = "release-tier"
+RENDER = ("render-aa-upscale", "render-rt", "shadows", "shader-cache", "adapters", "widescreen", "hud", "texpack",
+          "movies", "view", "display", "boot")
+GAME_HOOKS = ("translation", "text-pc", "camera", "view", "input-pad", "saves", "devils", "names-codes", "combat",
+              "speed")
+PATH_AREAS = {
+    "src/common/bot.cpp": ("combat", "runner"), "src/common/game_info.cpp": ("language", "settings-file", "boot"),
+    "src/common/icon.cpp": ("boot", "launcher"),
+    "src/common/keyboard.cpp": ("input-pad", "input-keys-mouse", "speed", "settings-menu", "runner"),
+    "src/common/menu.cpp": ("settings-menu", "settings-file"), "src/common/movies.cpp": ("movies", "subtitles"),
+    "src/common/pc_text.cpp": ("text-pc", "translation"), "src/common/setup.cpp": ("boot", "install-update"),
+    "src/common/telemetry.cpp": ("runner",), "src/common/texpack.cpp": ("texpack", "buttons"),
+    "src/common/translation.cpp": ("translation", "map"),
+    "src/common/translation_packs.h": ("translation", "launcher"),
+    "src/common/widescreen.cpp": ("widescreen", "hud", "map", "lockon"), "src/common/crest.h": ("launcher", "boot"),
+    "src/common/guest_read.h": ("translation", "runner"),
+    "src/common/keys.h": ("input-keys-mouse", "launcher", "settings-menu"),
+    "src/common/marks.h": ("settings-menu", "launcher", "runner"), "src/common/ps2_buttons.h": ("buttons",),
+    "src/common/read_patch.h": ("translation", "map"), "src/common/release.h": RELEASE_TIER,
+    "src/common/settings_version.h": ("settings-file",),
+    "src/game/camera.cpp": ("camera", "lockon"), "src/game/enemies.cpp": ("combat", "lockon", "runner"),
+    "src/game/hooks.cpp": GAME_HOOKS, "src/game/view.cpp": ("view", "camera"), "src/game/warp.cpp": ("runner", "boot"),
+    "src/game_eu/camera.cpp": ("camera", "lockon"), "src/game_eu/enemies.cpp": ("combat", "lockon", "runner"),
+    "src/game_eu/hooks.cpp": GAME_HOOKS, "src/game_eu/view.cpp": ("view", "camera"),
+    "src/game_eu/warp.cpp": ("runner", "boot"), "src/launcher/": ("launcher", "install-update", "settings-file"),
+    "sdk-patches/": RENDER, "config/": RELEASE_TIER, "CMakeLists.txt": RELEASE_TIER, "CMakePresets.json": RELEASE_TIER,
+    "build.bat": RELEASE_TIER, "release.bat": ("install-update", "launcher", "discs"),
+    "tools/release/": ("install-update",), "tools/linux/": ("install-update", "render-aa-upscale"),
+    "tools/xbe_icon.cpp": ("boot", "launcher"), "tools/extract_iso.ps1": ("discs", "install-update"),
+    "tools/cvtest/cvtest.py": ("runner",), "tools/cvtest/suite.py": ("runner",), "tools/cvtest/judge.py": ("runner",),
+    "tools/cvtest/runner_check.py": ("runner",), "tools/cvtest/install.py": ("install-update", "discs"),
+    "tools/cvtest/launcher_test.py": ("launcher",), "tools/cvtest/launcher_play.py": ("launcher", "translation"),
+    "tools/cvtest/update_test.py": ("install-update",), "tools/cvtest/discs.py": ("discs",),
+    "tools/cvtest/probe": ("texpack",), "tools/cvtest/bakeoff.py": (),
+    # a scenario or a route: the rows that play it (scenario_rows), not an area
+    "tools/cvtest/scenarios/": "scenario", "tools/cvtest/routes/": "route",
+    "tools/cvtest/SUITE.md": (), "tools/cvtest/TESTING.md": (), "README.md": (), "docs/": (), "LICENSE": (),
+    ".gitignore": (), ".gitattributes": (), "tools/texpack/": (), "tools/movies/": (), "tools/scripts/": (),
+    "tools/release_map.py": (), "tools/run_test.ps1": (), "tools/shot_full.ps1": (),
+}
+# the SDK beside this repository (XboxXBE-Recomp): every render area and the boot
+SDK_AREAS = RENDER
+# --- tiers: smoke (in every focused run), release (before every release, both platforms), weekly (everything) -------
+# the smoke set: the runner's checks and both releases' new games, played by every focused run (--area, --changed)
+SMOKE = ("runner", "newgame", "newgame-eu")
+# the release tier, besides the smoke set: per release a shared game that boots, plays and touches each headline
+# feature once (SESSIONS usa and eu), a save made by one release loaded in the other, the Brazilian Portuguese
+# translation playing; the fixes of the last releases that bit twice (the lock-on marker, the pause menu's last column,
+# the Spanish status names, the European release's Dullahan callback) and the localized cells where one language broke
+# alone (Spanish: the lock-on marker's HUD sheet, the subtitles); the packages as a player installs them. Everything
+# else is weekly (TESTING.md, Tiers)
+RELEASE_ROWS = (
+    "texpack", "fps", "stick", "widescreen", "shadow", "warp", "rooms", "speed", "menu",  # SESSIONS usa
+    "widescreen-eu", "rooms-eu",  # SESSIONS eu
+    "wide-1610", "lockon",  # SESSIONS wide, without the Executioner's widescreen
+    "save-usa", "load-save-eu", "translation", "lockon-ptbr", "lockon-eu-es", "pause-bars", "status-names-es",
+    "subtitles", "dullahan-eu",
+    "install-usa", "install-eu", "update", "launcher", "discs")
+
+
+def tier_of(test):
+    return "smoke" if test["name"] in SMOKE else "release" if test["name"] in RELEASE_ROWS else "weekly"
+
+
+def scenario_chain(path):
+    """a scenario's file and those it comes after ("after"), itself first: [(stem, its JSON)]"""
+    out, p = [], Path(path)
+    while p and p.is_file() and len(out) < 10:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        out.append((p.stem, raw))
+        p = p.parent / raw["after"] if raw.get("after") else None
+    return out
+
+
+def rows_of_file(kind, stem, chosen):
+    """the rows a changed scenario or route plays: a scenario's own rows, else (a scenario no row plays itself, as
+    title-new) those that come after it; a route's, the rows whose scenario (or one it comes after) walks it"""
+    rows = []
+    for t in chosen:
+        if not t.get("scenario"):
+            continue
+        chain = scenario_chain(t["scenario"])
+        if kind == "scenario" and chain and chain[0][0] == stem:
+            rows.append(t)
+        elif kind == "route" and any(s.get("route") == stem for _, raw in chain for s in raw.get("steps", [])):
+            rows.append(t)
+    if kind == "scenario" and not rows:
+        rows = [t for t in chosen if t.get("scenario") and stem in [s for s, _ in scenario_chain(t["scenario"])[1:]]]
+    return rows
+
+
+def last_release():
+    """the commit of the last release: its tag (v<version>), else the commit that set the version CMakeLists.txt has"""
+    tag = f"v{version()}"
+    if git(REPO, "rev-parse", "-q", "--verify", f"refs/tags/{tag}"):
+        return tag
+    return git(REPO, "log", "-1", "--format=%H", f"-SVERSION {version()}", "--", "CMakeLists.txt") or "HEAD"
+
+
+def changed_files(base):
+    """the repository's files changed since base (base...HEAD), staged, changed in the working tree or new; and whether
+    the SDK beside it changed (a commit after base's time, or a change not committed)"""
+    files = set()
+    for args in (("diff", "--name-only", f"{base}...HEAD"), ("diff", "--name-only", "HEAD"),
+                 ("ls-files", "--others", "--exclude-standard")):
+        files.update(l.strip() for l in git(REPO, *args).splitlines() if l.strip())
+    when = git(REPO, "log", "-1", "--format=%cI", base)
+    sdk = bool(git(SDK, "status", "--porcelain", "-uno")) or bool(when and git(SDK, "log", "-1", "--format=%H",
+                                                                               f"--since={when}"))
+    return sorted(files), sdk
+
+
+def select(all_tests, areas=(), files=(), sdk=False, say=print, all_cells=False):
+    """the rows a focused run plays: the smoke set, every row of the areas and of the files' areas in the core cells
+    (all cells with all_cells), every row of the scenarios and routes changed; the release tier for a file that every
+    part of the game hangs on or nobody mapped. Each reason said with say"""
+    want, named, release = set(areas), set(), False
+    for f in files:
+        a = path_areas(f)
+        if a is None:
+            say(f"  {f}: in no area (PATH_AREAS): the release tier")
+            release = True
+        elif a == RELEASE_TIER:
+            say(f"  {f}: every part of the game hangs on it: the release tier")
+            release = True
+        elif a in ("scenario", "route"):
+            rows = rows_of_file(a, Path(f).stem, all_tests)
+            say(f"  {f}: its {a}'s rows: {', '.join(t['name'] for t in rows) or 'none'}")
+            named |= {t["name"] for t in rows}
+        else:
+            say(f"  {f}: {', '.join(a) or 'no test plays it'}")
+            want |= set(a)
+    if sdk:
+        say(f"  the SDK ({SDK.name}) changed: {', '.join(SDK_AREAS)}")
+        want |= set(SDK_AREAS)
+    if areas:
+        say(f"  areas asked for: {', '.join(areas)}")
+    inside = [t for t in all_tests if want & set(t["areas"])]
+    left = [t for t in inside if not all_cells and cell_of(t) not in CORE_CELLS and t["name"] not in named]
+    chosen = [t for t in all_tests if t["name"] in SMOKE or t["name"] in named or (t in inside and t not in left)
+              or (release and t["tier"] != "weekly")]
+    say(f"  {len(chosen)} tests: the smoke set ({', '.join(SMOKE)})" + (f", areas {', '.join(sorted(want))}" if want
+                                                                      else "") + (", the release tier" if release else ""))
+    if left:
+        say(f"  left to the weekly run (other languages of the same areas; --all-cells plays them): {len(left)} tests, "
+            + ", ".join(t["name"] for t in left))
+    return chosen
+
+
+def last_seconds():
+    """each test's seconds in the newest of this platform's suite runs that has it (out/test/suite-*/summary.md):
+    for an estimate, a test in a session without the new game it came after"""
+    out = {}
+    for summary in sorted(OUT.glob(f"suite-*-{PLATFORM}/summary.md"), reverse=True):
+        for line in summary.read_text(encoding="utf-8", errors="replace").splitlines():
+            cells = [c.strip() for c in line.split("|")]
+            if len(cells) > 4 and cells[3].isdigit() and cells[1] not in out and cells[2] != "skipped":
+                out[cells[1]] = int(cells[3])
+    return out
+
+
+def areas_of(test):
+    """the row's areas: its scenario's (or its own, not a scenario), and translation with the Brazilian Portuguese pack"""
+    stem = Path(test["scenario"]).stem if test.get("scenario") else None
+    got = list(AREAS_BY_SCENARIO.get(stem, ()) if stem else AREAS_BY_ROW.get(test["name"], ()))
+    if (test.get("set", {}).get("translation") or "CV_MODS" in test.get("env", {})) and "translation" not in got:
+        got.append("translation")
+    return tuple(got)
+
+
+# a row's cell: the release and language it plays (usa, eu-en, eu-de, eu-fr, eu-es, eu-it) or ptbr, the Brazilian
+# Portuguese translation. A focused run plays its areas' rows of the core cells; the other languages' copies of the same
+# mechanism are the weekly run's, unless --all-cells
+CORE_CELLS = ("usa", "eu-en", "ptbr")
+LANGUAGES = {1: "en", 3: "de", 4: "fr", 5: "es", 6: "it"}
+
+
+def cell_of(test):
+    s = test.get("set", {})
+    if s.get("translation") or "CV_MODS" in test.get("env", {}):
+        return "ptbr"
+    if test.get("release") == "eu" or (test.get("needs") and "eu" in test["needs"] and not test.get("scenario")):
+        return "eu-" + LANGUAGES.get(s.get("game_language", 1), str(s.get("game_language")))
+    return "usa"
+
+
+def path_areas(path):
+    """a repository path's entry in PATH_AREAS (its longest prefix): a tuple of areas, RELEASE_TIER, "scenario",
+    "route", or None when nobody mapped it"""
+    best = max((k for k in PATH_AREAS if path == k or (k.endswith("/") and path.startswith(k))
+                or (not k.endswith("/") and "." not in k.rsplit("/", 1)[-1] and path.startswith(k))),
+               key=len, default=None)
+    return PATH_AREAS[best] if best is not None else None
 
 
 def empty_shader_cache():
@@ -705,6 +972,7 @@ def tests():
         x.setdefault("env", {})
         x.setdefault("platforms", ("windows", "linux"))
         x.setdefault("quick", False)
+        x["areas"], x["tier"] = areas_of(x), tier_of(x)
     return [x for x in t if PLATFORM in x["platforms"]]
 
 
@@ -906,12 +1174,14 @@ def main():
         stream.reconfigure(errors="replace")
     args = sys.argv[1:]
     # a word the suite does not know (--help, a mistyped flag) must not start a run: it prints the usage instead
-    known = {"--quick", "--list", "--no-packages", "--alone", "--linux", "--check"}
-    valued = {"--only", "--from", "--retry-failed", "--build", "--packages", "--linux-build"}
+    known = {"--quick", "--list", "--no-packages", "--alone", "--linux", "--check", "--all-cells"}
+    valued = {"--only", "--from", "--retry-failed", "--build", "--packages", "--linux-build", "--tier", "--area"}
     i = 0
     while i < len(args):
         if args[i] in valued and i + 1 < len(args):
             i += 2
+        elif args[i] == "--changed":  # its base is optional
+            i += 2 if i + 1 < len(args) and not args[i + 1].startswith("--") else 1
         elif args[i] in known:
             i += 1
         else:
@@ -929,13 +1199,37 @@ def main():
     if "--check" in args:
         return check()
     all_tests = tests()
-    if "--list" in args:
-        for t in all_tests:
-            print(f"{t['name']:22s} {'quick ' if t['quick'] else '      '}{lacks(t) or ''}")
-        return 0
     chosen = all_tests
-    if "--quick" in args:
-        chosen = [t for t in chosen if t["quick"]]
+    tier = "release" if "--quick" in args else args[args.index("--tier") + 1] if "--tier" in args else None
+    if tier:  # smoke, release (the smoke set in it) or weekly (all)
+        if tier not in ("smoke", "release", "weekly"):
+            print(f"--tier: smoke, release or weekly, not {tier!r}")
+            return 2
+        chosen = [t for t in chosen if tier == "weekly" or t["tier"] == "smoke" or t["tier"] == tier]
+        print(f"the {tier} tier: {len(chosen)} tests")
+    if "--area" in args or "--changed" in args:
+        areas = [a for a in args[args.index("--area") + 1].split(",") if a] if "--area" in args else []
+        unknown = [a for a in areas if a not in AREAS]
+        if unknown:
+            print(f"--area: no area {', '.join(unknown)}; the areas: {', '.join(AREAS)}")
+            return 2
+        files, sdk = (), False
+        if "--changed" in args:
+            k = args.index("--changed")
+            base = args[k + 1] if k + 1 < len(args) and not args[k + 1].startswith("--") else last_release()
+            files, sdk = changed_files(base)
+            print(f"changed since {base} ({git(REPO, 'rev-parse', '--short', base)}), with the working tree: "
+                  f"{len(files)} files{', the SDK' if sdk else ''}")
+        chosen = select(chosen, areas, files, sdk, all_cells="--all-cells" in args)
+    if "--list" in args:
+        seconds = last_seconds()
+        for t in chosen:
+            why = "FAILS: " + t["broken"] if t.get("broken") else lacks(t) or ""
+            print(f"{t['name']:24s} {t['tier']:7s} {','.join(t['areas']) or 'NO AREA':40s} {why}")
+        known_s = [seconds[t["name"]] for t in chosen if t["name"] in seconds]
+        print(f"{len(chosen)} tests" + (f"; {round(sum(known_s) / 60)} minutes measured for {len(known_s)} of them "
+                                         "(the newest suite runs here)" if known_s else ""))
+        return 0
     if "--only" in args:
         names = args[args.index("--only") + 1].split(",")
         chosen = [t for t in chosen if t["name"] in names]

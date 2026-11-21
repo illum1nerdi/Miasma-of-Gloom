@@ -27,6 +27,8 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
   late        an until whose state holds only in a poll that came back after its time (a stalled game) fails (the
               late true passed); one that holds in time passes
   watchdog    a scenario's "watchdog" ends an until waiting past it and fails it; a timed-out until says its "why"
+  areas       suite.py's areas: every row (both platforms) in one or more of the vocabulary, every area a row's,
+              every tracked file in PATH_AREAS; a changed file chooses its areas' rows, one nobody mapped the release tier
 
 --cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
 exit code is 1 if any is a gap. The kill case waits the 8 s cvtest gives a game to close.
@@ -449,10 +451,53 @@ def case_late(cv, folder):
     return None
 
 
+def case_areas(cv, folder):
+    """suite.py's areas: every row of both platforms has one or more, all of the vocabulary, and every area a row;
+    every file the repository tracks is in PATH_AREAS (an area, the release tier, a scenario or route, or none on
+    purpose) with only areas of the vocabulary; the smoke set and the release tier are rows. The graphics cards are
+    not listed (two made-up ones): no launcher runs"""
+    spec = importlib.util.spec_from_file_location("suite_checked", HERE / "suite.py")
+    suite = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(suite)
+    suite._GPUS = (["Made-up GeForce RTX", "Made-up Radeon"], None)
+    rows, problems = {}, []
+    for platform in ("windows", "linux"):
+        suite.PLATFORM, suite.LINUX = platform, platform == "linux"
+        for t in suite.tests():
+            rows[t["name"]] = t
+            bad = [a for a in t["areas"] if a not in suite.AREAS]
+            if not t["areas"] or bad:
+                problems.append(f"{t['name']} ({platform}): areas {t['areas']}")
+    unused = [a for a in suite.AREAS if not any(a in t["areas"] for t in rows.values())]
+    if unused:
+        problems.append(f"areas no row has: {', '.join(unused)}")
+    for k, v in suite.PATH_AREAS.items():
+        if isinstance(v, tuple) and any(a not in suite.AREAS for a in v):
+            problems.append(f"PATH_AREAS[{k!r}]: {v}")
+    tracked = subprocess.run(["git", "-C", str(suite.REPO), "ls-files"], capture_output=True, text=True).stdout.split()
+    if not tracked:
+        problems.append("no tracked files listed (git)")
+    unmapped = [f for f in tracked if suite.path_areas(f) is None]
+    if unmapped:
+        problems.append(f"files in no area: {', '.join(unmapped[:8])}" + (" ..." if len(unmapped) > 8 else ""))
+    missing = [n for n in suite.SMOKE + suite.RELEASE_ROWS if n not in rows]
+    if missing:
+        problems.append(f"smoke or release rows that are none: {', '.join(missing)}")
+    # a file of one area chooses its rows and the smoke set, a file nobody mapped the release tier
+    said = []
+    chosen = suite.select(list(rows.values()), files=["src/common/texpack.cpp"], say=said.append)
+    if not {"runner", "texpack", "buttons-ps2"} <= {t["name"] for t in chosen} or "dullahan" in {t["name"] for t in chosen}:
+        problems.append(f"texpack.cpp chose {[t['name'] for t in chosen][:12]}")
+    chosen = suite.select(list(rows.values()), files=["src/common/new_thing.cpp"], say=said.append)
+    if not set(suite.RELEASE_ROWS) & {t["name"] for t in chosen} or not any("in no area" in s for s in said):
+        problems.append("a file nobody mapped did not choose the release tier, said so")
+    return "; ".join(problems) or None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
          ("retries", case_retries), ("kill", case_kill), ("exited", case_exited), ("find", case_find),
          ("bars", case_bars), ("column", case_column), ("samples", case_samples), ("until", case_until),
-         ("late", case_late), ("watchdog", case_watchdog)]
+         ("late", case_late), ("watchdog", case_watchdog), ("areas", case_areas)]
 
 
 def main():
