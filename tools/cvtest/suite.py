@@ -197,7 +197,8 @@ AREAS = ("boot", "saves", "camera", "lockon", "widescreen", "hud", "map", "view"
          "input-pad", "input-keys-mouse", "settings-menu", "settings-file", "render-aa-upscale", "render-rt",
          "shadows", "shader-cache", "adapters", "display", "launcher", "install-update", "discs", "runner")
 AREAS_BY_SCENARIO = {
-    "newgame": ("boot", "movies", "audio"), "newgame-timed": ("boot", "movies", "audio"), "warp": ("boot",), "rooms": ("boot", "view"),
+    "newgame": ("boot", "movies", "audio"), "newgame-timed": ("boot", "movies", "audio"), "warp": ("boot",),
+    "rooms": ("boot", "view"),
     "bot": ("combat",), "route": ("boot", "combat"), "first-save": ("saves", "combat"),
     "keep-save": ("saves",), "load-save": ("saves",), "trevor": ("names-codes", "combat"),
     "crazy": ("names-codes", "combat"), "moai": ("saves", "settings-file"), "buttons": ("buttons", "input-pad"),
@@ -418,6 +419,32 @@ def last_seconds():
     return out
 
 
+# The Linux matrix: the European release's German, French, Spanish and Italian copies of a test play on Linux only
+# where Linux can differ from Windows for that language: a language's own files read from the disc (the title's and the
+# save messages' files, each language's movies and subtitles: a path or a file name the Linux file system takes
+# otherwise). The others draw, play and judge by the same code with another language's pictures and words, which the
+# USA release, the European one in English and the Brazilian Portuguese translation check on Linux in every feature:
+# Windows-only, each scenario with the reason (a row's "linux"), SUITE.md's Linux matrix
+LINUX_SAME = {
+    "moai": "the Moai's pickup by the same code, its notice the language's picture",
+    "buttons": "the button icons drawn by the same code, the sheet the language's picture",
+    "widescreen": "the frame squeezed by the same code whatever the words",
+    "pause-bars": "the pause menu's columns by the same code, the words the language's pictures",
+    "devil-name": "the name's title bar by the same code",
+    "qol": "the settings by the same code",
+    "lockon": "the marker from the HUD's sheet by the same code, the sheet the language's picture",
+    "steal-words": "the words placed by the same code",
+    "hud-panel": "the HUD panel placed by the same code",
+    "hud-levelup": "the level up's HUD by the same code",
+    "levelup-text": "the words' box by the same code",
+    "boom-open": "the camera's code, no words", "boom-corner": "the camera's code, no words",
+    "boom-fade": "the camera's code, no words", "speed": "the speed-up by the same code, its icon the language's",
+    "wide-1610": "the 16:10 frame by the same code", "hud-upscale": "the HUD over the upscaled 3D by the same code",
+    "playtime": "the clock by the same code", "mouse-camera": "the camera's code, no words",
+}
+LOCALIZED = ("eu-de", "eu-fr", "eu-es", "eu-it")
+
+
 def areas_of(test):
     """the row's areas: its scenario's (or its own, not a scenario), and translation with the Brazilian Portuguese pack"""
     stem = Path(test["scenario"]).stem if test.get("scenario") else None
@@ -553,10 +580,10 @@ def tests():
           for code, language in (("de", 3), ("fr", 4), ("es", 5), ("it", 6))),
         # 1.14.1: the status page's bars run off a wide screen's right edge, the menu's columns in the middle and out
         # (switched while playing), at 960x540 and 1920x1080, each its own step; the screen's last physical column in
-        # step with the rows it ends (the USA release's frame pass alone left it to the frame under it). -spread starts
-        # with the columns out (the setting read at the start)
+        # step with the rows it ends (the USA release's frame pass alone left it to the frame under it). (pause-bars-spread,
+        # the same with menu_spread true at the start, went in 1.15: its first step set it false as this one's does, and
+        # every other test starts with the columns out, the game's own value)
         scenario("pause-bars"),
-        scenario("pause-bars", "--set", "menu_spread=true", test="pause-bars-spread"),
         # and in every European language and with the Brazilian Portuguese translation
         scenario("pause-bars", *eu, "--set", "game_language=5", test="pause-bars-eu-es"),
         scenario("pause-bars", "--set", "translation=PTBR-PS2", test="pause-bars-ptbr", needs=["translation"],
@@ -985,6 +1012,10 @@ def tests():
         x.setdefault("platforms", ("windows", "linux"))
         x.setdefault("quick", False)
         x["areas"], x["tier"] = areas_of(x), tier_of(x)
+        stem = Path(x["scenario"]).stem if x.get("scenario") else None
+        if stem in LINUX_SAME and cell_of(x) in LOCALIZED and "linux" in x["platforms"]:
+            x["platforms"] = tuple(p for p in x["platforms"] if p != "linux")
+            x["linux"] = f"Windows only: {LINUX_SAME[stem]} (Linux plays it in English and Portuguese)"
     return [x for x in t if PLATFORM in x["platforms"]]
 
 

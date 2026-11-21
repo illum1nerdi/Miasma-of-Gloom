@@ -476,8 +476,11 @@ def case_areas(cv, folder):
     for k, v in suite.PATH_AREAS.items():
         if isinstance(v, tuple) and any(a not in suite.AREAS for a in v):
             problems.append(f"PATH_AREAS[{k!r}]: {v}")
-    tracked = subprocess.run(["git", "-C", str(suite.REPO), "ls-files"], capture_output=True, text=True).stdout.split()
-    if not tracked:
+    listed = subprocess.run(["git", "-C", str(suite.REPO), "ls-files"], capture_output=True, text=True)
+    tracked = listed.stdout.split()
+    if listed.returncode != 0:  # a copy of the test tree, not a checkout: its files are checked where it is one
+        print(f"           (not a git checkout, {suite.REPO}: the tracked files are not checked)")
+    elif not tracked:
         problems.append("no tracked files listed (git)")
     unmapped = [f for f in tracked if suite.path_areas(f) is None]
     if unmapped:
