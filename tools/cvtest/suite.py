@@ -187,7 +187,9 @@ def scenario(name, *args, test=None, quick=False, needs=(), before=None, env=Non
 # (dullahan, hud-boss: the Dullahan's arena); bot and first-save (a fresh game's route and fight are what they test);
 # playtime (the first-save route again, with the clock); sprint-ps2 and sprint-eu-ps2 (their lock-on by R1 at the
 # Executioner, whom the sprint before it let out of his wall: in the European session it found him no more);
-# mouse-camera-new (the log's line of the mouse turning the camera comes once a game, at the first mouse_camera on); a whole-run scenario (cvtest's WHOLE_RUN: a save, timings, a
+# mouse-camera-new (the log's line of the mouse turning the camera comes once a game, at the first mouse_camera on);
+# speed-door, speed-door-eu (the SDK's line of a frame not shown at the speed-up comes once a game: on Linux speed-eu
+# before it in the session had it); a whole-run scenario (cvtest's WHOLE_RUN: a save, timings, a
 # shader cache, telemetry, a dump, the vendor's libraries, a live folder made late); xinput and texpack-drawn (an
 # environment that changes the whole game's input or textures); the two motors (the muted one an environment of each);
 # settings read at the start that differ from every other test (pause-bars' columns, levelup-text's 1920x1080,
@@ -197,13 +199,13 @@ SESSIONS = {
     "usa": ["newgame", "texpack", "texpack-live", "fps", "fps-uncapped", "stick", "widescreen", "route", "moai-off", "moai-on",
             "buttons-xbox", "buttons-live", "shadow", "warp", "rooms", "keyboard", "speed", "menu-fit", "menu-scroll", "menu"],
     "usa-2": ["hud-levelup", "buttons-ps2", "vpad", "vpad-ps2", "menu-pad", "sprint", "sprint-stays",
-              "speed-door", "door-arrows", "mouse-camera", "boom-balcony", "boom-channel",
+              "door-arrows", "mouse-camera", "boom-balcony", "boom-channel",
               "boom-temple-slope", "boom-warp-pad", "boom-clock", "volume"],
     "usa-lock": ["lockon-new", "mouse-lockon"],
     "wide": ["filters-pack", "qol", "wide-1610", "lockon"],
     "eu": ["newgame-eu", "texpack-eu", "hud-levelup-eu", "buttons-xbox-eu", "speed-eu", "wide-1610-eu", "moai-off-eu",
            "moai-on-eu", "sprint-eu", "sprint-stays-eu", "shadow-eu", "stick-eu", "vpad-eu",
-           "vpad-ps2-eu", "speed-door-eu", "door-arrows-eu", "mouse-camera-eu", "boom-clock-eu", "rooms-eu",
+           "vpad-ps2-eu", "door-arrows-eu", "mouse-camera-eu", "boom-clock-eu", "rooms-eu",
            "widescreen-eu"],
     **{f"eu-{code}": [f"{name}-eu-{code}" for name in ("hud-levelup", "buttons-xbox", "speed", "wide-1610", "moai-off",
                                                        "moai-on", "widescreen")] for code, _ in LOCALES},

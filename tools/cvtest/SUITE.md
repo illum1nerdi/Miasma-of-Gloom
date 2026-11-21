@@ -49,7 +49,8 @@ Dullahan's fight, which a game has once); `bot`, `bot-eu`, `first-save` (a fresh
 test); `playtime*` (the first-save route again, with the clock); `sprint-ps2`, `sprint-eu-ps2` (their lock-on by R1
 at the Executioner, whom the sprint before them let out of his wall: in a session they found him no more);
 `mouse-camera-new`, `mouse-lockon-new` (the log's line of the mouse turning the camera comes once a game, which
-the mouse test before them in a session had); every scenario about the whole run (cvtest's
+the mouse test before them in a session had); `speed-door`, `speed-door-eu` (the SDK's line of a frame not shown at
+the speed-up comes once a game: on Linux `speed-eu` before it had it); every scenario about the whole run (cvtest's
 `WHOLE_RUN`: a save of its own, timings, a shader cache, telemetry, a memory dump, the vendors' libraries, a live
 folder made late: the save-backed HUD and devil tests, the boom camera's traced tests, `sky-lid`, `pillar-wide`, the
 shader caches, `aa`, `fg`, `rt-memory`, `player-*`); `xinput` and `texpack-drawn*` (an environment that changes the
