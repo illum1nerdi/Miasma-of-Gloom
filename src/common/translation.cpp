@@ -34,6 +34,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "common/guest_read.h"
 #include "common/release.h"
 #include "common/translation_packs.h"
 #include "core/log.h"
@@ -566,23 +567,29 @@ static uint32_t Lookup(uint8_t* base, uint32_t id, uint32_t original) {
 // (the string table's, a translation's where it has one): a steal's words (2884, "Stole\n%s !") as a steal of that
 // item (1364, "Ceremonial Tool") draws them, in whatever release and language plays, without writing over the
 // game's texts (the text made is put in guest memory of its own, once). textfill=0/0 ends it. "fill" in the
-// translation's state (TranslationJson): the IDs, the text made, how many times it was given
+// translation's state (TranslationJson): the IDs, the text made, how many times it was given, and what of the string
+// table could not be read for the name (its every read checked, both ends: guestread::TableText), the step failed by
+// the error logged. Only in a game a test drives (Testing)
 std::atomic<uint32_t> g_fill_id{0}, g_fill_name{0}, g_fill_given{0}, g_fill_at{0};
+std::atomic<int> g_fill_error{0};  // a guestread::TableError
 
 static uint32_t TableText(const uint8_t* base, uint32_t id) {
-    uint32_t table = mem::IsCommitted(cv::kStringTable) ? R32(base, cv::kStringTable) : 0;
-    if (!table || !mem::IsCommitted(table + 0x10 + 4 * id)) return 0;
-    uint32_t count = R32(base, table + 4);
-    return id < count && count < 0x10000 ? R32(base, table + 0x10 + 4 * id) : 0;
+    guestread::TableError error = guestread::TableError::kNone;
+    uint32_t text = guestread::TableText(base, [](uint32_t va) { return mem::IsCommitted(va); }, cv::kStringTable, id, error);
+    if (g_fill_error.exchange(int(error)) != int(error) && error != guestread::TableError::kNone)
+        LOGE("translation: textfill: text %u: the string table's %s cannot be read (test)", id,
+             guestread::TableErrorName(error));
+    return text;
 }
 
 static uint32_t Filled(uint8_t* base, uint32_t id, uint32_t given) {
     uint32_t fill = g_fill_id.load(std::memory_order_relaxed), name_id = g_fill_name.load(std::memory_order_relaxed);
     if (!fill || id != fill) return given;
     uint32_t table_name = TableText(base, name_id);
+    if (!table_name) return given;
     std::string format = GuestText(base, given), name = GuestText(base, Lookup(base, name_id, table_name));
     size_t at = format.find("%s");
-    if (!table_name || name.empty() || at == std::string::npos) {
+    if (name.empty() || at == std::string::npos) {
         static std::atomic<bool> said{false};
         if (!said.exchange(true))
             LOGE("translation: textfill %u/%u: no %%s in the text or no text %u (test)", id, name_id, name_id);
@@ -609,6 +616,7 @@ void TextFill(uint32_t id, uint32_t name) {
         LOGE("translation: textfill refused: no test drives this game (Testing)");
         return;
     }
+    g_fill_error = 0;
     g_fill_name = name;
     g_fill_id = id;
     g_fill_given = 0;
@@ -638,9 +646,12 @@ std::string TranslationJson() {
         uint32_t at = g_fill_at.load();
         std::string made = at ? GuestText(mem::Base(), at) : std::string();
         // "pin": taken off the end, the fill put before it
+        int error = g_fill_error.load();
         out = out.substr(0, out.size() - 6) + "\"fill\":{\"id\":" + std::to_string(fill) + ",\"name\":" +
               std::to_string(g_fill_name.load()) + ",\"given\":" + std::to_string(g_fill_given.load()) +
-              ",\"text\":" + GuestTextJson(made.data(), made.size()) + "},\"pin\":";
+              ",\"text\":" + GuestTextJson(made.data(), made.size()) + ",\"error\":" +
+              (error ? std::string("\"") + guestread::TableErrorName(guestread::TableError(error)) + "\"" : "null") +
+              "},\"pin\":";
     }
     std::lock_guard lock(g_seen_m);
     if (g_pin.id < 0) return out + "null}";
