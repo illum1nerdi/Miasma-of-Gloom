@@ -55,15 +55,10 @@ def main():
     lt.DISCS.update({lt.USA: usa.name})
     out = cvtest.REPO / "out" / "test" / f"launcher-play-{time.strftime('%Y%m%d-%H%M%S')}"
     out.mkdir(parents=True)
-    installed = lt.setup(release, "launcher-play")
+    installed = lt.setup(release, "launcher-play", built_code=True)
     if not installed:
         return 2
     root, pkg, env, link = installed
-    if release.is_dir():  # a build's game code: no first start builds it
-        for code in ("Castlevania", "CastlevaniaEU"):
-            f = release / (code + cvtest.CODE)
-            if f.is_file():
-                shutil.copy2(f, pkg / f.name)
     link(usa)
     install.put_mods(mods, pkg)
     results = []
@@ -75,12 +70,14 @@ def main():
                     launcher_language="ru", translation="", pause_on_focus_loss=False)
     errors = []
     la = lt.Launcher(pkg, env, out, ["--page", "game"])
-    if not la.click_until("translation", lambda: la.control("translation.1", timeout=1)):
-        errors.append(f"the Translation list did not open with {PACK} in it")
-    elif not la.set_by_click("translation.1", lambda: lt.settings(pkg).get("translation") == PACK):
-        errors.append(f"translation.1: translation is {lt.settings(pkg).get('translation')!r}, not {PACK!r}")
-    la.shot("chosen")
-    la.close()
+    try:
+        if not la.click_until("translation", lambda: la.control("translation.1", timeout=1)):
+            errors.append(f"the Translation list did not open with {PACK} in it")
+        elif not la.set_by_click("translation.1", lambda: lt.settings(pkg).get("translation") == PACK):
+            errors.append(f"translation.1: translation is {lt.settings(pkg).get('translation')!r}, not {PACK!r}")
+        la.shot("chosen")
+    finally:
+        la.close()
     s = lt.settings(pkg)
     if s.get("launcher_language") != "ru":
         errors.append(f"launcher_language is {s.get('launcher_language')!r}, not 'ru'")

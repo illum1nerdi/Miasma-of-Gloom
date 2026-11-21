@@ -138,12 +138,16 @@ class Launcher:
             env["DISPLAY"] = cvtest.display()
         self.proc = subprocess.Popen([str(pkg / ("CastlevaniaLauncher" + EXE)), *args], cwd=pkg, env=env,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.win = wait(lambda: cvtest.find_window(self.proc.pid), 30)
-        # up once it says where its controls are: the page asked for (home has Play), drawn with them
-        pages = ["home", "display", "graphics", "view", "textures", "game", "controls", "files"]
-        page = pages.index(args[list(args).index("--page") + 1]) if "--page" in args else 0
-        self.controls = wait(lambda: self.read().get("page") == page and len(self.read().get("controls", {})) > 3
-                             and (page or self.read()["controls"].get("play")) and self.read()["controls"], 30) or {}
+        try:
+            self.win = wait(lambda: cvtest.find_window(self.proc.pid), 30)
+            # up once it says where its controls are: the page asked for (home has Play), drawn with them
+            pages = ["home", "display", "graphics", "view", "textures", "game", "controls", "files"]
+            page = pages.index(args[list(args).index("--page") + 1]) if "--page" in args else 0
+            self.controls = wait(lambda: self.read().get("page") == page and len(self.read().get("controls", {})) > 3
+                                 and (page or self.read()["controls"].get("play")) and self.read()["controls"], 30) or {}
+        except BaseException:
+            self.close()
+            raise
 
     def read(self):
         try:
@@ -316,10 +320,11 @@ def game_follows(pkg, env, start, chosen, expect):
     return result(label, errors)
 
 
-def setup(release, kind):
+def setup(release, kind, *, built_code=False):
     """the release installed as a player installs it, in TEMP or /tmp (cvtest-<kind>-<time>): its folder there, the
     package's folder in it, the environment of a desktop session alone, and how a copy of the game goes into its
-    assets (a hard link or copy on Windows, a symbolic link on Linux); None where the game would find this PC's"""
+    assets (a hard link or copy on Windows, a symbolic link on Linux); None where the game would find this PC's.
+    A build folder stages its prebuilt game code only when built_code is true."""
     # TEMP's on Windows, /tmp (or TMPDIR) on Linux
     root = Path(tempfile.gettempdir()).resolve() / f"cvtest-{kind}-{time.strftime('%Y%m%d-%H%M%S')}"
     if not LINUX:  # the game looks for assets up to six folders above it: none of this PC's on the way
@@ -327,7 +332,9 @@ def setup(release, kind):
             if (up / "assets").is_dir():
                 print(f"{up / 'assets'} would be found by the installed game; set TEMP to another folder")
                 return None
-    if release.is_dir():  # a build's programs, and what they load
+    if release.is_dir() and built_code:
+        install.from_build(release, root)
+    elif release.is_dir():  # a build's programs, and what they load on first start
         dest = root / "CastlevaniaCOD-PC"
         (dest / "assets").mkdir(parents=True)
         for f in release.iterdir():
@@ -346,8 +353,9 @@ def setup(release, kind):
     print(f"installed into {pkg}")
     (pkg / "assets").mkdir(exist_ok=True)
     if LINUX:
-        env = {k: os.environ[k] for k in ("HOME", "USER", "LANG", "XDG_RUNTIME_DIR", "VK_DRIVER_FILES",
-                                          "VK_ICD_FILENAMES", "GALLIUM_DRIVER") if k in os.environ}
+        env = {k: os.environ[k] for k in ("HOME", "USER", "LANG", "XDG_RUNTIME_DIR", "PULSE_SERVER",
+                                          "VK_DRIVER_FILES", "VK_ICD_FILENAMES", "GALLIUM_DRIVER",
+                                          "SDL_AUDIODRIVER") if k in os.environ}
         env["PATH"] = "/usr/local/bin:/usr/bin:/bin"
 
         def link(disc):
@@ -360,6 +368,8 @@ def setup(release, kind):
         def link(disc):
             install.put_game(disc, pkg / "assets")
 
+    if "XBE_MUTE" in os.environ:
+        env["XBE_MUTE"] = os.environ["XBE_MUTE"]
     return root, pkg, env, link
 
 
