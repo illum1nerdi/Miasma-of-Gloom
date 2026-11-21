@@ -2091,14 +2091,20 @@ GAME_DEFAULTS = {"render_percent": 100, "anisotropic_filtering": 0, "vsync": Tru
                  "invert_camera_y": False, "fov": 100, "draw_distance": 100, "fog_distance": 100, "hud_edges": True,
                  "widescreen_aspect": 169, "menu_spread": True, "hd_movies": True, "movie_view": 1, "surface_depth": 0,
                  "antialiasing": 0, "upscaling": 0, "sharpening": 30, "ambient_occlusion": 0, "sprint": 0,
-                 "speed_up": 2, "button_layout": 0}
+                 "speed_up": 2, "button_layout": 0, "sprint_stays": False, "title_combo": False, "mouse_camera": False,
+                 "mouse_sensitivity": 100, "new_camera": False, "mouse_smoothing": 0, "volume": 100,
+                 "music_volume": 100, "effects_volume": 100, "ray_tracing": 0, "evo_crystals": 1}
 # settings a session's parts have the same, from the game's start: those it reads only then (keyboard.cpp's live set=
-# refuses texture_pack_size), and texture_pack, live in the game, whose off tests are of a game started without the
-# pack (no index made)
-START_ONLY = ("texture_pack", "texture_pack_size", "game_language", "gpu", "launcher_language")
-# scenario keys about the whole run (its saves, its timings, its shader cache, its vendor libraries): such a scenario is
-# played alone
-WHOLE_RUN = ("save", "perf", "shader_cache", "telemetry", "dump", "vendor")
+# refuses texture_pack_size; the translation and its dub, whose files the game takes at its start), and texture_pack,
+# live in the game, whose off tests are of a game started without the pack (no index made). A part that does not set
+# one has its value as the game starts without it (START_DEFAULTS: the European release's language English, the
+# pack on as cvtest's DEFAULT_SETTINGS, no translation, its dub on)
+START_ONLY = ("texture_pack", "texture_pack_size", "game_language", "gpu", "launcher_language", "translation",
+              "translation_dub")
+START_DEFAULTS = {"game_language": 1, "translation": "", "translation_dub": True}
+# scenario keys about the whole run (its saves, its timings, its shader cache, its vendor libraries, its live folder
+# made late): such a scenario is played alone
+WHOLE_RUN = ("save", "perf", "shader_cache", "telemetry", "dump", "vendor", "live")
 # what closes whatever a part left open: the settings menu, a story scene, a box, the pause menu and its pages
 CLOSE_ALL = [["settings_menu", "0f:l3+r3:5f,10f:wait:20f"], ["cutscene", "0:start,45f:wait"],
              ["modal", "0:a,30f:wait"], ["menu", "0:b,30f:wait"]]
@@ -2183,13 +2189,18 @@ def run_session(path, build, keep, results_file=None):
             if start.get(k, v) != v:
                 raise SystemExit(f"session {sname}: {p['name']} plays with {k} = {v!r}, another part with {start[k]!r}")
             start[k] = v
-        env.update(p.get("env", {}))
+        for k, v in p.get("env", {}).items():  # one environment for the game: a variable two parts want apart cannot
+            if env.get(k, v) != v:
+                raise SystemExit(f"session {sname}: {p['name']} plays with {k}={v!r}, another part with {env[k]!r}")
+            env[k] = v
+    defaults = {**DEFAULT_SETTINGS, **START_DEFAULTS, **start}
     for k in START_ONLY:
-        given = {json.dumps(p["set"].get(k)) for p in parts}
+        given = {json.dumps(p["set"].get(k, defaults.get(k))) for p in parts}
         if len(given) > 1:
             raise SystemExit(f"session {sname}: its parts differ on {k}, which the game reads only at its start")
-        if parts and k in parts[0]["set"]:
-            start[k] = parts[0]["set"][k]
+        named = [p["set"][k] for p in parts if k in p["set"]]
+        if named and named[0] != defaults.get(k) or k in start:
+            start[k] = named[0] if named else start[k]
     for p in parts:
         p["set"] = {k: v for k, v in p["set"].items() if k not in START_ONLY}
     if parts and not parts[0]["own"] and parts[0]["set"]:
@@ -2241,7 +2252,11 @@ def run_session(path, build, keep, results_file=None):
                                     "state": run["prev"]})
                 else:
                     ok = play_steps(game, base, dict(DEFAULT_SETTINGS, **start), shots, run, results)
+                run["base_log"] = list(run["runlog"])  # the new game's log lines, which each part's own follow
             if ok and p["own"]:
+                # the log a part's expects read (runlog) is the new game's and its own, as when it plays alone: never
+                # the parts' before it
+                run["runlog"] = list(run.get("base_log", []))
                 r = reset(game, run, values, p)
                 results.append(r)
                 print(f"  reset {'ok  ' if r['ok'] else 'FAIL'}" + "".join(f"\n        {e}" for e in r["errors"]))

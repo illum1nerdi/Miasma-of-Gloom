@@ -6,7 +6,12 @@
   as a player installs them (`install.py` with each disc, `launcher_test.py`, `discs.py`). Scenarios that come after
   the same new game play in sessions, one game each (`cvtest.py --session`): the new game once, then each scenario
   from the courtyard where it starts Hector (warped back, healed, menus closed, the settings the one before changed
-  put back), each still a test with its own report; `--alone` plays every scenario in a game of its own. `--linux`
+  put back), each still a test with its own report and its own log (the new game's and its own lines); tests of the
+  same release, language, translation and pack share one where their order allows (SUITE.md, Sessions, with the
+  tests played alone and why); `--alone` plays every scenario in a game of its own. `newgame.json` goes by the game's
+  pages (the title, the name, the save's questions, the opening movie skipped as it plays), and `newgame-timed` keeps
+  the old timetable as a test per release. On Linux the European release's other languages play where Linux can
+  differ for a language (its own files); the rest are Windows-only, each with its reason (`LINUX_SAME`). `--linux`
   (on Windows) then runs it on Linux in WSL; `--tier` a tier of it (below; `--quick` is `--tier release`),
   `--only` and `--from` some of it. A
   test that needs what the PC lacks (a disc, the HD pack, a package) is skipped, and a run with one skipped is not a

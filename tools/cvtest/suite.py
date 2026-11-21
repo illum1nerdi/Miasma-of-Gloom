@@ -178,13 +178,36 @@ def scenario(name, *args, test=None, quick=False, needs=(), before=None, env=Non
 # settings read at the start (the texture pack, the window size of filters and qol); --alone plays every test alone.
 # lockon and widescreen never share a game: the first-save route kills the Executioner lockon locks on to for good,
 # and once lockon has let him out of his wall that route is stuck in his corridor
+# A session's parts start the same (cvtest's START_ONLY: release, language, translation, pack) with the same scenario
+# settings (the window's size) and one environment. hud-levelup goes first (Hector at his first level); moai-off before
+# moai-on (the Moai's pickup is for good); widescreen, whose first-save route kills the Executioner, last but for menu,
+# and never with lockon (once out of his wall the route is stuck in his corridor).
+# Played alone, and why (SUITE.md, Sessions): ao (its regions are a new game's view of the courtyard: a session's warp
+# back leaves Hector by the fountain, its water scrolling where ao looks for still ground); the fights a game has once
+# (dullahan, hud-boss: the Dullahan's arena); bot and first-save (a fresh game's route and fight are what they test);
+# playtime (the first-save route again, with the clock); sprint-ps2 and sprint-eu-ps2 (their lock-on by R1 at the
+# Executioner, whom the sprint before it let out of his wall: in the European session it found him no more);
+# mouse-camera-new (the log's line of the mouse turning the camera comes once a game, at the first mouse_camera on); a whole-run scenario (cvtest's WHOLE_RUN: a save, timings, a
+# shader cache, telemetry, a dump, the vendor's libraries, a live folder made late); xinput and texpack-drawn (an
+# environment that changes the whole game's input or textures); the two motors (the muted one an environment of each);
+# settings read at the start that differ from every other test (pause-bars' columns, levelup-text's 1920x1080,
+# save-grille's 1280x720, keys-menu's keys, taa, surface, lock-twin, status-labels-ptbr, status-names-es, the 1024 pack)
+LOCALES = (("de", 3), ("fr", 4), ("es", 5), ("it", 6))
 SESSIONS = {
     "usa": ["newgame", "texpack", "texpack-live", "fps", "fps-uncapped", "stick", "widescreen", "route", "moai-off", "moai-on",
             "buttons-xbox", "buttons-live", "shadow", "warp", "rooms", "keyboard", "speed", "menu-fit", "menu-scroll", "menu"],
-    # ao plays in a game of its own: its regions are a new game's view of the courtyard (a session's warp back leaves
-    # Hector by the fountain, its water scrolling where ao looks for still ground)
+    "usa-2": ["hud-levelup", "buttons-ps2", "vpad", "vpad-ps2", "menu-pad", "sprint", "sprint-stays",
+              "speed-door", "door-arrows", "mouse-camera", "boom-balcony", "boom-channel",
+              "boom-temple-slope", "boom-warp-pad", "boom-clock", "volume"],
     "wide": ["filters-pack", "qol", "wide-1610", "lockon"],
-    "eu": ["newgame-eu", "widescreen-eu", "rooms-eu"],
+    "eu": ["newgame-eu", "texpack-eu", "hud-levelup-eu", "buttons-xbox-eu", "speed-eu", "wide-1610-eu", "moai-off-eu",
+           "moai-on-eu", "sprint-eu", "sprint-stays-eu", "shadow-eu", "stick-eu", "vpad-eu",
+           "vpad-ps2-eu", "speed-door-eu", "door-arrows-eu", "mouse-camera-eu", "boom-clock-eu", "rooms-eu",
+           "widescreen-eu"],
+    **{f"eu-{code}": [f"{name}-eu-{code}" for name in ("hud-levelup", "buttons-xbox", "speed", "wide-1610", "moai-off",
+                                                       "moai-on", "widescreen")] for code, _ in LOCALES},
+    "ptbr": ["hud-levelup-ptbr", "buttons-xbox-ptbr", "speed-ptbr", "wide-1610-ptbr", "moai-off-ptbr", "moai-on-ptbr",
+             "widescreen-ptbr"],
     "pack-off": ["filters-nopack", "texpack-off", "texpack-live-on"],
 }
 
@@ -1138,6 +1161,8 @@ def run_session(name, members, folder):
             {"name": t["name"], "scenario": t["scenario"], "set": t["set"]} for t in playing]}, indent=1), encoding="utf-8")
         env = {}
         for t in playing:
+            clash = {k for k, v in t["env"].items() if env.get(k, v) != v}
+            assert not clash, f"session {name}: {t['name']} plays with another {', '.join(sorted(clash))}"
             env.update(t["env"])
             if t["before"]:
                 t["before"]()

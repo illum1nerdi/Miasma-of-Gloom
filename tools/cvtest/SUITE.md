@@ -33,6 +33,29 @@ game as a new game leaves it goes first (the first courtyard's texture census, t
 `widescreen` (its first-save route kills the Executioner for good, and is stuck in his corridor once he is out of
 his wall). After a test fails the next plays a fresh game. `--alone` plays every scenario in a game of its own, the way to check a session's results.
 
+A session's tests start the same: one release, one language, the translation or none, the texture pack on or off and
+its size, the graphics card (`START_ONLY` in `cvtest.py`; a test that does not set one has the game's own value: the
+European release in English, the pack on, no translation), with the same scenario settings (the window's size) and
+one environment (two tests wanting a variable apart never share). Each test's expects read the log of the new game and
+its own, never the tests' before it. The sessions: `usa` and `usa-2` (the USA release), `wide` (1600x900), `eu` (the
+European release in English), `eu-de`, `eu-fr`, `eu-es`, `eu-it` and `ptbr` (per language: the level up, the button
+icons, the speed-up, 16:10, the Moai off then on, widescreen last), `pack-off`.
+
+Played alone, and why: `ao` (its regions are a new game's view of the courtyard; a session's warp back leaves Hector by
+the fountain, its water scrolling where ao looks for still ground); `dullahan`, `dullahan-eu`, `hud-boss*` (the
+Dullahan's fight, which a game has once); `bot`, `bot-eu`, `first-save` (a fresh game's fight and route are what they
+test); `playtime*` (the first-save route again, with the clock); `sprint-ps2`, `sprint-eu-ps2` (their lock-on by R1
+at the Executioner, whom the sprint before them let out of his wall: in a session they found him no more);
+`mouse-camera-new` (the log's line of the mouse turning the camera comes once a game); the lock-on tests but
+`lockon` (each at the Executioner, once a game); every scenario about the whole run (cvtest's
+`WHOLE_RUN`: a save of its own, timings, a shader cache, telemetry, a memory dump, the vendors' libraries, a live
+folder made late: the save-backed HUD and devil tests, the boom camera's traced tests, `sky-lid`, `pillar-wide`, the
+shader caches, `aa`, `fg`, `rt-memory`, `player-*`); `xinput` and `texpack-drawn*` (an environment that changes the
+whole game's input or textures); `vpad-motors-eu-left` and `-right` (the muted motor an environment of each); the
+tests whose settings at the start no other test shares (`pause-bars*`, `levelup-text*` at 1920x1080, `save-grille*` at
+1280x720, `keys-menu*`'s keys, `taa`, `surface`, `lock-twin`, `status-labels-ptbr`, `status-names-es`, the 1024 pack);
+the tests that do not start from a new game (the title's pages, Continue, a save, the packages).
+
 The Linux matrix: the European release's German, French, Spanish and Italian copies play on Linux only where Linux can
 differ from Windows for that language: a language's own files read from the disc (the title's menu, the save
 messages, each language's movies and subtitles, the translation beside each). The other localized copies (the Moai,
