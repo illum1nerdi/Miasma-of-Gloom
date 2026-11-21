@@ -456,6 +456,9 @@ def empty_shader_cache():
     shutil.rmtree(OUT / "shader-cache" / "suite", ignore_errors=True)
 
 
+CACHE_VERSIONS = ("cache-versions-usa", "cache-versions-eu", "cache-versions-usa-warm")
+
+
 def empty_versions_cache():
     shutil.rmtree(OUT / "shader-cache" / "versions", ignore_errors=True)
 
@@ -693,9 +696,9 @@ def tests():
         scenario("shadercache-warm"),
         # the cache across both releases, one of their own (never the suite's): the USA release cold, the European
         # release on it, the USA release again warm
-        scenario("cache-versions-usa", before=empty_versions_cache),
-        scenario("cache-versions-eu", *eu, needs=["eu"]),
-        scenario("cache-versions-usa-warm"),
+        scenario(CACHE_VERSIONS[0], before=empty_versions_cache),
+        scenario(CACHE_VERSIONS[1], *eu, needs=["eu"]),
+        scenario(CACHE_VERSIONS[2]),
         scenario("stick"),
         scenario("stick", *eu, test="stick-eu", needs=["eu"]),
         scenario("vpad", quick=True),
@@ -1138,8 +1141,12 @@ def prior_passes(folder, identity):
     rows = previous["results"]
     if set(rows) != set(identity["tests"]):
         raise ValueError("the full run did not report every test")
-    return {name: row for name, row in rows.items()
-            if row["result"] == "passed" and Path(row["log"]).is_file()}
+    passed = {name: row for name, row in rows.items() if row["result"] == "passed" and Path(row["log"]).is_file()}
+    cache_legs = set(CACHE_VERSIONS) & rows.keys()
+    if cache_legs - passed.keys():  # replay the producer and both consumers on the same freshly emptied cache
+        for name in cache_legs:
+            passed.pop(name, None)
+    return passed
 
 
 def release_names(platform):

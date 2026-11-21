@@ -168,7 +168,8 @@ lines a regular expression matches and total(lines, pattern) the sum of its firs
 window the game window's size (window.w, window.h), menu_controls the names of the settings menu's controls as it
 last drew them (a drop-down's choices while it is open: "aniso.4x" in menu_controls) and release "usa" or "eu". With
 "shader_cache", cache.before is its folder's compiled shaders' files (their keys' names) as the game found them and
-cache.now as they are at the check (len(cache.now) - len(cache.before) == total(runlog, r"(\d+) shaders compiled")). A
+cache.now as they are at the check (len(cache.now) - len(cache.before) == total(runlog, r"(\d+) shaders compiled")).
+cache.unchanged checks that every original shader still has the same SHA-256. A
 field the game did not report is None.
 
 Each step also fails when the game exits, a command does not finish in time, or the log has a new error or guest
@@ -185,6 +186,7 @@ the saves of --save) with its state recorded (CV_TELEMETRY, src/common/telemetry
 recording becomes a route, a leg per room as played, and the game's saves become saves/<route>.
 """
 import ctypes
+import hashlib
 import itertools
 import json
 import math
@@ -915,7 +917,7 @@ def holds(expr, state, prev, screen, step, settings=None, shots=None, extra=None
 
 
 # the scenario's shader cache ("shader_cache"): its folder, and its compiled shaders' files before the game started
-SHADER_CACHE = {"dir": None, "before": []}
+SHADER_CACHE = {"dir": None, "before": [], "digests": {}}
 
 
 def cache_files(folder):
@@ -926,11 +928,19 @@ def cache_files(folder):
         return []
 
 
+def cache_digest(folder, name):
+    return hashlib.sha256((Path(folder) / name).read_bytes()).digest()
+
+
 def value(expr, state, prev, screen, step, settings=None, shots=None, extra=None):
     """the expression's value over the state and the rest as holds sees them (its exceptions raised)"""
     names = {k: view(v) for k, v in (state or {}).items()}
-    if SHADER_CACHE["dir"] and "cache" in expr:
-        names["cache"] = View({"before": SHADER_CACHE["before"], "now": cache_files(SHADER_CACHE["dir"])})
+    if (folder := SHADER_CACHE["dir"]) and "cache" in expr:
+        cache = {"before": SHADER_CACHE["before"], "now": cache_files(folder)}
+        if "cache.unchanged" in expr:
+            cache["unchanged"] = all(name in cache["now"] and cache_digest(folder, name) == digest
+                                     for name, digest in SHADER_CACHE["digests"].items())
+        names["cache"] = View(cache)
     names.update(prev=View(prev), screen=View(screen), step=View(step), settings=View(settings),
                  shots={k: View(v) for k, v in (shots or {}).items()}, abs=abs, min=min, max=max, round=round, len=len,
                  any=any, all=all, int=int, float=float, str=str, zip=zip, sorted=sorted, median=median)
@@ -1053,8 +1063,10 @@ class Game:
         if scenario.get("perf"):
             env["XBE_PERF"] = "1"
         if scenario.get("shader_cache"):
-            env["XBE_SHADER_CACHE"] = str(REPO / "out" / "test" / "shader-cache" / scenario["shader_cache"])
-            SHADER_CACHE.update(dir=env["XBE_SHADER_CACHE"], before=cache_files(env["XBE_SHADER_CACHE"]))
+            cache = REPO / "out" / "test" / "shader-cache" / scenario["shader_cache"]
+            env["XBE_SHADER_CACHE"] = str(cache)
+            before = cache_files(cache)
+            SHADER_CACHE.update(dir=cache, before=before, digests={name: cache_digest(cache, name) for name in before})
         if scenario.get("telemetry"):  # the state every n frames, as a recording would have it
             env.update(CV_TELEMETRY=str(folder / "telemetry.jsonl"), CV_TELEMETRY_EVERY=str(scenario["telemetry"]))
         started = time.time()

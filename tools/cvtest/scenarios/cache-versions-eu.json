@@ -11,10 +11,12 @@
    "note": "the courtyard: the USA run's shaders read, the European release's own added",
    "expect": [
     "map == 5 and room == 1 and player.active",
+    "release == 'eu'",
+    "len(found(runlog, r'^Game: default\\.xbe in .+, sha1 b1910aaa4897cc9ca9627190289bf18d6a0943bd$')) == 1",
     "len(cache.before) >= 10",
-    "all(f in cache.now for f in cache.before)",
+    "cache.unchanged",
     "total(runlog, r'compiled (\\d+) kept') >= 10",
-    "len(cache.now) - len(cache.before) >= total(runlog, r'(\\d+) shaders compiled')"
+    "len(cache.now) - len(cache.before) == total(runlog, r'(\\d+) shaders compiled') > 0"
    ]
   }
  ]
