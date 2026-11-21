@@ -1,0 +1,120 @@
+{
+  "name": "player-switches",
+  "after": "newgame.json",
+  "live": "late",
+  "env": {
+    "CV_TEST_EVO_ONE_PICKUP": "1",
+    "CV_TEST_SKIP_DULLAHAN_GLOW": "1",
+    "CV_TEST_RUMBLE_MUTE": "left",
+    "CV_TEST_BOT_NO_ATTACK": "1",
+    "CV_RUMBLE_TRACE": "all",
+    "CV_TEXT_PIN": "73",
+    "CV_TEXT_TRACE": "1"
+  },
+  "note": "A player's game started from a shell that still has the tests' switches set (src/common/keyboard.cpp Testing): its live folder made only after the game said no test drives it, so it decides as a player's does, and is driven all the same. The new game's opening movies play with no pixel read for tests; the knights' fight is won (the bot attacks: CV_TEST_BOT_NO_ATTACK not taken) with no rumble trace and no motor muted (CV_TEST_RUMBLE_MUTE=left not taken; its delivery: player-motors.json); the Dullahan fights in his arena with no glow observed, skipped or logged; nothing of the tests' observations ran (tests.observer_locks, tests.movie_samples 0), no text pinned or traced.",
+  "steps": [
+    {
+      "press": "0f:wait:10f",
+      "shot": "start",
+      "expect": [
+        "tests.driven == False",
+        "tests.observed == False",
+        "found(runlog, r'tests: no test drives this game')",
+        "movies.serial >= 1",
+        "movies.original > 0",
+        "movies.uploads == 0 and movies.changed == 0",
+        "tests.movie_samples == 0",
+        "tests.observer_locks == 0",
+        "pctext.files == []"
+      ],
+      "note": "after the new game's movies: no frame of theirs read for tests, no PC message file tracked"
+    },
+    {
+      "press": "0:warp=5.12,10f:wait:20f"
+    },
+    {
+      "until": "room == 12 and player.active and not loading and not cutscene",
+      "timeout": 30,
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ]
+    },
+    {
+      "press": "0f:wait:30f",
+      "shot": "knights",
+      "expect": [
+        "len(enemies) > 0"
+      ]
+    },
+    {
+      "press": "0:heal,0:fight:20000",
+      "shot": "fight-1"
+    },
+    {
+      "press": "0:heal,0:fight:20000",
+      "shot": "fight-2"
+    },
+    {
+      "press": "0:heal,0:fight:20000",
+      "shot": "fight-3"
+    },
+    {
+      "press": "0:heal,0:fight:20000",
+      "shot": "fight-4",
+      "expect": [
+        "player.exp > shots['knights'].state.player.exp",
+        "map == 5 and room == 12 and len(enemies) == 0",
+        "not bot.no_attack",
+        "not found(runlog, r'muted for a test')",
+        "not found(runlog, r'^rumble (sent )?[0-9]+:')"
+      ],
+      "note": "the knights killed by the bot's attacks, both motors delivered"
+    },
+    {
+      "press": "0:warp=9.14,10f:wait:20f"
+    },
+    {
+      "until": "map == 9 and room == 14 and player.active and not loading and not modal and not cutscene",
+      "timeout": 90,
+      "poll": "0:heal,30f:wait",
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ],
+      "shot": "arena"
+    },
+    {
+      "until": "frame >= prev.frame + 6000",
+      "poll": "0:heal,0f:wait:10f",
+      "timeout": 240,
+      "shot": "boss",
+      "expect": [
+        "map == 9 and room == 14",
+        "player.active",
+        "found(runlog, r\"a boss's health bar up\")",
+        "boss.glow_effects == 0 and boss.glows == 0 and boss.glow_skipped == 0",
+        "not found(runlog, r'dullahan glow')",
+        "tests.observer_locks == 0",
+        "tests.movie_samples == 0",
+        "translation.pin is None",
+        "not found(runlog, r'translation: text [0-9]+')",
+        "not found(runlog, r'evo: crystal')",
+        "tests.driven == False"
+      ],
+      "note": "6,000 frames of the Dullahan's fight: nothing observed or logged of his glow"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "name": "player-motors",
+  "after": "newgame.json",
+  "live": "late",
+  "env": {
+    "XBE_VIRTUAL_PAD": "1",
+    "CV_TEST_RUMBLE_MUTE": "left",
+    "CV_TEST_RUMBLE_MUTE_ROOM": "any",
+    "CV_RUMBLE_TRACE": "all",
+    "CV_TEST_BOT_NO_ATTACK": "1",
+    "CV_TEST_EVO_ONE_PICKUP": "1",
+    "CV_TEST_SKIP_DULLAHAN_GLOW": "1"
+  },
+  "note": "A player's game (live folder made after its start: src/common/keyboard.cpp Testing off) with the tests' rumble switches inherited (CV_TEST_RUMBLE_MUTE=left in any room, CV_RUMBLE_TRACE=all): the knights' fight's rumble reaches the virtual controller (XBE_VIRTUAL_PAD, as vpad-motors) on both motors, nothing muted or traced.",
+  "steps": [
+    {
+      "press": "0f:wait:10f",
+      "expect": [
+        "tests.driven == False",
+        "vpad.attached",
+        "vpad.open",
+        "vpad.peak == [0, 0]"
+      ]
+    },
+    {
+      "press": "0:warp=5.12,10f:wait:20f"
+    },
+    {
+      "until": "room == 12 and player.active and not loading and not cutscene",
+      "timeout": 30,
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ]
+    },
+    {
+      "press": "0:heal,0:fight:15000",
+      "shot": "fight",
+      "expect": [
+        "vpad.rumbles > 0",
+        "vpad.peak[0] > 0 and vpad.peak[1] > 0",
+        "not found(runlog, r'muted for a test')",
+        "not found(runlog, r'^rumble (sent )?[0-9]+:')",
+        "tests.observer_locks == 0",
+        "tests.driven == False"
+      ],
+      "note": "both motors delivered: the inherited mute not taken"
+    }
+  ]
+}

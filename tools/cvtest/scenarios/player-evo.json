@@ -1,0 +1,67 @@
+{
+  "name": "player-evo",
+  "save": "user19eu",
+  "needs": ["save:user19eu"],
+  "live": "late",
+  "env": {
+    "CV_TEST_EVO_ONE_PICKUP": "1",
+    "CV_TEST_SKIP_DULLAHAN_GLOW": "1",
+    "CV_TEST_RUMBLE_MUTE": "left",
+    "CV_TEST_BOT_NO_ATTACK": "1",
+    "CV_TEXT_PIN": "73"
+  },
+  "settings": {"evo_crystals": 1},
+  "release": "usa",
+  "note": "A player's game (live folder made after its start: src/common/keyboard.cpp Testing off) from DJBLOPA's user19eu save with the tests' switches inherited: the summoned devil (ID 5, 6 crystals of the first kind) takes every crystal of the skeletons of 5.3, two at least, each added (CV_TEST_EVO_ONE_PICKUP not taken: evo.refused 0), its counts up by as many.",
+  "steps": [
+    {"press": "0:wait:11000"},
+    {
+      "until": "player.active and not cutscene and not loading and not menu",
+      "timeout": 90,
+      "poll": "0:a,90f:wait",
+      "poll_by": [["cutscene", "0:start,45f:wait"]]
+    },
+    {"press": "0:warp=5.3,10f:wait:20f", "note": "the hall of skeletons"},
+    {
+      "until": "room == 3 and player.active and not loading and not cutscene",
+      "timeout": 40,
+      "poll_by": [["cutscene", "0:start,45f:wait"], ["menu", "0:b,30f:wait"]]
+    },
+    {
+      "press": "0f:wait:30f",
+      "shot": "arrived",
+      "expect": [
+        "tests.driven == False",
+        "found(runlog, r'tests: no test drives this game')",
+        "evo.taken == 0",
+        "(lambda c: c[0] + c[1] + c[2] + c[3] + c[4])([d for d in evo.devils if d.id == 5][0].crystals) == 6"
+      ]
+    },
+    {
+      "until": "evo.taken >= 2",
+      "poll": "0:heal,0:fight:500",
+      "timeout": 400,
+      "poll_by": [
+        ["room == 3 and len(enemies) == 0 and player.active and not loading and not cutscene", "0:warp=5.3,10f:wait:120f"],
+        ["cutscene", "0:start,45f:wait"],
+        ["menu", "0:b,30f:wait"]
+      ],
+      "note": "fought until the devil has taken two crystals"
+    },
+    {
+      "press": "0f:wait:120f",
+      "shot": "taken",
+      "expect": [
+        "evo.taken >= 2",
+        "evo.refused == 0",
+        "evo.added == evo.taken",
+        "(lambda c: c[0] + c[1] + c[2] + c[3] + c[4])([d for d in evo.devils if d.id == 5][0].crystals) == 6 + evo.taken",
+        "not found(runlog, r'evo: crystal [0-9]+ refused')",
+        "tests.observer_locks == 0",
+        "translation.pin is None",
+        "tests.driven == False"
+      ],
+      "note": "every crystal added: the one-pickup fixture not taken in a player's game"
+    }
+  ]
+}

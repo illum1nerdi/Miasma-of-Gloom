@@ -512,6 +512,15 @@ def tests():
         # its sword's blue glow, a callback its recompiled code lacked
         scenario("dullahan"),
         scenario("dullahan", *eu, "--set", "game_language=1", test="dullahan-eu", needs=["eu"]),
+        # 1.15: a player's game started from a shell that still has the tests' switches set plays as ever (their gate,
+        # src/common/keyboard.cpp Testing: its live folder made after its start, "live": "late"): every crystal added,
+        # the bot's attacks, both motors, the Dullahan's glow, nothing of the tests' observations run; and a game whose
+        # state is recorded (CV_TELEMETRY) keeps its read-only observations, the switches still off
+        scenario("player-switches"),
+        scenario("player-switches", *eu, "--set", "game_language=1", test="player-switches-eu", needs=["eu"]),
+        scenario("player-evo", needs=["save:user19eu"]),
+        scenario("player-motors"),
+        scenario("observed-switches"),
         # 1.9.1: Back + Start (Select + Start) held a second, the setting on: the game started again at its title
         scenario("title-combo"),
         scenario("title-combo", *eu, "--set", "game_language=1", test="title-combo-eu", needs=["eu"]),

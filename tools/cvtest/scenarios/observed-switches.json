@@ -1,0 +1,47 @@
+{
+  "name": "observed-switches",
+  "after": "newgame.json",
+  "live": "late",
+  "telemetry": 30,
+  "env": {
+    "CV_TEST_SKIP_DULLAHAN_GLOW": "1",
+    "CV_TEST_BOT_NO_ATTACK": "1",
+    "CV_TEST_RUMBLE_MUTE": "left"
+  },
+  "note": "A game whose state is recorded (CV_TELEMETRY) and which no test drives (its live folder made after its start: src/common/keyboard.cpp Testing off, Observed on), the tests' switches inherited: the read-only observations run (the movies' frames, the PC messages, the Dullahan's glow counted), no switch acts (his glow drawn: none skipped).",
+  "steps": [
+    {
+      "press": "0f:wait:10f",
+      "expect": [
+        "tests.driven == False",
+        "tests.observed == True",
+        "found(runlog, r'tests: the state recorded')",
+        "movies.uploads > 0",
+        "tests.movie_samples > 0",
+        "tests.observer_locks > 0"
+      ]
+    },
+    {"press": "0:warp=9.14,10f:wait:20f"},
+    {
+      "until": "map == 9 and room == 14 and player.active and not loading and not modal and not cutscene",
+      "timeout": 90,
+      "poll": "0:heal,30f:wait",
+      "poll_by": [["cutscene", "0:start,45f:wait"], ["menu", "0:b,30f:wait"]],
+      "shot": "arena"
+    },
+    {
+      "until": "boss.glows > prev.boss.glows",
+      "poll": "0:heal,0f:wait:10f",
+      "timeout": 240,
+      "shot": "glow",
+      "expect": [
+        "map == 9 and room == 14",
+        "boss.last_glow_frame > shots['arena'].state.frame",
+        "boss.glow_skipped == 0",
+        "not found(runlog, r'dullahan glow skipped')",
+        "player.active"
+      ],
+      "note": "the glow drawn and counted: CV_TEST_SKIP_DULLAHAN_GLOW not taken"
+    }
+  ]
+}

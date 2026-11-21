@@ -30,6 +30,10 @@ A scenario is JSON:
                                           CV_VENDOR_DIR (its DLLs and streamline folder), as the launcher downloads them
    "dump": "<va>:<bytes>,...",            optional: guest memory saved after every command; guest_bytes(va) reads it in an expect
    "telemetry": <frames>,                 optional: the state every that many frames, game/telemetry.jsonl
+   "live": "late",                        optional: the live folder made only once the game has logged that no test
+                                          drives it (its CV_PAD_LIVE folder not there at its start: keyboard.cpp
+                                          Testing), so the game plays as a player's does, the tests' switches off,
+                                          and is driven all the same (state tests.driven false)
    "watchdog": <seconds>,                 optional: the scenario's time in all (a monotonic clock from its first
                                           step): an until still waiting at it fails, as does a step it ends in
    "why": "<expression>",                 optional: every until's "why" (below) that has none of its own
@@ -1021,8 +1025,10 @@ class Game:
                 shutil.copytree(vendor / "dlss", folder / "dlss")
                 shutil.copytree(build / "compiler" / "ngx", folder / "compiler" / "ngx")
         self.live = folder / "live"
-        self.live.mkdir()
-        if scenario.get("dump"):  # "<va>:<bytes>,...": guest memory saved after each command, mem-<n>-<va>.bin
+        late = scenario.get("live") == "late"  # made after the game's start (below)
+        if not late:
+            self.live.mkdir()
+        if scenario.get("dump") and not late:  # "<va>:<bytes>,...": guest memory saved after each command
             (self.live / "dump.txt").write_text(scenario["dump"] + "\n")
         self.log = folder / "logs" / "castlevania.log"
         self.log_pos = 0
@@ -1078,6 +1084,14 @@ class Game:
                 # another window its processes show (one of the first start's build tools) is not the game's: an
                 # EU install once took one for it, 24 s into the build, and Start was never pressed
             time.sleep(0.5 if self.first_start is not None else 0.1)
+        if late:  # once the game has said it plays as a player's (or a minute on: its state then says what it is)
+            end = time.time() + 60
+            while time.time() < end and self.proc.poll() is None and not (
+                    self.log.exists() and "tests: no test drives this game" in self.log.read_text(errors="replace")):
+                time.sleep(0.1)
+            self.live.mkdir()
+            if scenario.get("dump"):
+                (self.live / "dump.txt").write_text(scenario["dump"] + "\n")
 
     def alive(self):
         if self.proc.poll() is None:
