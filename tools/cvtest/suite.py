@@ -390,8 +390,15 @@ def tests():
         scenario("cache-versions-eu", *eu, needs=["eu"]),
         scenario("cache-versions-usa-warm"),
         scenario("stick"),
+        scenario("stick", *eu, test="stick-eu", needs=["eu"]),
         scenario("vpad", quick=True),
         scenario("vpad", "--set", "button_layout=1", test="vpad-ps2"),
+        # and on the European release, in both layouts; the two motors apart, each muted in turn (the device gets the
+        # other motor's strongest request and nothing of the muted one)
+        scenario("vpad", *eu, test="vpad-eu", needs=["eu"]),
+        scenario("vpad", *eu, "--set", "button_layout=1", test="vpad-ps2-eu", needs=["eu"]),
+        *(scenario("vpad-motors", *eu, test=f"vpad-motors-eu-{side}", needs=["eu"], env={"CV_TEST_RUMBLE_MUTE": side})
+          for side in ("left", "right")),
         # 1.14.1 (issue 34): a controller SDL does not find read through XInput itself, its stand-in a test's
         scenario("xinput", platforms=("windows",)),
         # 1.10.2: one controller seen twice (DS4Windows) in the PS2 layout: R1 and L1 leave the lock-on as it is
@@ -401,6 +408,7 @@ def tests():
         # 1.11.0: the keyboard's keys the launcher changed (common/keys.h): read at the start, listed in the settings
         # menu, changed while the game runs, kept when the menu saves; pressed, on Linux (keys-remap, below)
         scenario("keys-menu"),
+        scenario("keys-menu", *eu, test="keys-menu-eu", needs=["eu"]),
         # 1.12.0: the mouse turns the camera, as far as it moved, the way it moved (issue 25); 1.14.0: the camera itself,
         # a fast move as fast (issue 10), the play camera found by its callback in each release
         scenario("mouse-camera"),
@@ -585,6 +593,7 @@ def tests():
         scenario("display", env={"CV_WAYLAND": "1"}, platforms=["linux"]),
         scenario("keyboard", platforms=["linux"]),
         scenario("keys-remap", platforms=["linux"]),
+        scenario("keys-remap", *eu, test="keys-remap-eu", needs=["eu"], platforms=["linux"]),
         scenario("wayland", env={"CV_WAYLAND": "1"}, platforms=["linux"]),
         scenario("fps"),
         scenario("fps", "--set", "fps_cap=0", "--set", "vsync=false", test="fps-uncapped"),
