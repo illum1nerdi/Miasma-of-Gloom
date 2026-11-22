@@ -91,6 +91,7 @@
 uint64_t TexturePackReplace(const gpu::TextureDesc& d, const uint8_t* guest, const uint32_t* palette);  // texpack.cpp
 extern bool g_hud_edges;  // menu.cpp
 bool PauseMenuUp();       // telemetry.cpp
+bool Observed();          // keyboard.cpp: a test drives this game, or its state is recorded (CV_TELEMETRY)
 bool ViewBackdrop(float game[2], float drawn[2], float& far_z, uint32_t& room);  // game/view.cpp
 float ViewWider();  // game/view.cpp: how much wider than the game's the view is drawn (the tan of its half angle's ratio)
 uint32_t MoviesSerial();  // movies.cpp: counts the movies started
@@ -129,17 +130,20 @@ std::atomic<bool> g_save_room{false};
 
 namespace {
 
-// for tests (telemetry.cpp: "wide"): the lock-on marker as last drawn (the HUD's sheet at a point of the world) and
-// the HUD as the last whole frame that drew it had it (its sheet's widest draw, the health bar's frame: read halfway
-// through a frame, the bar may not be drawn yet), each on the console frame, its move across in clip space and the
-// frame it was drawn in, and the Name of that draw's texture (which language's sheet it was: kHudSheet)
+// for tests (telemetry.cpp: "wide"; kept only while one observes the game: Observed): the lock-on marker as last drawn
+// (the HUD's sheet at a point of the world), the HUD as the last whole frame that drew it had it (its sheet's widest
+// draw: read halfway through a frame, the widest may not be drawn yet) and the health bar's frame as last drawn
+// (kHudBar), each on the console frame, its move across in clip space and the frame it was drawn in, and the Name of
+// that draw's texture (which language's sheet it was: kHudSheet). The sheet's widest draw is the health bar's frame
+// only while no wider piece is up: the box with the name of the enemy struck, at the bottom right, stretches with the
+// name and is wider than the bar with the translation's long ones ("Cavaleiro de Armadura Lv.7")
 struct Seen2D {
     uint64_t frame = 0;
     float x0 = 0, x1 = 0, move = 0;
     uint64_t sheet = 0;
 };
 std::mutex g_seen_m;
-Seen2D g_marker, g_hud;
+Seen2D g_marker, g_hud, g_bar;
 uint64_t g_frame = 0;
 // the sky's draws of the frame before (Backdrop, with CV_BACKDROPS=1): given back the room's own fog, and not drawn,
 // wholly past its far plane
@@ -216,6 +220,9 @@ constexpr uint64_t kHud[] = {0x9d83fce80f5f78f6ull, 0x8d0b7015b1ee08baull};
 constexpr uint64_t kHudSheet[] = {0x3ff08a280ddd7171ull, 0x8c4e862ec618c8d1ull, 0x4861efdb951737bfull,
                                   0x54fa81eeabbeac29ull, 0x1a59c855d8a3b444ull, 0x6cb3dadcdad8c432ull};
 bool HudSheet(uint64_t name) { return std::find(std::begin(kHudSheet), std::end(kHudSheet), name) != std::end(kHudSheet); }
+// the health bar's frame on the HUD's sheet: its middle, the piece the game stretches from the bar's start to its end
+// (as long as Hector's HP allow), by its texture coordinates, the same rectangle on every language's sheet
+constexpr float kHudBarU[2] = {0.53125f, 0.5625f}, kHudBarV[2] = {0.3125f, 0.40625f};
 // an area's name card's effects drawn apart from the picture the game composed of it: the red flame it scrolls over
 // the crest as the card burns away. They go with the card
 constexpr uint64_t kCardFx[] = {0xe8728269d4380016ull};
@@ -1026,13 +1033,21 @@ public:
                      vsc[kScreenScale][1], vsc[kScreenScale][2], vsc[kScreenOffset][0], vsc[kScreenOffset][1],
                      vsc[kScreenOffset][2]);
         }
-        if (back_buffer_ && HudSheet(d_.name) && !d_.x.Empty() && !boss_bar) {
+        if (back_buffer_ && HudSheet(d_.name) && !d_.x.Empty() && !boss_bar && Observed()) {
             if (d_.at_point) {
                 std::lock_guard lock(g_seen_m);
                 g_marker = {frame_, d_.x.lo, d_.x.hi, ext[3], d_.name};
                 g_frame = frame_;
-            } else if (hud_seen_.frame != frame_ || d_.x.hi - d_.x.lo >= hud_seen_.x1 - hud_seen_.x0) {
-                hud_seen_ = {frame_, d_.x.lo, d_.x.hi, ext[3], d_.name};
+            } else {
+                if (hud_seen_.frame != frame_ || d_.x.hi - d_.x.lo >= hud_seen_.x1 - hud_seen_.x0)
+                    hud_seen_ = {frame_, d_.x.lo, d_.x.hi, ext[3], d_.name};
+                auto at = [](const Span& s, const float (&r)[2]) {
+                    return !s.Empty() && std::fabs(s.lo - r[0]) < 0.002f && std::fabs(s.hi - r[1]) < 0.002f;
+                };
+                if (at(d_.u, kHudBarU) && at(d_.v, kHudBarV)) {
+                    std::lock_guard lock(g_seen_m);
+                    g_bar = {frame_, d_.x.lo, d_.x.hi, ext[3], d_.name};
+                }
             }
         }
         // CV_WIDE_TRACE=<n>: every draw of a frame in n, the target it goes into ("device": the back buffer)
@@ -2031,14 +2046,14 @@ private:
 }  // namespace
 
 // "wide" for telemetry.cpp: {"marker": {"x": [lo, hi], "move": m, "ago": frames since drawn, "sheet": that draw's
-// texture's Name, 16 lowercase hex digits}, "hud": {...}}, each once drawn, and "sky": the frame before's draws of a
-// sky given back the room's own fog, those held back, the doors' arrows held back (parked past the far plane) and the
-// doors' arrows drawn; "apart": the frame before's pictures of the 3D drawn apart laid over the whole frame, at the
-// screen's shape and squeezed
+// texture's Name, 16 lowercase hex digits}, "hud": {...}, "bar": {...}}, each once drawn while observed, and "sky":
+// the frame before's draws of a sky given back the room's own fog, those held back, the doors' arrows held back (parked
+// past the far plane) and the doors' arrows drawn; "apart": the frame before's pictures of the 3D drawn apart laid over
+// the whole frame, at the screen's shape and squeezed
 std::string WideJson() {
     std::lock_guard lock(g_seen_m);
     std::string out;
-    for (auto [name, seen] : {std::pair{"marker", &g_marker}, std::pair{"hud", &g_hud}}) {
+    for (auto [name, seen] : {std::pair{"marker", &g_marker}, std::pair{"hud", &g_hud}, std::pair{"bar", &g_bar}}) {
         if (!seen->frame) continue;
         char b[192];
         std::snprintf(b, sizeof(b), "%s\"%s\":{\"x\":[%.1f,%.1f],\"move\":%.4f,\"ago\":%llu,\"sheet\":\"%016llx\"}",
