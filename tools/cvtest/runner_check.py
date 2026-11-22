@@ -33,6 +33,7 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
               every tracked file in PATH_AREAS; a changed file chooses its areas' rows, one nobody mapped the release tier
   check       suite.py --check: ready with both platforms' release runs, an old or failed weekly run said loudly but
               not blocking; not ready without a release-tier test, on another commit, package or base, or failed
+  cache-list  a shader cache that cannot be listed is None, not an empty cache (a missing or empty one is [])
   rotation    suite.py's languages: one of German, French, Spanish, Italian a week by the ISO week, the rows that
               play every week never rotated out, a focused run's four languages only for a language-specific file
   sound       suite.py on Linux: a sound server's socket that comes late is waited for, one that never comes (or the
@@ -694,12 +695,25 @@ def case_rotation(cv, folder):
     return None
 
 
+def case_cache_list(cv, folder):
+    """a shader cache folder that cannot be listed (here a file where the folder should be) is not an empty cache:
+    cache_files says None, a missing folder (a cold cache) and an empty one []"""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "empty").mkdir()
+    (folder / "file").write_text("not a folder")
+    got = (cv.cache_files(folder / "missing"), cv.cache_files(folder / "empty"), cv.cache_files(folder / "file"))
+    if got != ([], [], None):
+        return f"missing, empty and unlistable caches listed as {got}, not [], [] and None"
+    return None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
          ("retries", case_retries), ("kill", case_kill), ("exited", case_exited), ("discs-exit", case_discs_exit),
          ("find", case_find), ("ask-shot", case_ask_shot),
          ("bars", case_bars), ("column", case_column), ("samples", case_samples), ("until", case_until),
          ("late", case_late), ("watchdog", case_watchdog), ("areas", case_areas),
-         ("check", case_check), ("sound", case_sound), ("rotation", case_rotation)]
+         ("check", case_check), ("sound", case_sound), ("rotation", case_rotation),
+         ("cache-list", case_cache_list)]
 
 
 def main():

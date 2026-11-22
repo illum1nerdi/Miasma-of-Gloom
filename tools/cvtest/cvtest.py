@@ -923,11 +923,14 @@ SHADER_CACHE = {"dir": None, "before": [], "digests": {}}
 
 
 def cache_files(folder):
-    """a shader cache's compiled shaders: their files' names (each its key), sorted"""
+    """a shader cache's compiled shaders: their files' names (each its key), sorted; [] for a folder not made yet (a
+    cold cache), None for one that could not be listed (never taken for an empty cache: an expect on it fails)"""
+    if not Path(folder).exists():
+        return []
     try:
         return sorted(f.name for f in Path(folder).iterdir() if f.suffix == ".cso")
     except OSError:
-        return []
+        return None
 
 
 def cache_digest(folder, name):
@@ -1068,6 +1071,8 @@ class Game:
             cache = REPO / "out" / "test" / "shader-cache" / scenario["shader_cache"]
             env["XBE_SHADER_CACHE"] = str(cache)
             before = cache_files(cache)
+            if before is None:
+                raise RuntimeError(f"the shader cache {cache} could not be listed")
             SHADER_CACHE.update(dir=cache, before=before, digests={name: cache_digest(cache, name) for name in before})
         if scenario.get("telemetry"):  # the state every n frames, as a recording would have it
             env.update(CV_TELEMETRY=str(folder / "telemetry.jsonl"), CV_TELEMETRY_EVERY=str(scenario["telemetry"]))
