@@ -56,6 +56,9 @@
   python -I tools\cvtest\suite.py --tier weekly --linux > out\test\weekly-night.log 2>&1"` (with
   `--build` and `--linux-build` for builds other than this platform's own); Linux alone from cron:
   `0 1 * * 6 cd <repository> && python3 -I tools/cvtest/suite.py --tier weekly > out/test/weekly-night.log 2>&1`.
+  A weekly run takes some 4 h 15 min on each platform here (projected from the measured tests, 2026-11-22: Windows
+  244 to 254 minutes by the week's language, Linux 251 to 254), about 8 h 30 min for both one after the other; with
+  the 1.15 package in `out\release` (its package tests no longer failing slowly against 1.14.1's) about 7 h 55 min.
 - Focused runs, while working on a change: every test has one or more areas (`AREAS` in `suite.py`, the Areas
   column of [SUITE.md](SUITE.md): boot, saves, camera, lockon, widescreen, hud, texpack, translation, input-pad, ...).
   `suite.py --area camera,lockon` plays the smoke set (`runner`, `newgame`, `newgame-eu`) and those areas' tests;

@@ -39,9 +39,12 @@ European release in English, the pack on, no translation), with the same scenari
 one environment (two tests wanting a variable apart never share). Each test's expects read the log of the new game and
 its own, never the tests' before it. The sessions: `usa` and `usa-2` (the USA release), `wide` (1600x900), `eu` (the
 European release in English), `eu-de`, `eu-fr`, `eu-es`, `eu-it` and `ptbr` (per language: the level up, the button
-icons, the speed-up, 16:10, the Moai off then on, widescreen last), `wide-eu`, `wide-eu-de` ... `wide-eu-it`, `wide-ptbr`
-(1600x900: the quality-of-life settings, then the lock-on), `usa-lock` (the lock-on with the new camera, then the
-mouse's), `pack-off`.
+icons, the speed-up, 16:10, the Moai off then on, the boom camera, widescreen last), `wide-eu`, `wide-eu-de` ...
+`wide-eu-it`, `wide-ptbr` (1600x900: the quality-of-life settings, then the lock-on), `usa-lock` (the lock-on with the
+new camera, then the mouse's), `sky-usa`, `sky-eu` (the Wyvern's sky, then with a wider field of view), `save-usa`,
+`save-ptbr`, `save-eu`, `save-eu-de` ... `save-eu-it` (DJBLOPA's save continued once, `save-user19eu.json`: the HUD panel
+on 5.7, then a steal's words in 5.3), `pack-off`. A session's telemetry (a record) is its game's, at the smallest
+interval a test asks for.
 
 Played alone, and why: `ao` (its regions are a new game's view of the courtyard; a session's warp back leaves Hector by
 the fountain, its water scrolling where ao looks for still ground); `dullahan`, `dullahan-eu`, `hud-boss*` (the
@@ -51,11 +54,13 @@ at the Executioner, whom the sprint before them let out of his wall: in a sessio
 `mouse-camera-new`, `mouse-lockon-new` (the log's line of the mouse turning the camera comes once a game, which
 the mouse test before them in a session had); `speed-door`, `speed-door-eu` (the SDK's line of a frame not shown at
 the speed-up comes once a game: on Linux `speed-eu` before it had it); every scenario about the whole run (cvtest's
-`WHOLE_RUN`: a save of its own, timings, a shader cache, telemetry, a memory dump, the vendors' libraries, a live
-folder made late: the save-backed HUD and devil tests, the boom camera's traced tests, `sky-lid`, `pillar-wide`, the
-shader caches, `aa`, `fg`, `rt-memory`, `player-*`); `xinput` and `texpack-drawn*` (an environment that changes the
+`WHOLE_RUN`: a save of its own, timings, a shader cache, a memory dump, the vendors' libraries, a live folder made
+late: the shader caches, `aa`, `fg`, `rt-memory`, `chain-punch*`, `invincible-vase*`, `player-*`); the Evo Crystals and
+`devil-name*` (each crystal test picks up the save's first crystal for good, and a session cannot load the save again:
+the game has no way back to its title without restarting; the devil's page at 1600x900, a size the other save tests do
+not play at); the other save-backed rows (`hud-upscale*`: the vendors' libraries); `xinput` and `texpack-drawn*` (an environment that changes the
 whole game's input or textures); `vpad-motors-eu-left` and `-right` (the muted motor an environment of each); the
-tests whose settings at the start no other test shares (`pause-bars*`, `levelup-text*` at 1920x1080, `save-grille*` at
+tests whose settings at the start no other test shares (`pause-bars*`, `levelup-text*` and `pillar-wide*` at 1920x1080, `save-grille*` at
 1280x720, `keys-menu*`'s keys, `taa`, `surface`, `lock-twin`, `status-labels-ptbr`, `status-names-es`, the 1024 pack);
 the tests that do not start from a new game (the title's pages, Continue, a save, the packages).
 
