@@ -68,6 +68,13 @@ over the upscaled 3D, the play time) are drawn, played and judged by the same co
 and words, which Linux checks in every feature with the USA release, the European one in English and the Brazilian
 Portuguese translation: Windows only, each with its reason (`LINUX_SAME` in `suite.py`).
 
+Languages: USA, the European release in English and the Brazilian Portuguese translation play in every run; German,
+French, Spanish and Italian one a week in the weekly run by the ISO week (`ROTATION`), all four with
+`--all-languages`. Played every week all the same, each because that language broke alone (`ALWAYS_LANGUAGE`):
+`status-names-es` (issue 21), `steal-words` (issue 19, European Spanish), `pctext-eu-es` (the Spanish gold words),
+`lockon-eu-es` (issues 5 and 15), `pause-bars-eu-es` (the 1.14.1 column, first proven in Spanish), `subtitles` (issue 32,
+Spanish).
+
 Each feature's Areas are those of its tests (`AREAS_BY_SCENARIO` in `suite.py`): `--area` and `--changed` play the
 tests of an area (TESTING.md, focused runs).
 

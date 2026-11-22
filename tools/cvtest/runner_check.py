@@ -33,6 +33,8 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
               every tracked file in PATH_AREAS; a changed file chooses its areas' rows, one nobody mapped the release tier
   check       suite.py --check: ready with both platforms' release runs, an old or failed weekly run said loudly but
               not blocking; not ready without a release-tier test, on another commit, package or base, or failed
+  rotation    suite.py's languages: one of German, French, Spanish, Italian a week by the ISO week, the rows that
+              play every week never rotated out, a focused run's four languages only for a language-specific file
   sound       suite.py on Linux: a sound server's socket that comes late is waited for, one that never comes (or the
               dummy driver) is said and fails the tests about sound, unplayed
 
@@ -660,12 +662,44 @@ def case_sound(cv, folder):
     return None
 
 
+def case_rotation(cv, folder):
+    """suite.py's language rotation: one of German, French, Spanish, Italian a week by the ISO week (weeks 47 to 50:
+    Italian, German, French, Spanish), each in turn; the rows that play every week (ALWAYS_LANGUAGE) never rotated
+    out; a focused run of an area plays the four languages only for a language-specific file"""
+    import datetime
+    spec = importlib.util.spec_from_file_location("suite_checked4", HERE / "suite.py")
+    suite = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(suite)
+    suite._GPUS = (["Made-up GeForce RTX"], None)
+    suite.PLATFORM, suite.LINUX = "windows", False  # every language row (Linux plays some on Windows only)
+    weeks = [suite.week_language(datetime.date.fromisocalendar(2026, w, 3)) for w in (47, 48, 49, 50)]
+    if weeks != ["it", "de", "fr", "es"]:
+        return f"weeks 47 to 50 play {weeks}, not Italian, German, French, Spanish"
+    rows = suite.tests()
+    by = {t["name"]: t for t in rows}
+    for name in suite.ALWAYS_LANGUAGE:
+        if name not in by or suite.language_of(by[name]) is not None:
+            return f"{name}, a row that plays every week, is rotated (or is no row)"
+    if suite.language_of(by["moai-on-eu-de"]) != "de" or suite.language_of(by["moai-on-eu"]) is not None:
+        return "a German row is not German's week's, or European English is rotated"
+    if suite.cell_of(by["subtitles"]) != "eu-es":
+        return "subtitles (its scenario sets Spanish) is not of the Spanish cell"
+    said = []
+    plain = {t["name"] for t in suite.select(rows, files=["src/game/camera.cpp"], say=said.append)}
+    every = {t["name"] for t in suite.select(rows, files=["src/common/translation.cpp"], say=said.append)}
+    if "boom-fade-eu-de" in plain or "boom-fade" not in plain or "lockon-eu-es" not in plain:
+        return "a camera change played German's boom-fade, or not USA's, or not the always-played Spanish lock-on"
+    if not {"translation-eu-de", "translation-name-eu-it"} <= every:
+        return "a translation.cpp change left out German or Italian"
+    return None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
          ("retries", case_retries), ("kill", case_kill), ("exited", case_exited), ("discs-exit", case_discs_exit),
          ("find", case_find), ("ask-shot", case_ask_shot),
          ("bars", case_bars), ("column", case_column), ("samples", case_samples), ("until", case_until),
          ("late", case_late), ("watchdog", case_watchdog), ("areas", case_areas),
-         ("check", case_check), ("sound", case_sound)]
+         ("check", case_check), ("sound", case_sound), ("rotation", case_rotation)]
 
 
 def main():

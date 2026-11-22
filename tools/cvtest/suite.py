@@ -4,7 +4,8 @@ which), run in full before every release, on Windows and on Linux.
 usage: python -I tools/cvtest/suite.py [--quick] [--only <test>[,<test>...]] [--from <test>] [--list]
                                        [--no-packages] [--alone] [--linux] [--build <folder>] [--packages <folder>]
                                        [--linux-build <WSL folder>] [--tier smoke|release|weekly]
-                                       [--area <area>[,<area>...]] [--changed [<base>]] [--all-cells]
+                                       [--area <area>[,<area>...]] [--changed [<base>]] [--all-languages]
+                                       [--slot <folder>] [--chunk-minutes <n>] [--no-rerun]
        python -I tools/cvtest/suite.py --check
        python -I tools/cvtest/suite.py --retry-failed <full run folder>
 
@@ -21,7 +22,11 @@ another folder than out/release; --linux-build is the Linux half's --build. The 
 listing that failed fails the row gpu, none listed skips it.
 --area plays the smoke set (SMOKE) and the tests of those areas (AREAS), --changed those of the files changed since
 base (the last release by default) and in the working tree (PATH_AREAS), each of the core cells (USA, the European
-release in English, the Brazilian Portuguese translation) unless --all-cells; both say what they chose and why first.
+release in English, the Brazilian Portuguese translation, ALWAYS_LANGUAGE) and German, French, Spanish and Italian
+only for a language-specific file (LANGUAGE_PATHS) or with --all-languages; both say what they chose and why first.
+The weekly run plays one of those four languages a week by the ISO week (ROTATION), all with --all-languages, plays
+its failures again alone once (--no-rerun not) and starts its summary with a line for the morning. --slot <folder>
+shares this PC's game slot: held for --chunk-minutes (30) of tests, given back between two, 30 s left to the others.
 --tier plays a tier (TESTING.md, Tiers); --list lists what the others would play, each test's tier and areas.
 
 The summary is out/test/suite-<time>/summary.md, with each test's own report. The release run (--tier release: the
@@ -400,10 +405,15 @@ def changed_files(base):
 
 
 def select(all_tests, areas=(), files=(), sdk=False, say=print, all_cells=False):
-    """the rows a focused run plays: the smoke set, every row of the areas and of the files' areas in the core cells
-    (all cells with all_cells), every row of the scenarios and routes changed; the release tier for a file that every
-    part of the game hangs on or nobody mapped. Each reason said with say"""
+    """the rows a focused run plays: the smoke set, every row of the areas and of the files' areas of USA, European
+    English and PT-BR and the rows that play every week (all four other languages too for a language-specific file,
+    LANGUAGE_PATHS, or with all_cells: --all-languages), every row of the scenarios and routes changed; the release tier
+    for a file that every part of the game hangs on or nobody mapped. Each reason said with say"""
     want, named, release = set(areas), set(), False
+    languages = [f for f in files if f in LANGUAGE_PATHS]
+    if languages and not all_cells:
+        say(f"  {', '.join(languages)}: language-specific: German, French, Spanish and Italian too")
+        all_cells = True
     for f in files:
         a = path_areas(f)
         if a is None:
@@ -425,13 +435,13 @@ def select(all_tests, areas=(), files=(), sdk=False, say=print, all_cells=False)
     if areas:
         say(f"  areas asked for: {', '.join(areas)}")
     inside = [t for t in all_tests if want & set(t["areas"])]
-    left = [t for t in inside if not all_cells and cell_of(t) not in CORE_CELLS and t["name"] not in named]
+    left = [t for t in inside if not all_cells and language_of(t) and t["name"] not in named]
     chosen = [t for t in all_tests if t["name"] in SMOKE or t["name"] in named or (t in inside and t not in left)
               or (release and t["tier"] != "weekly")]
     say(f"  {len(chosen)} tests: the smoke set ({', '.join(SMOKE)})" + (f", areas {', '.join(sorted(want))}" if want
                                                                       else "") + (", the release tier" if release else ""))
     if left:
-        say(f"  left to the weekly run (other languages of the same areas; --all-cells plays them): {len(left)} tests, "
+        say(f"  left to the weekly run (other languages of the same areas; --all-languages plays them): {len(left)} tests, "
             + ", ".join(t["name"] for t in left))
     return chosen
 
@@ -484,10 +494,25 @@ def areas_of(test):
 
 
 # a row's cell: the release and language it plays (usa, eu-en, eu-de, eu-fr, eu-es, eu-it) or ptbr, the Brazilian
-# Portuguese translation. A focused run plays its areas' rows of the core cells; the other languages' copies of the same
-# mechanism are the weekly run's, unless --all-cells
+# Portuguese translation. USA, European English and PT-BR (CORE_CELLS) play in every run; German, French, Spanish and
+# Italian (ROTATION) one a week in the weekly run, by the ISO week's number, all four with --all-languages, and in a
+# focused run only when the change touches what is language-specific (LANGUAGE_PATHS) or with --all-languages
 CORE_CELLS = ("usa", "eu-en", "ptbr")
 LANGUAGES = {1: "en", 3: "de", 4: "fr", 5: "es", 6: "it"}
+ROTATION = ("de", "fr", "es", "it")
+LANGUAGE_NAMES = {"de": "German", "fr": "French", "es": "Spanish", "it": "Italian"}
+# rows of one of those languages that play in every run all the same: that language broke alone before
+ALWAYS_LANGUAGE = {
+    "status-names-es": "issue 21: the Spanish status screen's Hieloo and Oscur",
+    "steal-words": "issue 19: a steal's words in European Spanish (the long item name, the gold words)",
+    "pctext-eu-es": "the Spanish gold words' space before Oro (global2ep.dar), Spanish only",
+    "lockon-eu-es": "1.10.3, issues 5 and 15: the lock-on marker from the Spanish HUD sheet",
+    "pause-bars-eu-es": "1.14.1: the pause menu's last column, first proven in Spanish",
+    "subtitles": "issue 32: a movie's subtitles in Spanish",
+}
+# files whose change can break one language alone: a focused run plays all four languages for them
+LANGUAGE_PATHS = ("src/common/translation.cpp", "src/common/pc_text.cpp", "src/common/widescreen.cpp",
+                  "src/common/game_info.cpp", "src/launcher/words.h")
 
 
 def cell_of(test):
@@ -495,8 +520,40 @@ def cell_of(test):
     if s.get("translation"):
         return "ptbr"
     if test.get("release") == "eu" or (test.get("needs") and "eu" in test["needs"] and not test.get("scenario")):
-        return "eu-" + LANGUAGES.get(s.get("game_language", 1), str(s.get("game_language")))
+        language = s.get("game_language")
+        if language is None and test.get("scenario"):  # one set in the scenario itself (subtitles: Spanish)
+            try:
+                language = json.loads(Path(test["scenario"]).read_text(encoding="utf-8")).get("settings", {}).get(
+                    "game_language")
+            except (OSError, ValueError):
+                pass
+        return "eu-" + LANGUAGES.get(language or 1, str(language))
     return "ptbr" if "CV_MODS" in test.get("env", {}) else "usa"
+
+
+def week_language(day=None):
+    """the language this ISO week's weekly run plays in full (week n: ROTATION[n % 4])"""
+    return ROTATION[(day or __import__("datetime").date.today()).isocalendar()[1] % len(ROTATION)]
+
+
+def rotation_text(day=None):
+    """this week's language and when each other one comes"""
+    import datetime
+    day = day or datetime.date.today()
+    monday = day - datetime.timedelta(days=day.weekday())
+    now = week_language(day)
+    later = []
+    for k in range(1, len(ROTATION)):
+        d = monday + datetime.timedelta(weeks=k)
+        later.append(f"{LANGUAGE_NAMES[week_language(d)]} in week {d.isocalendar()[1]} (from {d.isoformat()})")
+    return f"this week (ISO week {day.isocalendar()[1]}) plays {LANGUAGE_NAMES[now]}; next " + ", ".join(later)
+
+
+def language_of(test):
+    """the rotated language a row plays (de, fr, es, it), None for USA, European English, PT-BR and the rows that play
+    every week (ALWAYS_LANGUAGE)"""
+    c = cell_of(test)
+    return c[3:] if c[3:] in ROTATION and test["name"] not in ALWAYS_LANGUAGE else None
 
 
 def path_areas(path):
@@ -1268,6 +1325,7 @@ def release_names(platform):
 
 
 WEEKLY_DAYS = 10  # a weekly run older than this is said loudly by --check
+LANGUAGE_DAYS = 35  # a language's last full pass older than this (it comes every four weeks), too
 
 
 def check():
@@ -1321,8 +1379,79 @@ def check():
             print(said)
         except (OSError, ValueError, KeyError):
             print(f"WARNING: {platform}: no weekly run recorded ({weekly})")
+        # each rotated language's last full weekly pass (one a week: each should come every four weeks)
+        try:
+            history = json.loads((OUT / f"suite-{platform}-languages.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            history = {}
+        ages = []
+        for code in ROTATION:
+            when = history.get(code)
+            days = (time.time() - time.mktime(time.strptime(when, "%Y-%m-%d %H:%M"))) / 86400 if when else None
+            ages.append(f"{LANGUAGE_NAMES[code]} " + (f"{days:.0f} days ago" if when else "never"))
+            if days is None or days > LANGUAGE_DAYS:
+                ages[-1] = ages[-1].upper()
+        print(f"{platform}: each language's last full weekly pass: {', '.join(ages)}"
+              + (f" (WARNING: over {LANGUAGE_DAYS} days, or never)" if any(a.isupper() for a in ages) else ""))
     print("ready to release" if ok else "not ready to release")
     return 0 if ok else 1
+
+
+# --slot <folder>: the game slot other runs on this PC share (one game at a time): taken by an atomic mkdir with an
+# owner.txt, held for a chunk of --chunk-minutes (30) of tests at most, given back between two of them and SLOT_GAP
+# seconds left to the others before it is asked for again (tested every SLOT_POLL s); given back whatever happens
+SLOT_GAP, SLOT_POLL = 30, 5
+
+
+class Slot:
+    def __init__(self, folder, minutes, what):
+        self.folder, self.limit, self.what = Path(folder) if folder else None, minutes * 60, what
+        self.since = self.released = None
+        self.active = 0.0  # seconds held: the run's minutes without its waits
+
+    def take(self):
+        """held: now or after the others' turn"""
+        if not self.folder or self.since is not None:
+            return
+        while True:
+            if self.released is None or time.time() - self.released >= SLOT_GAP:
+                try:
+                    self.folder.mkdir()
+                    break
+                except FileExistsError:
+                    pass
+            time.sleep(SLOT_POLL)
+        self.since = time.time()
+        (self.folder / "owner.txt").write_text(f"suite.py {self.what}\n{time.strftime('%Y-%m-%d %H:%M:%S')}\n",
+                                               encoding="utf-8")
+
+    def due(self):
+        """given back if its chunk is over (between two tests)"""
+        if self.since is not None and time.time() - self.since >= self.limit:
+            self.give()
+
+    def give(self):
+        if self.folder and self.since is not None:
+            self.active += time.time() - self.since
+            (self.folder / "owner.txt").unlink(missing_ok=True)
+            try:
+                self.folder.rmdir()
+            except OSError:
+                pass
+            self.since, self.released = None, time.time()
+
+
+def languages_record(played):
+    """the date each rotated language last had a full weekly pass on this platform (out/test/suite-<platform>-
+    languages.json), these ones now"""
+    f = OUT / f"suite-{PLATFORM}-languages.json"
+    try:
+        history = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        history = {}
+    for code in played:
+        history[code] = time.strftime("%Y-%m-%d %H:%M")
+    f.write_text(json.dumps(history, indent=1), encoding="utf-8")
 
 
 def main():
@@ -1331,8 +1460,10 @@ def main():
         stream.reconfigure(errors="replace")
     args = sys.argv[1:]
     # a word the suite does not know (--help, a mistyped flag) must not start a run: it prints the usage instead
-    known = {"--quick", "--list", "--no-packages", "--alone", "--linux", "--check", "--all-cells"}
-    valued = {"--only", "--from", "--retry-failed", "--build", "--packages", "--linux-build", "--tier", "--area", "--since"}
+    known = {"--quick", "--list", "--no-packages", "--alone", "--linux", "--check", "--all-cells", "--all-languages",
+             "--no-rerun"}
+    valued = {"--only", "--from", "--retry-failed", "--build", "--packages", "--linux-build", "--tier", "--area", "--since",
+              "--slot", "--chunk-minutes"}
     i = 0
     while i < len(args):
         if args[i] in valued and i + 1 < len(args):
@@ -1353,6 +1484,8 @@ def main():
             return 2
     if "--packages" in args:
         PACKAGES = Path(args[args.index("--packages") + 1]).resolve()
+    if "--all-cells" in args:  # its older name
+        args.append("--all-languages")
     if "--check" in args:
         return check()
     all_tests = tests()
@@ -1372,7 +1505,7 @@ def main():
             files, sdk = changed_files(base)
             print(f"with what changed since the last release ({git(REPO, 'rev-parse', '--short', base)}): "
                   f"{len(files)} files{', the SDK' if sdk else ''}")
-            more = select(all_tests, (), files, sdk, all_cells="--all-cells" in args)
+            more = select(all_tests, (), files, sdk, all_cells="--all-languages" in args)
             chosen = [t for t in all_tests if t in chosen or t in more]
             print(f"the release run: {len(chosen)} tests")
     if "--area" in args or "--changed" in args:
@@ -1388,7 +1521,17 @@ def main():
             files, sdk = changed_files(base)
             print(f"changed since {base} ({git(REPO, 'rev-parse', '--short', base)}), with the working tree: "
                   f"{len(files)} files{', the SDK' if sdk else ''}")
-        chosen = select(chosen, areas, files, sdk, all_cells="--all-cells" in args)
+        chosen = select(chosen, areas, files, sdk, all_cells="--all-languages" in args)
+    # the weekly run: USA, European English, PT-BR and the rows that play every week, and one of the four other
+    # languages, by the ISO week (all four with --all-languages)
+    weekly = tier in (None, "weekly") and not any(f in args for f in ("--area", "--changed", "--only", "--from"))
+    played = list(ROTATION) if "--all-languages" in args else [week_language()]
+    if weekly:
+        if "--all-languages" in args:
+            print("all four languages: German, French, Spanish, Italian")
+        else:
+            print(rotation_text())
+            chosen = [t for t in chosen if language_of(t) in (None, played[0])]
     if "--list" in args:
         seconds = last_seconds()
         for t in chosen:
@@ -1431,6 +1574,22 @@ def main():
     folder = OUT / f"suite-{time.strftime('%Y%m%d-%H%M%S')}-{PLATFORM}"
     folder.mkdir(parents=True)
     started = time.time()
+    slot = Slot(args[args.index("--slot") + 1] if "--slot" in args else None,
+                float(args[args.index("--chunk-minutes") + 1]) if "--chunk-minutes" in args else 30,
+                f"{tier or 'weekly'} on {PLATFORM}")
+    try:
+        code = run_all(args, chosen, names, results, retry, folder, started, slot, kind, identity, at,
+                       played if weekly else [])
+    finally:
+        slot.give()
+    if "--linux" in args and not LINUX:
+        code |= linux_half(args)
+    return code
+
+
+def run_all(args, chosen, names, results, retry, folder, started, slot, kind, identity, at, played):
+    """the chosen tests played (the slot taken for each chunk), a weekly run's failures played again alone once, the
+    summary and the records written; the exit code"""
     print(f"suite on {PLATFORM}: {len(chosen)} tests, {folder}")
     i = len(results)
     if retry:
@@ -1443,6 +1602,8 @@ def main():
             results[name] = r
             print(f"  [{i}/{len(chosen)}] {name} ... failed: {r['why']}", flush=True)
     for session, members in plan([t for t in chosen if t["name"] not in results], "--alone" in args):
+        slot.due()
+        slot.take()
         if session and len(members) > 1:
             print(f"  session {session}: {', '.join(t['name'] for t in members)} ...", flush=True)
             got = run_session(session, members, folder)
@@ -1454,8 +1615,30 @@ def main():
             results[name] = r
             line = f" {r['result']} ({r['seconds']} s){': ' + r['why'] if r['why'] else ''}"
             print(f"  [{i}/{len(chosen)}] {name} ...{line}" if session and len(members) > 1 else line, flush=True)
+    # a weekly run's failures played again, each alone, once: failed twice, or flaked (passed alone)
+    if kind == "weekly" and "--no-rerun" not in args:
+        again = [t for t in chosen if results.get(t["name"], {}).get("result") == "failed"
+                 and not results[t["name"]].get("why", "").startswith("environment:") and not t.get("broken")]
+        if again:
+            print(f"  played again alone: {', '.join(t['name'] for t in again)}", flush=True)
+        for t in again:
+            slot.due()
+            slot.take()
+            r = run_test(t, folder)
+            results[t["name"]]["alone_again"] = r["result"]
+            print(f"  {t['name']} alone again: {r['result']} ({r['seconds']} s)", flush=True)
+    slot.give()
     passed = bool(results) and set(results) == set(names) and all(r["result"] == "passed" for r in results.values())
-    lines = [f"# Regression suite on {PLATFORM}: {'passed' if passed else 'not passed'}", "",
+    wall = round((time.time() - started) / 60)
+    active = round(slot.active / 60) if slot.folder else wall
+    failed_twice = [n for n, r in results.items() if r["result"] == "failed" and r.get("alone_again") != "passed"]
+    flaked = [n for n, r in results.items() if r["result"] == "failed" and r.get("alone_again") == "passed"]
+    morning = (f"{kind or 'some'} run, {PLATFORM}: {active} minutes playing"
+               + (f" ({wall} with the waits for the slot)" if active != wall else "")
+               + (f"; languages: {', '.join(LANGUAGE_NAMES[c] for c in played)}, with USA, European English and PT-BR"
+                  if played else "") + f". Failed: {', '.join(failed_twice) or 'none'}"
+               + (f". Flaked (failed, then passed alone): {', '.join(flaked)}" if flaked else "") + ".")
+    lines = [f"# Regression suite on {PLATFORM}: {'passed' if passed else 'not passed'}", "", f"**{morning}**", "",
              f"Port {at['port'][:7]}{' (with changes)' if at['port_changes'] else ''}, SDK {at['sdk'][:7]}"
              f"{' (with changes)' if at['sdk_changes'] else ''}, {time.strftime('%Y-%m-%d %H:%M')}, "
              f"{round((time.time() - started) / 60)} minutes.", ""]
@@ -1465,11 +1648,12 @@ def main():
         lines.extend([f"**No real sound: {nosound}.** The tests about sound failed for it, unplayed.", ""])
     # click retries: clicks on the settings menu a test played again (cvtest warns of each): passed, but a dropped
     # click may be a defect, so they are counted apart
-    lines.extend(["| test | result | seconds | click retries | played | why | report |", "|---|---|---|---|---|---|---|"])
+    lines.extend(["| test | result | seconds | click retries | played | alone again | why | report |",
+                  "|---|---|---|---|---|---|---|---|"])
     for name, r in results.items():
         lines.append(f"| {name} | {'**' + r['result'] + '**' if r['result'] == 'failed' else r['result']} | "
                      f"{r['seconds']} | {r.get('retries') or ''} | {r.get('played', 'alone')} | "
-                     f"{r['why'].replace('|', '/')} | {r.get('report', '')} |")
+                     f"{r.get('alone_again', '')} | {r['why'].replace('|', '/')} | {r.get('report', '')} |")
     (folder / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     counts = {k: sum(r["result"] == k for r in results.values()) for k in ("passed", "failed", "skipped")}
     retried = sum(r.get("retries") or 0 for r in results.values())
@@ -1485,18 +1669,18 @@ def main():
     if kind and verified and (passed or kind == "weekly"):
         stamp = dict(at, package=identity["package"], when=time.strftime("%Y-%m-%d %H:%M"), tier=kind,
                      base=identity["base"], tests=names, passed=passed, counts=counts, build=identity["build"],
-                     minutes=round((time.time() - started) / 60),
+                     minutes=active, wall_minutes=wall, languages=played, failed_twice=failed_twice, flaked=flaked,
                      results={k: v["result"] for k, v in results.items()}, report=str(folder))
         temp = folder / "record.tmp"
         temp.write_text(json.dumps(stamp, indent=1), encoding="utf-8")
         temp.replace(OUT / f"suite-{PLATFORM}-{kind}.json")
+        if kind == "weekly":
+            languages_record(played)
         print(f"the {kind} run {'passed' if passed else 'did not pass'}: out/test/suite-{PLATFORM}-{kind}.json")
     elif kind and passed:
         print("passed, but the build inputs were missing, dirty, or changed: no record for a release")
-    code = 0 if passed else 1
-    if "--linux" in args and not LINUX:
-        code |= linux_half(args)
-    return code
+    print(morning)
+    return 0 if passed else 1
 
 
 def linux_half(args):
@@ -1516,7 +1700,7 @@ def linux_half(args):
         elif a == "--linux-build":
             out += ["--build", args[i + 1]]
             i += 2
-        elif a == "--packages":
+        elif a in ("--packages", "--slot"):
             out += [a, linux_path(str(Path(args[i + 1]).resolve()))]
             i += 2
         else:

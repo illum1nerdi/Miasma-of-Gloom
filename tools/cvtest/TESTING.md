@@ -35,6 +35,27 @@
   The weekly run (`--tier weekly`, or no option) records `out\test\suite-<platform>-weekly.json` whatever its
   result; `--check` says each one's age, commit and result, loudly when it is older than ten days or did not pass,
   and does not wait for it.
+- Languages. USA, the European release in English and the Brazilian Portuguese translation play in every run. The
+  European release's German, French, Spanish and Italian rows play one language a week in the weekly run, by the
+  ISO week's number (`ROTATION`: weeks 47, 48, 49, 50 of 2026 Italian, German, French, Spanish): no state file, the
+  run says which language this week plays and when each other one comes. The rows that exist because one language
+  broke alone play every week whatever the rotation (`ALWAYS_LANGUAGE`, each with its reason: the Spanish status
+  names, a steal's words and the gold words in Spanish, the Spanish lock-on marker, the pause menu's last column in
+  Spanish, the Spanish subtitles). `--all-languages` plays all four (a month's languages in one run); the weekly
+  record says which it covered and `out\test\suite-<platform>-languages.json` when each last had a full pass,
+  which `--check` prints (loudly over 35 days or never).
+- The weekly night, unattended: one command per platform, `python -I tools\cvtest\suite.py --tier weekly --linux`
+  (Windows, then Linux in WSL), or each alone. With `--slot <folder>` it shares the PC's game slot with other runs:
+  it takes the folder (an atomic mkdir, an owner.txt) for a chunk of `--chunk-minutes` (30) of tests, gives it back
+  between two tests and leaves the others 30 s before asking again. Its failures are played again alone once
+  (`--no-rerun` not): a test that passes then is a flake, one that fails again failed twice. In the morning
+  `out\test\suite-<time>-<platform>\summary.md` starts with one line: the minutes it played (and with the
+  waits for the slot), the language it played, what failed twice and what flaked; the table below has each test with
+  its played-alone-again result. To schedule it for a night (Windows Task Scheduler, the user logged on so the game
+  has a desktop): `schtasks /Create /TN CoD-weekly /SC WEEKLY /D SAT /ST 01:00 /TR "cmd /c cd /d <repository> &&
+  python -I tools\cvtest\suite.py --tier weekly --linux > out\test\weekly-night.log 2>&1"` (with
+  `--build` and `--linux-build` for builds other than this platform's own); Linux alone from cron:
+  `0 1 * * 6 cd <repository> && python3 -I tools/cvtest/suite.py --tier weekly > out/test/weekly-night.log 2>&1`.
 - Focused runs, while working on a change: every test has one or more areas (`AREAS` in `suite.py`, the Areas
   column of [SUITE.md](SUITE.md): boot, saves, camera, lockon, widescreen, hud, texpack, translation, input-pad, ...).
   `suite.py --area camera,lockon` plays the smoke set (`runner`, `newgame`, `newgame-eu`) and those areas' tests;
@@ -43,9 +64,11 @@
   and new files: `PATH_AREAS` maps each file of the repository to its areas (a scenario or a route to the tests that
   play it, the SDK beside it to every rendering area and the boot, a file the whole game hangs on or that nobody
   mapped to the release tier, said so). Both print each file and what it chose before they start, and play an
-  area's tests of the core cells, the USA release, the European one in English and the Brazilian Portuguese
-  translation: the other languages' copies of the same tests are named as left to the weekly run (`--all-cells`
-  plays them too). `--list` with them lists what they would play, without playing it; `--list` alone every test
+  area's tests of the USA release, the European one in English, the Brazilian Portuguese translation and the rows
+  that play every week: German, French, Spanish and Italian only for a change to what is language-specific
+  (`LANGUAGE_PATHS`: translation.cpp, pc_text.cpp, widescreen.cpp's language sheets, game_info.cpp, the launcher's
+  words.h; a changed scenario's rows are all played) or with `--all-languages`; the others are named as left to the
+  weekly run. `--list` with them lists what they would play, without playing it; `--list` alone every test
   with its tier and areas. `runner_check.py` (areas) checks that every test has an area, every area a test and every
   file of the repository a place in `PATH_AREAS`.
 - `python -I tools\cvtest\cvtest.py tools\cvtest\scenarios\newgame.json` plays a scenario in a test folder of its own
