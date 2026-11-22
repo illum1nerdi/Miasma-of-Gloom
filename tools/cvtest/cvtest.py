@@ -2108,7 +2108,8 @@ GAME_DEFAULTS = {"render_percent": 100, "anisotropic_filtering": 0, "vsync": Tru
                  "antialiasing": 0, "upscaling": 0, "sharpening": 30, "ambient_occlusion": 0, "sprint": 0,
                  "speed_up": 2, "button_layout": 0, "sprint_stays": False, "title_combo": False, "mouse_camera": False,
                  "mouse_sensitivity": 100, "new_camera": False, "mouse_smoothing": 0, "volume": 100,
-                 "music_volume": 100, "effects_volume": 100, "ray_tracing": 0, "evo_crystals": 1}
+                 "music_volume": 100, "effects_volume": 100, "ray_tracing": 0, "evo_crystals": 1,
+                 "boom_fade": True, "boom_weapon_fade": True}
 # settings a session's parts have the same, from the game's start: those it reads only then (keyboard.cpp's live set=
 # refuses texture_pack_size; the translation and its dub, whose files the game takes at its start), and texture_pack,
 # live in the game, whose off tests are of a game started without the pack (no index made). A part that does not set
@@ -2119,7 +2120,7 @@ START_ONLY = ("texture_pack", "texture_pack_size", "game_language", "gpu", "laun
 START_DEFAULTS = {"game_language": 1, "translation": "", "translation_dub": True}
 # scenario keys about the whole run (its saves, its timings, its shader cache, its vendor libraries, its live folder
 # made late): such a scenario is played alone
-WHOLE_RUN = ("save", "perf", "shader_cache", "telemetry", "dump", "vendor", "live")
+WHOLE_RUN = ("save", "perf", "shader_cache", "dump", "vendor", "live")
 # what closes whatever a part left open: the settings menu, a story scene, a box, the pause menu and its pages
 CLOSE_ALL = [["settings_menu", "0f:l3+r3:5f,10f:wait:20f"], ["cutscene", "0:start,45f:wait"],
              ["modal", "0:a,30f:wait"], ["menu", "0:b,30f:wait"]]
@@ -2221,6 +2222,11 @@ def run_session(path, build, keep, results_file=None):
     if parts and not parts[0]["own"] and parts[0]["set"]:
         raise SystemExit(f"session {sname}: {parts[0]['name']} plays from the game's start: its settings with --set alone")
     base["settings"], base["env"] = start, env
+    # a part's telemetry (the state every n frames, kept as a record: no expect reads it) is the session game's, at the
+    # smallest interval a part asks for
+    every = [p["telemetry"] for p in parts if p.get("telemetry")] + ([base["telemetry"]] if base.get("telemetry") else [])
+    if every:
+        base["telemetry"] = min(every)
     values = {**GAME_DEFAULTS, **DEFAULT_SETTINGS, **start}  # what a part's live changes are put back to
     stamp = time.strftime("%Y%m%d-%H%M%S")
     folder = REPO / "out" / "test" / f"session-{sname}-{stamp}"

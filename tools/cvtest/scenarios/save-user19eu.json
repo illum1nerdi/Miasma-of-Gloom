@@ -1,0 +1,24 @@
+{
+ "name": "save-user19eu",
+ "save": "user19eu",
+ "note": "DJBLOPA's save (issue 19, kept out of the repository: out/test/saves/user19eu) continued as the game starts it: the steps the save-backed tests come after (\"after\": \"save-user19eu.json\"), so that the tests of one release and language can share the game (suite.py SESSIONS save-*).",
+ "needs": [
+  "save:user19eu"
+ ],
+ "steps": [
+  {
+   "press": "0:wait:11000"
+  },
+  {
+   "until": "player.active and not cutscene and not loading and not menu",
+   "timeout": 90,
+   "poll": "0:a,90f:wait",
+   "poll_by": [
+    [
+     "cutscene",
+     "0:start,45f:wait"
+    ]
+   ]
+  }
+ ]
+}

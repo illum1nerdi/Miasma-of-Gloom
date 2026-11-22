@@ -190,7 +190,8 @@ def scenario(name, *args, test=None, quick=False, needs=(), before=None, env=Non
 # Played alone, and why (SUITE.md, Sessions): ao (its regions are a new game's view of the courtyard: a session's warp
 # back leaves Hector by the fountain, its water scrolling where ao looks for still ground); the fights a game has once
 # (dullahan, hud-boss: the Dullahan's arena); bot and first-save (a fresh game's route and fight are what they test);
-# playtime (the first-save route again, with the clock); sprint-ps2 and sprint-eu-ps2 (their lock-on by R1 at the
+# playtime (the first-save route again, with the clock); the Evo Crystals (each picks up the save's first crystal
+# for good, and a session cannot load the save again: the game has no way back to its title without restarting); sprint-ps2 and sprint-eu-ps2 (their lock-on by R1 at the
 # Executioner, whom the sprint before it let out of his wall: in the European session it found him no more);
 # mouse-camera-new (the log's line of the mouse turning the camera comes once a game, at the first mouse_camera on);
 # speed-door, speed-door-eu (the SDK's line of a frame not shown at the speed-up comes once a game: on Linux speed-eu
@@ -205,21 +206,30 @@ SESSIONS = {
             "buttons-xbox", "buttons-live", "shadow", "warp", "rooms", "keyboard", "speed", "menu-fit", "menu-scroll", "menu"],
     "usa-2": ["hud-levelup", "buttons-ps2", "vpad", "vpad-ps2", "menu-pad", "sprint", "sprint-stays",
               "door-arrows", "mouse-camera", "boom-balcony", "boom-channel",
-              "boom-temple-slope", "boom-warp-pad", "boom-clock", "volume"],
+              "boom-temple-slope", "boom-warp-pad", "boom-clock", "boom-open", "boom-corner", "boom-fade", "volume"],
     "usa-lock": ["lockon-new", "mouse-lockon"],
     "wide": ["filters-pack", "qol", "wide-1610", "lockon"],
     "eu": ["newgame-eu", "texpack-eu", "hud-levelup-eu", "buttons-xbox-eu", "speed-eu", "wide-1610-eu", "moai-off-eu",
            "moai-on-eu", "sprint-eu", "sprint-stays-eu", "shadow-eu", "stick-eu", "vpad-eu",
-           "vpad-ps2-eu", "door-arrows-eu", "mouse-camera-eu", "boom-clock-eu", "rooms-eu",
+           "vpad-ps2-eu", "door-arrows-eu", "mouse-camera-eu", "boom-clock-eu", "boom-open-eu", "boom-corner-eu",
+           "boom-fade-eu", "rooms-eu",
            "widescreen-eu"],
     **{f"eu-{code}": [f"{name}-eu-{code}" for name in ("hud-levelup", "buttons-xbox", "speed", "wide-1610", "moai-off",
-                                                       "moai-on", "widescreen")] for code, _ in LOCALES},
+                                                       "moai-on", "boom-open", "boom-corner", "boom-fade", "widescreen")
+                       if code == "es" or not name.startswith(("boom-open", "boom-corner"))] for code, _ in LOCALES},
     "wide-eu": ["qol-eu", "lockon-eu"],
     **{f"wide-eu-{code}": [f"qol-eu-{code}", f"lockon-eu-{code}"] for code, _ in LOCALES},
     "ptbr": ["hud-levelup-ptbr", "buttons-xbox-ptbr", "speed-ptbr", "wide-1610-ptbr", "moai-off-ptbr", "moai-on-ptbr",
-             "widescreen-ptbr"],
+             "boom-open-ptbr", "boom-corner-ptbr", "boom-fade-ptbr", "widescreen-ptbr"],
+    # the sky of the Wyvern's scene seen from below, its field of view as the game's and then wider (fov, live)
+    "sky-usa": ["sky-lid", "sky-lid-fov"], "sky-eu": ["sky-lid-eu", "sky-lid-eu-fov"],
     "wide-ptbr": ["qol-ptbr", "lockon-ptbr"],
     "pack-off": ["filters-nopack", "texpack-off", "texpack-live-on"],
+    # DJBLOPA's save continued once (save-user19eu.json), then the HUD panel on 5.7's rampart and a steal's words in
+    # 5.3, each warped to: neither changes what the other reads (a steal's gold is counted from before it)
+    "save-usa": ["hud-panel", "steal-words-usa"], "save-ptbr": ["hud-panel-ptbr", "steal-words-ptbr"],
+    "save-eu": ["hud-panel-eu", "steal-words-eu-en"], "save-eu-es": ["hud-panel-eu-es", "steal-words"],
+    **{f"save-eu-{code}": [f"hud-panel-eu-{code}", f"steal-words-eu-{code}"] for code in ("de", "fr", "it")},
 }
 
 
@@ -1576,7 +1586,7 @@ def main():
     started = time.time()
     slot = Slot(args[args.index("--slot") + 1] if "--slot" in args else None,
                 float(args[args.index("--chunk-minutes") + 1]) if "--chunk-minutes" in args else 30,
-                f"{tier or 'weekly'} on {PLATFORM}")
+                f"{kind or 'some tests'} run on {PLATFORM}, {len(chosen)} tests")
     try:
         code = run_all(args, chosen, names, results, retry, folder, started, slot, kind, identity, at,
                        played if weekly else [])

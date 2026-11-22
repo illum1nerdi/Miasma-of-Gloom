@@ -1,6 +1,5 @@
 {
  "name": "steal-words",
- "save": "user19eu",
  "needs": [
   "save:user19eu"
  ],
@@ -10,21 +9,8 @@
  },
  "telemetry": 30,
  "note": "Issue 19 (with DJBLOPA's save, kept out of the repository: the Innocent Devil's panel of three devils, its devil with two abilities): a steal's words over an item with a long name ('Instr. ceremonial!' in European Spanish) had their second line go with the HUD to the left edge: it lay in the corner of the devil's panel, an L of its column of devils and the row of abilities, and a draw was matched to the outline of a piece of the HUD rather than to its draws (widescreen.cpp HudShift). Skeletons give gold only, so the words (text 2884, '¡Ha robado\\n%s!') are made those of a steal of the Ceremonial Tool (text 1364) by translation.cpp's test hook (textfill=2884/1364): the text the game looks up given with its %s filled by the item's name, both as this release, language or translation has them, in guest memory of its own (nothing written over the game's texts, so no room to measure). Expected texts from the discs' own tables (telemetry translation.pin, CV_TEXT_PIN=2884: the table's text; translation.fill: the text made). Hector locks on to a skeleton of 5.3 and presses Final Attack (B) until the words are looked up: both lines on the burst, none beside it (screen.find: the lines' neutral grey found in the burst, the long one over 0.15 of the width, and under 150 of their pixels left of the burst in either line's rows: 0 to 59 seen, 376 with issue 19's mistake put back), the gold of the steal counted, the enemy's name plate, when it is up (the hit that steals can kill), in its corner. In Spanish its gold words are the port's '%d Oro' (CV_TEXT_TRACE's log of text 2898).",
+ "after": "save-user19eu.json",
  "steps": [
-  {
-   "press": "0:wait:11000"
-  },
-  {
-   "until": "player.active and not cutscene and not loading and not menu",
-   "timeout": 90,
-   "poll": "0:a,90f:wait",
-   "poll_by": [
-    [
-     "cutscene",
-     "0:start,45f:wait"
-    ]
-   ]
-  },
   {
    "press": "0:warp=5.3,10f:wait:20f",
    "note": "the hall of skeletons"
