@@ -86,9 +86,9 @@
     }
    },
    "expect": [
-    "wide.hud.ago < 3",
-    "wide.hud.move < 0",
-    "wide.hud.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')",
+    "wide.bar.ago < 3",
+    "wide.bar.move < 0",
+    "wide.bar.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')",
     "abs(screen.find.row.cx - 0.5) < 0.02",
     "screen.find.label.x[0] > 0.2 and screen.find.label.x[0] < 0.27",
     "screen.find.crest.cx < 0.07",
@@ -162,8 +162,8 @@
     }
    },
    "expect": [
-    "wide.hud.ago < 3",
-    "wide.hud.move < 0",
+    "wide.bar.ago < 3",
+    "wide.bar.move < 0",
     "abs(screen.find.row.cx - 0.5) < 0.02",
     "screen.find.label.x[0] > 0.2 and screen.find.label.x[0] < 0.27",
     "screen.find.crest.cx < 0.07",
