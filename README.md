@@ -265,7 +265,7 @@ with Real-ESRGAN (the AI model the Panda_Venom and Stan21 pack looks made with):
 
 | Pack | Notes |
 |---|---|
-| [CastlevaniaCOD-PC HD extras v2](https://drive.google.com/file/d/1uwvML_Hxv7HrQVAR7qaANp7MVjVjvSJx/view?usp=sharing) | On Google Drive, a 2.2 GB zip of 1,773 pictures. |
+| [CastlevaniaCOD-PC HD extras v3](https://drive.google.com/file/d/141k-hLc8H5ouDxppca8My1_L2a1Zb5y7/view?usp=sharing) | On Google Drive, a 3.9 GB zip of 3,564 pictures. |
 
 - The Tips of the pause menu, all 22, in English, French, German, Italian and Spanish, and the Glide lesson (in
   English in every release). Those with an Xbox Y in them have a version with the PS2's triangle, shown with
@@ -279,11 +279,17 @@ with Real-ESRGAN (the AI model the Panda_Venom and Stan21 pack looks made with):
   save screens and the shop it translates), in `translations\ptbr`: they replace the English ones, so no PS2 pack
   has them, and are used only with the translation on. The translation is HNNEWGAMES', STR Brasil's, MATTH dubs' and
   Os Aristocratas do Giz Vermelho's, as Neguchads made it into the Xbox game's files.
+- What one PS2 pack lacks and another has, in a folder per pack (`gaps-panda`, and from v3 `gaps-other-packs`,
+  `gaps-calm` and `gaps-vk`). Most are the menus' sheets, which Calm-Consideration41's v4 pack has only in pieces
+  (the port uses a whole texture's picture only): the title's words, the cursors and arrows, the menus' frames, the
+  pause and status pages, the font, the HUD, the map, the load, save and shop screens. The rest are textures of the
+  castle, its enemies and the Innocent Devils.
 
 To add it, extract the zip and put its `CastlevaniaCOD-PC-HD-extras` folder inside `textures`, next to a pack's own
-folders (or alone). Pictures are matched by name, so only those of the release and language you play are used. Its
-`gaps-panda` folder is for the Panda_Venom and Stan21 pack: with another pack, leave it out. The pack's switch turns
-these off and on with it.
+folders (or alone). Pictures are matched by name, so only those of the release and language you play are used, and
+where your pack has a picture of its own, the pack's is the one drawn: the whole folder can stay, whichever pack you
+use (from 1.15.0; with an older release, keep only your pack's `gaps` folders, as the zip's own README lists them).
+The pack's switch turns these off and on with it.
 
 ## HD Movies
 
