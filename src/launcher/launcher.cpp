@@ -4305,7 +4305,8 @@ private:
     }
 
     void DisplayPage() {
-        PageTitle(T("Display"), T("How the game window fills your screen."));
+        PageTitle(T("Display"), T("How the game window fills your screen, and the picture's shape on it."));
+        Section(T("SCREEN"));
         BeginCard("display");
         BeginSetting(T("Display mode"), T("Borderless fills the monitor without changing its mode and switches away instantly."), true);
         Segmented<std::string>("mode", settings_.display_mode, {"fullscreen", "borderless", "windowed"},
@@ -4331,6 +4332,39 @@ private:
         ToggleRight("vsync", settings_.vsync);
         EndSetting();
         EndCard();
+
+        Section(T("WIDESCREEN"));
+        BeginCard("wide");
+        BeginSetting(T("Widescreen"), T("More of the world at the sides, nothing stretched: 16:9 for most screens, 16:10 "
+                                        "for 16:10 ones such as 1920x1200. Off shows the game in 4:3, as on an old TV."),
+                     true);
+        {
+            uint32_t wide = settings_.widescreen ? settings_.widescreen_aspect : 0;
+            if (Segmented<uint32_t>("wide", wide, {0, 169, 1610}, {T("Off"), "16:9", "16:10"})) {
+                settings_.widescreen = wide != 0;
+                if (wide) settings_.widescreen_aspect = wide;
+            }
+        }
+        EndSetting();
+        bool narrow = !settings_.widescreen;
+        BeginOff(narrow);
+        BeginSetting(T("HUD at the screen edges"), T("The health bar and the rest of the HUD in the screen's corners, "
+                                                    "rather than around the 4:3 middle."));
+        ToggleRight("hudedges", settings_.hud_edges);
+        EndOff();
+        if (narrow) ControlNote(kAmber, T("Needs widescreen on."));
+        EndSetting();
+        BeginOff(narrow);
+        BeginSetting(T("Pause menu across the screen"), T("The pause menu's columns spread toward the screen's sides, its "
+                                                         "page buttons in the middle, rather than all of it in the 4:3 "
+                                                         "middle."));
+        ToggleRight("menuspread", settings_.menu_spread);
+        EndOff();
+        if (narrow) ControlNote(kAmber, T("Needs widescreen on."));
+        EndSetting();
+        EndCard();
+
+        Section("HDR");
         BeginCard("hdr");
 #ifdef _WIN32
         BeginSetting("HDR", T("On a display with HDR on in Windows: fire, magic, light and the other brightest parts of "
@@ -4556,54 +4590,7 @@ private:
     }
 
     void ViewPage() {
-        PageTitle(T("View"), T("The picture's shape, where the HUD sits, and how far and wide you see."));
-        Section(T("WIDESCREEN"));
-        BeginCard("wide");
-        BeginSetting(T("Widescreen"), T("More of the world at the sides, nothing stretched: 16:9 for most screens, 16:10 "
-                                        "for 16:10 ones such as 1920x1200. Off shows the game in 4:3, as on an old TV."),
-                     true);
-        {
-            uint32_t wide = settings_.widescreen ? settings_.widescreen_aspect : 0;
-            if (Segmented<uint32_t>("wide", wide, {0, 169, 1610}, {T("Off"), "16:9", "16:10"})) {
-                settings_.widescreen = wide != 0;
-                if (wide) settings_.widescreen_aspect = wide;
-            }
-        }
-        EndSetting();
-        bool narrow = !settings_.widescreen;
-        BeginOff(narrow);
-        BeginSetting(T("HUD at the screen edges"), T("The health bar and the rest of the HUD in the screen's corners, "
-                                                    "rather than around the 4:3 middle."));
-        ToggleRight("hudedges", settings_.hud_edges);
-        EndOff();
-        if (narrow) ControlNote(kAmber, T("Needs widescreen on."));
-        EndSetting();
-        BeginOff(narrow);
-        BeginSetting(T("Pause menu across the screen"), T("The pause menu's columns spread toward the screen's sides, its "
-                                                         "page buttons in the middle, rather than all of it in the 4:3 "
-                                                         "middle."));
-        ToggleRight("menuspread", settings_.menu_spread);
-        EndOff();
-        if (narrow) ControlNote(kAmber, T("Needs widescreen on."));
-        EndSetting();
-        EndCard();
-
-        Section(T("MOVIES"));
-        BeginCard("movies");
-        BeginSetting(T("HD movies"), T("The story's movies from an HD movie pack in the movies folder. Off plays the "
-                                       "game's own."),
-                     true);
-        ToggleRight("hdmovies", settings_.hd_movies);
-        ControlNote(files_.movies ? kMuted : kAmber,
-                    files_.movies ? T("Movie pack found in the movies folder.") : T("No movie pack in the movies folder."));
-        EndSetting();
-        BeginSetting(T("Movie size"), T("Fit: the picture as large as the screen shows it whole, without the black bars. "
-                                        "Fill: the whole screen, a little of the picture's top and bottom cut off. "
-                                        "Original: the game's own 4:3 frame."));
-        Segmented<uint32_t>("movieview", settings_.movie_view, {1, 2, 0}, {T("Fit"), T("Fill"), T("Original")});
-        EndSetting();
-        EndCard();
-
+        PageTitle(T("View"), T("How far and wide you see, how the camera turns, and the movies."));
         Section(T("CAMERA AND DISTANCE"));
         BeginCard("view");
         BeginSetting(T("Field of view"), T("How much of the world the camera takes in: 100% is the game's own, which each "
@@ -4630,6 +4617,62 @@ private:
                                  "it, farther, or none."));
         Segmented<uint32_t>("fog", settings_.fog_distance, {100, 150, 200, 400, 0},
                             {T("Original"), "1.5x", "2x", "4x", T("None")});
+        EndSetting();
+        EndCard();
+
+        Section(T("CAMERA"));
+        BeginCard("camera");
+        BeginSetting(T("Invert camera left / right"), T("The right stick and the camera's keys turn the camera the other way."),
+                     true);
+        ToggleRight("invx", settings_.invert_camera_x);
+        EndSetting();
+        BeginSetting(T("Invert camera up / down"), T("The right stick and the camera's keys move the camera the other way up "
+                                                     "and down."));
+        ToggleRight("invy", settings_.invert_camera_y);
+        EndSetting();
+        BeginSetting(T("New camera (experimental)"), T("Experimental: it is new and may still misbehave in places. "
+                                                       "Turn it off if the camera does something odd. Near a wall this "
+                                                       "camera moves closer to Hector so you can keep turning, where "
+                                                       "the game's own is held by the wall, and Hector fades when he "
+                                                       "blocks the view. The lock-on camera is not changed."));
+        ToggleRight("newcam", settings_.new_camera);
+        ControlNote(kAmber, T("Experimental"));
+        EndSetting();
+        EndCard();
+
+        Section(T("MOUSE"));
+        BeginCard("mouse");
+        BeginSetting(T("Mouse camera"), T("The mouse turns the camera, held in the game's window and hidden while you play, "
+                                          "and its buttons press what the keyboard's list on the Controls page gives "
+                                          "them: at first the left attacks, the right guards and the middle locks on; the "
+                                          "wheel changes the enemy locked on. The settings menu has the pointer back."),
+                     true);
+        ToggleRight("mousecam", settings_.mouse_camera);
+        EndSetting();
+        BeginSetting(T("Mouse sensitivity"), T("How far the camera turns for a move of the mouse, from 10% to 500% of its "
+                                               "turn at first."));
+        Slider("mousesens", settings_.mouse_sensitivity, 10, 500, std::to_string(settings_.mouse_sensitivity) + "%");
+        EndSetting();
+        BeginSetting(T("Mouse smoothing"), T("At 0%, mouse turns apply immediately to the play camera. Higher values "
+                                              "make the view catch up more gradually. This setting applies when "
+                                              "New camera is on."));
+        Slider("mousesmooth", settings_.mouse_smoothing, 0, 100, std::to_string(settings_.mouse_smoothing) + "%");
+        EndSetting();
+        EndCard();
+
+        Section(T("MOVIES"));
+        BeginCard("movies");
+        BeginSetting(T("HD movies"), T("The story's movies from an HD movie pack in the movies folder. Off plays the "
+                                       "game's own."),
+                     true);
+        ToggleRight("hdmovies", settings_.hd_movies);
+        ControlNote(files_.movies ? kMuted : kAmber,
+                    files_.movies ? T("Movie pack found in the movies folder.") : T("No movie pack in the movies folder."));
+        EndSetting();
+        BeginSetting(T("Movie size"), T("Fit: the picture as large as the screen shows it whole, without the black bars. "
+                                        "Fill: the whole screen, a little of the picture's top and bottom cut off. "
+                                        "Original: the game's own 4:3 frame."));
+        Segmented<uint32_t>("movieview", settings_.movie_view, {1, 2, 0}, {T("Fit"), T("Fill"), T("Original")});
         EndSetting();
         EndCard();
     }
@@ -4810,21 +4853,6 @@ private:
                                             "straight along it."), true);
         Segmented<bool>("stick", settings_.ps2_stick, {true, false}, {"PS2", "Xbox"});
         EndSetting();
-        BeginSetting(T("Invert camera left / right"), T("The right stick and the camera's keys turn the camera the other way."));
-        ToggleRight("invx", settings_.invert_camera_x);
-        EndSetting();
-        BeginSetting(T("Invert camera up / down"), T("The right stick and the camera's keys move the camera the other way up "
-                                                     "and down."));
-        ToggleRight("invy", settings_.invert_camera_y);
-        EndSetting();
-        BeginSetting(T("New camera (experimental)"), T("Experimental: it is new and may still misbehave in places. "
-                                                       "Turn it off if the camera does something odd. Near a wall this "
-                                                       "camera moves closer to Hector so you can keep turning, where "
-                                                       "the game's own is held by the wall, and Hector fades when he "
-                                                       "blocks the view. The lock-on camera is not changed."));
-        ToggleRight("newcam", settings_.new_camera);
-        ControlNote(kAmber, T("Experimental"));
-        EndSetting();
         std::string sprint = F("Click the left stick in (L3), or press {}, while Hector walks: he sprints at this speed "
                                "until you let go of the stick. Only his walk is faster: enemies, his dodge, jumps and "
                                "attacks keep their speed.", {KeysName(settings_.keys[cv::kKeySprint])});
@@ -4849,23 +4877,6 @@ private:
         BeginSetting(settings_.button_layout == 1 ? T("Select + Start: back to the title") : T("Back + Start: back to the title"),
                      title.c_str());
         ToggleRight("title", settings_.title_combo);
-        EndSetting();
-        EndCard();
-        BeginCard("mouse");
-        BeginSetting(T("Mouse camera"), T("The mouse turns the camera, held in the game's window and hidden while you play, "
-                                          "and its buttons press what the keyboard's list below gives them: at first the "
-                                          "left attacks, the right guards and the middle locks on; the wheel changes the "
-                                          "enemy locked on. The settings menu has the pointer back."));
-        ToggleRight("mousecam", settings_.mouse_camera);
-        EndSetting();
-        BeginSetting(T("Mouse sensitivity"), T("How far the camera turns for a move of the mouse, from 10% to 500% of its "
-                                               "turn at first."));
-        Slider("mousesens", settings_.mouse_sensitivity, 10, 500, std::to_string(settings_.mouse_sensitivity) + "%");
-        EndSetting();
-        BeginSetting(T("Mouse smoothing"), T("At 0%, mouse turns apply immediately to the play camera. Higher values "
-                                              "make the view catch up more gradually. This setting applies when "
-                                              "New camera is on."));
-        Slider("mousesmooth", settings_.mouse_smoothing, 0, 100, std::to_string(settings_.mouse_smoothing) + "%");
         EndSetting();
         EndCard();
         BeginCard("keys");

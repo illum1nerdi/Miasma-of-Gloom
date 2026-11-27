@@ -333,6 +333,8 @@ void HdrRows(bool& save) {
     ImGui::EndDisabled();
 }
 
+void WidescreenRows(bool& save);  // below
+
 void DisplayTab(bool& save) {
     app::Settings& s = app::Get();
     if (!Section("Screen", "display")) return;
@@ -373,6 +375,7 @@ void DisplayTab(bool& save) {
     Row("V-Sync", "Off can tear, and lowers input latency a little.");
     save |= Check("##vsync", &s.vsync);
     ImGui::EndTable();
+    if (Section("Widescreen", "wide")) WidescreenRows(save);
     if (Section("HDR", "hdr")) {
         HdrRows(save);
         ImGui::EndTable();
@@ -556,10 +559,9 @@ void GraphicsTab(bool& save) {
     ImGui::EndTable();
 }
 
-// what the camera shows: the screen's shape, the movies, how wide and far it sees
-void ViewTab(bool& save) {
+// widescreen: the screen's shape, where the HUD and the pause menu sit in it (the Display page's, after the screen)
+void WidescreenRows(bool& save) {
     app::Settings& s = app::Get();
-    if (!Section("Widescreen", "wide")) return;
     Row("Widescreen", "More of the world at the sides, nothing stretched: 16:9 for a 16:9 screen, 16:10 for a 16:10 "
                       "one (1920x1200). The HUD and menus stay 4:3 in the middle. Off shows the game 4:3, as on a "
                       "4:3 TV.");
@@ -579,6 +581,78 @@ void ViewTab(bool& save) {
                                         "the page buttons staying in the middle, rather than all of it in the 4:3 middle.");
     save |= Check("##menuspread", &g_menu_spread);
     ImGui::EndTable();
+}
+
+// what the camera shows, how it turns and the mouse that turns it, then the movies
+void ViewTab(bool& save) {
+    if (Section("Camera and distance", "camera")) {
+        Row("Field of view", "How much of the world the camera takes in: 100% is the game's own, which each room's camera "
+                             "sets; more is wider. Story scenes keep the game's.");
+        {
+            int fov = int(g_fov);
+            char fmt[64] = "%d%% (the game's)";
+            double game = 0, drawn = 0;
+            if (fov != 100 && ViewFov(game, drawn))
+                std::snprintf(fmt, sizeof(fmt), "%%d%%%% (%.0f\xC2\xB0 up and down here, the game's %.0f\xC2\xB0)", drawn, game);
+            else if (fov != 100)
+                std::snprintf(fmt, sizeof(fmt), "%%d%%%%");
+            if (SliderI("##fov", &fov, 100, 200, fmt, ImGuiSliderFlags_AlwaysClamp)) {
+                g_fov = uint32_t(fov);
+                save = true;
+            }
+        }
+        Row("Far view", "The fog and the draw distance both 4x as far out. Off puts both back to the game's.");
+        {
+            bool on = g_draw_distance == 400 && g_fog_distance == 400;
+            if (Check("##farview", &on)) {
+                g_draw_distance = g_fog_distance = on ? 400 : 100;
+                save = true;
+            }
+        }
+        Row("Draw distance", "How far the world is drawn. The game's ends where its fog has hidden everything; farther shows "
+                             "more once there is less fog, and may show where a room's scenery ends.");
+        save |= Choice<uint32_t>("##far", g_draw_distance, {100, 150, 200, 400}, {"The game's", "1.5x", "2x", "4x"});
+        Row("Fog", "The fog and the darkness that hides the distance in most rooms: as far out as the game puts it, "
+                   "farther, or none.");
+        save |= Choice<uint32_t>("##fog", g_fog_distance, {100, 150, 200, 400, 0},
+                                 {"The game's", "1.5x farther", "2x farther", "4x farther", "None"});
+        ImGui::EndTable();
+    }
+    if (Section("Camera", "camstick")) {
+        Row("Invert camera left / right", "The right stick (and the camera's keys) turn the camera the other way across.");
+        save |= Check("##invx", &g_invert_camera_x);
+        Row("Invert camera up / down", "The right stick (and the camera's keys) move the camera the other way up and down.");
+        save |= Check("##invy", &g_invert_camera_y);
+        Row("New camera (experimental)", "Experimental: it is new and may still misbehave in places. Turn it off if "
+                                         "the camera does something odd. Near a wall this camera moves closer to Hector "
+                                         "so you can keep turning, where the game's own is held by the wall, and Hector "
+                                         "fades when he blocks the view. The lock-on camera is not changed.", true);
+        save |= Check("##newcam", &g_new_camera);
+        Note("Experimental", {1.0f, 0.65f, 0.25f, 1});
+        Track();
+        ImGui::EndTable();
+    }
+    if (Section("Mouse", "mouse")) {
+        Row("Mouse camera", "The mouse turns the camera, held in the game's window and hidden while you play, and its "
+                            "buttons press what the keyboard's list on the Controls page gives them: at first the left "
+                            "attacks, the right guards and the middle locks on; the wheel changes the enemy locked on. "
+                            "The settings menu has the pointer back.");
+        save |= Check("##mousecam", &g_mouse_camera);
+        Row("Mouse sensitivity", "How far the camera turns for a move of the mouse, from 10% to 500% of its turn at first.");
+        int sens = int(std::clamp<uint32_t>(g_mouse_sensitivity, 10, 500));
+        if (SliderI("##mousesens", &sens, 10, 500, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
+            g_mouse_sensitivity = uint32_t(sens);
+            save = true;
+        }
+        Row("Mouse smoothing", "At 0%, mouse turns apply immediately to the play camera. Higher values make the view "
+                               "catch up more gradually. This setting applies when New camera is on.");
+        int smooth = int(std::min<uint32_t>(g_mouse_smoothing, 100));
+        if (SliderI("##mousesmooth", &smooth, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
+            g_mouse_smoothing = uint32_t(smooth);
+            save = true;
+        }
+        ImGui::EndTable();
+    }
     if (!Section("Movies", "movies")) return;
     Row("HD movies", "The story's movies from an HD movie pack (a movies folder beside the game), where it has them. "
                      "Off plays the game's own.");
@@ -587,38 +661,6 @@ void ViewTab(bool& save) {
                       "and below it. Fill: the whole screen, a little of the picture's top and bottom cut off on a "
                       "16:9 screen. Original: the game's 4:3 frame with its bars.");
     save |= Choice<uint32_t>("##movieview", g_movie_view, {1, 2, 0}, {"Fit", "Fill", "Original"});
-    ImGui::EndTable();
-    if (!Section("Camera and distance", "camera")) return;
-    Row("Field of view", "How much of the world the camera takes in: 100% is the game's own, which each room's camera "
-                         "sets; more is wider. Story scenes keep the game's.");
-    {
-        int fov = int(g_fov);
-        char fmt[64] = "%d%% (the game's)";
-        double game = 0, drawn = 0;
-        if (fov != 100 && ViewFov(game, drawn))
-            std::snprintf(fmt, sizeof(fmt), "%%d%%%% (%.0f\xC2\xB0 up and down here, the game's %.0f\xC2\xB0)", drawn, game);
-        else if (fov != 100)
-            std::snprintf(fmt, sizeof(fmt), "%%d%%%%");
-        if (SliderI("##fov", &fov, 100, 200, fmt, ImGuiSliderFlags_AlwaysClamp)) {
-            g_fov = uint32_t(fov);
-            save = true;
-        }
-    }
-    Row("Far view", "The fog and the draw distance both 4x as far out. Off puts both back to the game's.");
-    {
-        bool on = g_draw_distance == 400 && g_fog_distance == 400;
-        if (Check("##farview", &on)) {
-            g_draw_distance = g_fog_distance = on ? 400 : 100;
-            save = true;
-        }
-    }
-    Row("Draw distance", "How far the world is drawn. The game's ends where its fog has hidden everything; farther shows "
-                         "more once there is less fog, and may show where a room's scenery ends.");
-    save |= Choice<uint32_t>("##far", g_draw_distance, {100, 150, 200, 400}, {"The game's", "1.5x", "2x", "4x"});
-    Row("Fog", "The fog and the darkness that hides the distance in most rooms: as far out as the game puts it, "
-               "farther, or none.");
-    save |= Choice<uint32_t>("##fog", g_fog_distance, {100, 150, 200, 400, 0},
-                             {"The game's", "1.5x farther", "2x farther", "4x farther", "None"});
     ImGui::EndTable();
 }
 
@@ -695,41 +737,6 @@ void ControlsTab(bool& save) {
         std::string keys = KeysText(input);
         return keys.empty() ? std::string(after + (after[0] == ',' ? 1 : 0)) : ", or press " + keys + after;
     };
-    if (Section("Camera", "camstick")) {
-        Row("Invert camera left / right", "The right stick (and the camera's keys) turn the camera the other way across.");
-        save |= Check("##invx", &g_invert_camera_x);
-        Row("Invert camera up / down", "The right stick (and the camera's keys) move the camera the other way up and down.");
-        save |= Check("##invy", &g_invert_camera_y);
-        Row("New camera (experimental)", "Experimental: it is new and may still misbehave in places. Turn it off if "
-                                         "the camera does something odd. Near a wall this camera moves closer to Hector "
-                                         "so you can keep turning, where the game's own is held by the wall, and Hector "
-                                         "fades when he blocks the view. The lock-on camera is not changed.", true);
-        save |= Check("##newcam", &g_new_camera);
-        Note("Experimental", {1.0f, 0.65f, 0.25f, 1});
-        Track();
-        ImGui::EndTable();
-    }
-    if (Section("Mouse", "mouse")) {
-        Row("Mouse camera", "The mouse turns the camera, held in the game's window and hidden while you play, and its "
-                            "buttons press what the keyboard's list below gives them: at first the left attacks, the "
-                            "right guards and the middle locks on; the wheel changes the enemy locked on. The "
-                            "settings menu has the pointer back.");
-        save |= Check("##mousecam", &g_mouse_camera);
-        Row("Mouse sensitivity", "How far the camera turns for a move of the mouse, from 10% to 500% of its turn at first.");
-        int sens = int(std::clamp<uint32_t>(g_mouse_sensitivity, 10, 500));
-        if (SliderI("##mousesens", &sens, 10, 500, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
-            g_mouse_sensitivity = uint32_t(sens);
-            save = true;
-        }
-        Row("Mouse smoothing", "At 0%, mouse turns apply immediately to the play camera. Higher values make the view "
-                               "catch up more gradually. This setting applies when New camera is on.");
-        int smooth = int(std::min<uint32_t>(g_mouse_smoothing, 100));
-        if (SliderI("##mousesmooth", &smooth, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
-            g_mouse_smoothing = uint32_t(smooth);
-            save = true;
-        }
-        ImGui::EndTable();
-    }
     if (Section("Movement", "move")) {
         std::string sprint = "Click the left stick in (L3)" + or_press(cv::kKeySprint, ",") +
                              " while Hector walks: he sprints at this speed until you let go of the stick. Only his "

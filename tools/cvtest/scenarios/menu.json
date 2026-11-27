@@ -10,7 +10,7 @@
     {"click": "tab.Graphics", "press": "0f:wait:10f", "expect": ["'aniso' in menu_controls"]},
     {"click": "aniso", "press": "0f:wait:10f", "shot": "list", "expect": ["'aniso.4x' in menu_controls"]},
     {"click": "aniso.4x", "press": "0f:wait:10f", "expect": ["saved.anisotropic_filtering == 4", "'aniso.4x' not in menu_controls"]},
-    {"click": "tab.Controls", "press": "0f:wait:10f", "expect": ["'newcam' in menu_controls", "saved.new_camera == False"]},
+    {"click": "tab.View", "press": "0f:wait:10f", "expect": ["'newcam' in menu_controls", "'mousecam' in menu_controls", "saved.new_camera == False"]},
     {"click": "newcam", "press": "0f:wait:10f", "expect": ["saved.new_camera == True"]},
     {"click": "Close", "press": "0f:wait:20f", "shot": "fps-counter",
      "measure": {"corner": [0.005, 0.005, 0.09, 0.045]},

@@ -396,7 +396,9 @@ with (a missing one shows as ?) and says which are missing; `install.py` runs it
 Press **F10** in game for the settings menu, or click both sticks in (**L3 + R3**) on a controller. The key can be
 changed in the launcher (Game tab), for keyboards where F10 needs Fn or is taken by another program. Every change
 applies at once and is saved to `castlevania.toml`. Its pages are the launcher's (Display, Graphics, View, Game,
-Controls, Tools), each in the launcher's sections. While the menu is open the game gets no input but a controller's
+Controls, Tools), each in the launcher's sections: since 1.15 Display has the screen, widescreen and HDR; View the
+camera and distance, the camera (its inversions and the New camera) and the mouse, then the movies; Controls the
+controller, movement and the keyboard. While the menu is open the game gets no input but a controller's
 right stick, which turns the camera, to look at what a setting changes; Escape, the menu key or L3 + R3 closes it. A
 controller runs it all: the d-pad (or left stick) moves and A chooses, LB and RB turn its pages, B or Start closes it,
 and the buttons held as it closes do not reach the game. By Calm-Consideration41.
@@ -406,7 +408,7 @@ and the buttons held as it closes do not reach the game. By Calm-Consideration41
 - **Display Modes** - Fullscreen, borderless or windowed, with vsync.
 - **Widescreen** - On a 16:9 or 16:10 display (16:10 for the Steam Deck's 1280x800 and 16:10 monitors: **Widescreen**
   16:9 or 16:10) the game is shown in that shape with more of the world at the sides (Hor+), without stretching. The HUD, text and movies stay 4:3 in the middle; the backdrops of the menus, the map and the
-  save screens reach the sides, as does the dimmed panel behind a message. Turn it off in the menu (Graphics) for
+  save screens reach the sides, as does the dimmed panel behind a message. Turn it off in the menu (Display) for
   the original 4:3 picture.
 - **HUD at the Screen Edges** - In widescreen the health bar, its numbers, the icon at the bottom left and the
   message box at the bottom right sit in the screen's corners, as they do on a 4:3 screen, instead of at the corners
@@ -683,7 +685,7 @@ Supports Xbox, PlayStation and Switch controllers, with hot plugging and rumble.
   PS2 setting lets the axes through as the PS2 did, and the game's own round dead zone counts: he walks any way the
   stick points, from a slow walk up (the in-game menu's Controls page; `ps2_stick = false` for the Xbox's).
 - **Invert Camera** - Left / right and up / down apart: the right stick (and the camera's keys, and the mouse) move
-  the camera the other way (`invert_camera_x`, `invert_camera_y`).
+  the camera the other way (the launcher's or the in-game menu's View page; `invert_camera_x`, `invert_camera_y`).
 - **New Camera (experimental)** (`new_camera = false`) - Experimental and off by default. Turn it off if the
   camera does something odd. Near walls it moves closer to Hector so you can keep turning. Hector and his weapon
   fade when they block the view. The game's own lock-on camera is used either way.
@@ -758,7 +760,7 @@ button does: change an action's button there, and its key goes with the button. 
 buttons are changed.
 
 ### Mouse
-**Mouse Camera** (off by default; the launcher's or the in-game menu's Controls page; `mouse_camera = true`): while
+**Mouse Camera** (off by default; the launcher's or the in-game menu's View page; `mouse_camera = true`): while
 the game window is in front and the settings menu closed, the mouse is held in the window and hidden, and moving it
 turns the camera, the view the way the mouse moves (right turns it right, up looks up), as a mouse does on a PC.
 **Mouse Sensitivity** sets how far, from 10% to 500% (`mouse_sensitivity = 100`: 0.12 degrees for each of the mouse's
@@ -772,7 +774,7 @@ with no top speed between them (since 1.14.0; before, it went through the right 
 1.9 degrees a frame, so a fast move felt slow and a fling of more than 60 degrees turned 60). A controller's right
 stick, or the camera's keys, turn it at the same time. The invert settings turn it the other way too.
 
-Its buttons press what the keyboard's list gives them, as keys do: at first the left one attacks, the right one guards
+Its buttons press what the keyboard's list (the Controls page) gives them, as keys do: at first the left one attacks, the right one guards
 and the middle one (the wheel, clicked) locks on (the second keys of attack, guard and lock-on on / off). On the
 launcher's Controls page, click a key, then click the mouse button to use on that key (the left, right, middle, 4 or
 5). The mouse's buttons press only with Mouse Camera on, so a click that brings the window to the front presses
