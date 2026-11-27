@@ -1,0 +1,19 @@
+{
+  "name": "keys-capture-held",
+  "platforms": ["linux"],
+  "env": {"XBE_VIRTUAL_PAD": "1"},
+  "note": "The settings menu closed while the key just taken is still held (the review of 2026-11-27, src/common/menu.cpp): the key let go in play, F10 opens the menu again (it stayed dead until a restart: the key held was looked at only while the menu was open). Linux only: on Windows the game reads the keyboard's state, which only a real key sets; here the virtual display's keys, as keys-rebind-play.",
+  "steps": [
+    {"press": "0f:l3+r3:5f,10f:wait:20f", "expect": ["settings_menu"]},
+    {"click": "tab.Controls", "press": "0f:wait:10f"},
+    {"click": "key.x.0", "press": "0f:wait:20f", "expect": ["'Press a key' in menu_texts"]},
+    {"keys": "p", "press": "0f:wait:20f,0f:start:5f,20f:wait:10f", "shot": "closed-held",
+     "note": "P held: taken for Attack, then Start closes the menu while P is still down",
+     "expect": ["saved.key_x == [80, 1]", "not settings_menu"]},
+    {"press": "0f:wait:20f", "note": "P let go in play"},
+    {"keys": "F10", "press": "0f:wait:20f", "shot": "f10-opens", "note": "F10: the menu opens",
+     "expect": ["settings_menu"]},
+    {"click": "Default keys", "press": "0f:wait:10f", "expect": ["saved.key_x is None"]},
+    {"click": "Close", "press": "0f:wait:20f", "expect": ["not settings_menu"]}
+  ]
+}

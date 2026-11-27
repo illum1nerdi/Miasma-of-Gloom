@@ -283,7 +283,7 @@ AREAS_BY_SCENARIO = {
     "menu-scroll": ("settings-menu",), "menu-fit": ("settings-menu",), "menu-drag": ("settings-menu",),
     "menu-language": ("settings-menu", "language"),
     "keys-rebind": ("input-keys-mouse", "settings-menu", "settings-file"), "keys-rebind-play": ("input-keys-mouse", "settings-menu"), "ao": ("shadows", "render-aa-upscale"),
-    "keys-capture": ("input-keys-mouse", "settings-menu", "language"),
+    "keys-capture": ("input-keys-mouse", "settings-menu", "language"), "keys-capture-held": ("input-keys-mouse", "settings-menu"),
     "settings-file": ("settings-file", "settings-menu"), "settings-file-folder": ("settings-file",),
     "taa": ("render-aa-upscale",), "wide-1610": ("widescreen", "hud"), "movies-hd": ("movies",),
     "movie-brightness": ("movies",), "subtitles": ("subtitles", "movies"), "volume": ("audio", "settings-menu"),
@@ -860,8 +860,9 @@ def tests():
         # menu's key refused, X clearing, Default keys; saved as the launcher saves them; pressed, on Linux
         scenario("keys-rebind"),
         scenario("keys-rebind-play", platforms=["linux"]),
-        # 1.15 (review of 2026-11-27): the capture's edges: a right-click taken once
+        # 1.15 (review of 2026-11-27): the capture's edges: a right-click taken once; on Linux, the menu closed with the key just taken held, F10 opens it
         scenario("keys-capture"),
+        scenario("keys-capture-held", platforms=["linux"]),
         # 1.15 (review of 2026-11-27): the settings file written as one checked step: only what the game changed,
         # unknown keys kept, a broken file never written over, a read-only or locked file left whole and said so; and
         # read and written in a folder with an accented name

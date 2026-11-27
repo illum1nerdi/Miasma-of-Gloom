@@ -138,7 +138,7 @@ struct KeyWait {
     int input = -1, slot = 0;  // the slot waiting, input -1 none
     bool armed = false;        // every key and button let go since the wait began: the next one pressed is taken
     bool down[256] = {};       // as last looked at
-    uint32_t held = 0;         // the key just taken, until it is let go
+    uint32_t held = 0;         // the key just taken, until it is let go (looked at each frame, the menu open or not)
     int took_mouse = -100;     // the frame a mouse button was taken: its click on the slot is the take's alone, not a
                                // new wait (left) nor the slot cleared (right), whichever frame ImGui sees it in
     ImVec2 a, b;               // the waiting slot's rectangle, for a mouse button clicked on it
@@ -1074,6 +1074,9 @@ bool Down(uint32_t vk) { return (GetAsyncKeyState(int(vk)) & 0x8000) != 0; }
 // program's hotkey can take before the window sees them
 void PollKeys() {
     static bool menu_was = false, escape_was = false;
+    // the key just taken, let go: looked at whether the menu is open or not (closed with it held, it kept the menu's
+    // key from opening the menu until the next wait)
+    if (g_wait.held && !Down(g_wait.held)) g_wait.held = 0;
     bool fg = Foreground();
     // a key waited for, or the one just taken still held: the menu's key and Escape are the wait's (KeyCapture)
     bool waiting = g_wait.input >= 0 || g_wait.held;
@@ -1115,7 +1118,6 @@ bool TakeKey(uint32_t vk) {
 // taken (the settings to save). Keys read as the game reads them (GetAsyncKeyState, the SDK's on Linux: SDL's keys by
 // the same codes), only while the game window is in front
 bool KeyCapture() {
-    if (g_wait.held && !Down(g_wait.held)) g_wait.held = 0;
     // a test's key (MenuKey, MenuMouse): pressed now, as a real one is, and taken only by a slot that waits now
     uint32_t test = g_test_key.exchange(0);
     if (g_wait.input < 0) return false;
