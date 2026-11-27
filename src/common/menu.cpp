@@ -141,6 +141,7 @@ struct KeyWait {
     uint32_t held = 0;         // the key just taken, until it is let go (looked at each frame, the menu open or not)
     int took_mouse = -100;     // the frame a mouse button was taken: its click on the slot is the take's alone, not a
                                // new wait (left) nor the slot cleared (right), whichever frame ImGui sees it in
+    bool fg = false;           // the game window in front at the last look: a wait ends when it goes behind
     ImVec2 a, b;               // the waiting slot's rectangle, for a mouse button clicked on it
     std::string note;          // why a key was not taken
 } g_wait;
@@ -268,6 +269,8 @@ const char* ComboPreview(const char* text) {
 void Track() {
     if (g_row_help && (ImGui::IsItemFocused() || ImGui::IsItemHovered())) g_focus_help = g_row_help;
 }
+
+bool Foreground();  // below
 
 bool Check(const char* id, bool* v) {
     bool changed = ImGui::Checkbox(id, v);
@@ -907,6 +910,7 @@ void ControlsTab(bool& save) {
                 g_wait.a = ImGui::GetItemRectMin();  // its rectangle from now: a mouse button clicked on it is taken
                 g_wait.b = ImGui::GetItemRectMax();
                 g_wait.armed = false;
+                g_wait.fg = Foreground();
                 g_wait.note.clear();
             }
             if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !waiting && vk &&
@@ -1125,8 +1129,19 @@ bool KeyCapture() {
         g_wait.input = -1;
         return false;
     }
+    // the window gone behind another: the wait is over (a key pressed there is not the game's); while it is behind
+    // the keys are not looked at, so a wait then takes no key held as it comes back, only one pressed after all were
+    // let go
+    bool fg = Foreground();
+    if (g_wait.fg && !fg) {
+        g_wait.input = -1;
+        g_wait.fg = false;
+        return false;
+    }
+    g_wait.fg = fg;
+    if (!fg) g_wait.armed = false;
     uint32_t vk = test;
-    if (!vk && Foreground()) {
+    if (!vk && fg) {
         bool any = false, alt_gr = false;
         for (uint32_t k = 1; k < 255; k++) {
             bool d = Down(k);
@@ -1618,6 +1633,11 @@ void MenuUi(double fps) {
                 }
                 ImGui::EndTabBar();
             }
+            // a key waited for on Controls: the wait ends with the page (the shoulders, a tab clicked), as the
+            // launcher's does
+            static int wait_page = 0;
+            if (page != wait_page) g_wait.input = -1;
+            wait_page = page;
             // another page opens at its top, not as far down as the page before was scrolled
             static int scrolled_page = 0;
             if (page != scrolled_page) ImGui::SetScrollY(0);
