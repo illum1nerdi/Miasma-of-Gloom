@@ -280,7 +280,8 @@ AREAS_BY_SCENARIO = {
     "translation-name": ("translation", "text-pc"), "translation-map": ("translation", "map"),
     "status-labels-ptbr": ("translation", "text-pc", "hud"), "status-names-es": ("text-pc", "language"),
     "dullahan": ("combat",), "title-combo": ("input-pad", "boot"), "title-combo-pause": ("input-pad", "boot"), "playtime": ("saves", "text-pc", "speed"),
-    "menu-scroll": ("settings-menu",), "menu-fit": ("settings-menu",), "menu-drag": ("settings-menu",), "ao": ("shadows", "render-aa-upscale"),
+    "menu-scroll": ("settings-menu",), "menu-fit": ("settings-menu",), "menu-drag": ("settings-menu",),
+    "menu-language": ("settings-menu", "language"), "ao": ("shadows", "render-aa-upscale"),
     "taa": ("render-aa-upscale",), "wide-1610": ("widescreen", "hud"), "movies-hd": ("movies",),
     "movie-brightness": ("movies",), "subtitles": ("subtitles", "movies"), "volume": ("audio", "settings-menu"),
     "surface": ("texpack",), "aa": ("render-aa-upscale",), "aa-dlss": ("render-aa-upscale",),
@@ -325,6 +326,7 @@ PATH_AREAS = {
     "src/common/marks.h": ("settings-menu", "launcher", "runner"), "src/common/ps2_buttons.h": ("buttons",),
     "src/common/read_patch.h": ("translation", "map"), "src/common/release.h": RELEASE_TIER,
     "src/common/settings_version.h": ("settings-file",),
+    "src/common/words.h": ("launcher", "settings-menu", "language"),
     "src/game/camera.cpp": ("camera", "lockon"), "src/game/enemies.cpp": ("combat", "lockon", "runner"),
     "src/game/hooks.cpp": GAME_HOOKS, "src/game/view.cpp": ("view", "camera"), "src/game/warp.cpp": ("runner", "boot"),
     "src/game_eu/camera.cpp": ("camera", "lockon"), "src/game_eu/enemies.cpp": ("combat", "lockon", "runner"),
@@ -525,7 +527,7 @@ ALWAYS_LANGUAGE = {
 }
 # files whose change can break one language alone: a focused run plays all four languages for them
 LANGUAGE_PATHS = ("src/common/translation.cpp", "src/common/pc_text.cpp", "src/common/widescreen.cpp",
-                  "src/common/game_info.cpp", "src/launcher/words.h")
+                  "src/common/game_info.cpp", "src/common/words.h")
 
 
 def cell_of(test):
@@ -974,6 +976,9 @@ def tests():
         scenario("menu-fit"),
         # 1.15 (playtest 2026-11-26): the menu dragged by its title bar, kept inside the picture
         scenario("menu-drag"),
+        # 1.15 (playtest 2026-11-26): the menu in the launcher's language, each of its seven (launcher_language)
+        *(scenario("menu-language", "--set", f"launcher_language={code}", test=f"menu-language-{code}")
+          for code in ("en", "pt-BR", "es", "it", "ru", "fr", "de")),
         # 1.8.0: ambient occlusion with no anti-aliasing, the renderer's own TAA, 16:10 at the Steam Deck's size, an HD
         # movie pack, a texture pack's material maps; anti-aliasing, upscaling and frame generation with AMD's and
         # NVIDIA's files (Windows)

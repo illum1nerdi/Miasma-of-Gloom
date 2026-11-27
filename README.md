@@ -386,8 +386,10 @@ Desktop folder.
 
 The launcher speaks English (the default), German, Spanish, French, Italian, Brazilian Portuguese and Russian: the
 dropdown with the globe at the bottom of its sidebar switches it at once (`launcher_language` in `castlevania.toml`:
-`en`, `de`, `es`, `fr`, `it`, `pt-BR` or `ru`; **Reset to defaults** keeps it). The game itself and its in-game
-settings menu stay in English. Every phrase is in `src/launcher/words.h`, a row per English phrase with its
+`en`, `de`, `es`, `fr`, `it`, `pt-BR` or `ru`; **Reset to defaults** keeps it). The in-game settings menu speaks the
+same language (from 1.15): the game reads it as it starts, and follows a change at once when the launcher is kept open
+beside it. The game itself stays in its own language (the European release's choice, or English). Every phrase is in
+`src/common/words.h`, which the launcher and the settings menu share, a row per English phrase with its
 translations; a phrase the launcher shows without a row there does not compile, nor does a row that lacks a language.
 `--check-fonts` checks that every letter of every phrase, in each language, is in the fonts the launcher writes it
 with (a missing one shows as ?) and says which are missing; `install.py` runs it on every release.

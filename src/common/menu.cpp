@@ -16,6 +16,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -26,11 +27,15 @@
 #include "common/keys.h"
 #include "common/marks.h"
 #include "common/translation_packs.h"
+#include "common/words.h"
 #include "core/log.h"
 #include "core/input.h"
 #include "audio/audio.h"
 #include "gpu/backend.h"
 #include "gpu/raytrace.h"
+
+using words::F;
+using words::T;
 
 uint32_t KeysOf(int input);  // keyboard.cpp: the keyboard's keys of an input (keys.h), first | second << 16
 bool KeyBound(uint32_t vk);  // keyboard.cpp: a key some input has
@@ -101,7 +106,8 @@ std::atomic<unsigned> g_menu_text_overflow{0};
 unsigned g_text_overflow = 0;  // the render thread
 float g_menu_scroll = 0;                // the page's scroll as last drawn (MenuScroll)
 // CV_MENU_STATE=<file>, for tests (tools/cvtest): where the menu's controls are, by their ids without the ## (a
-// drop-down's choices by their names after it: "mode.Windowed"), a tab as tab.<name>, a button by its words
+// drop-down's choices by their English names after it: "mode.Windowed"), a tab as tab.<its English name>, a button
+// by its English words, whatever language the menu speaks
 Marks g_marks("CV_MENU_STATE");
 // the control just drawn, by its id
 void Mark(const char* id) { g_marks.Mark(id + (id[0] == '#' && id[1] == '#' ? 2 : 0)); }
@@ -162,7 +168,7 @@ std::vector<Res> Resolutions() {
 std::string ResName(Res r) {
     if (!r.w) {
         app::Mode d = app::Desktop();
-        return "Desktop (" + std::to_string(d.width) + "x" + std::to_string(d.height) + ")";
+        return F("Desktop ({})", {std::to_string(d.width) + "x" + std::to_string(d.height)});
     }
     return std::to_string(r.w) + "x" + std::to_string(r.h);
 }
@@ -239,32 +245,45 @@ bool SliderI(const char* id, int* v, int lo, int hi, const char* fmt, ImGuiSlide
     return changed;
 }
 
+// a choice's name: shown in the menu's language (words.h), marked for the tests by its English (Mark); Raw for words
+// that are none (2x, 16:9, AMD FSR, a translation's own name)
+struct Name {
+    std::string en, shown;
+    Name(words::Key k) : en(words::kRows[k.row].text[words::kEn]), shown(T(k)) {}
+    static Name Of(std::string raw) {
+        Name n("Off");
+        n.en = n.shown = std::move(raw);
+        return n;
+    }
+};
+Name Raw(std::string raw) { return Name::Of(std::move(raw)); }
+
 // a combo over a list of values; true when the choice changed
-template <typename T>
-bool Choice(const char* label, T& value, const std::vector<T>& values, const std::vector<std::string>& names) {
+template <typename V>
+bool Choice(const char* label, V& value, const std::vector<V>& values, const std::vector<Name>& names) {
     size_t cur = 0;
     for (size_t i = 0; i < values.size(); i++)
         if (values[i] == value) cur = i;
     bool changed = false;
-    const char* preview = ComboPreview(names[cur].c_str());
+    const char* preview = ComboPreview(names[cur].shown.c_str());
     bool open = ImGui::BeginCombo(label, preview);
     if (preview) g_marks.Text(preview);
     Mark(label);
     Track();
     if (open) {
         for (size_t i = 0; i < values.size(); i++) {
-            if (ImGui::Selectable(names[i].c_str(), i == cur) && i != cur) {
+            if (ImGui::Selectable(names[i].shown.c_str(), i == cur) && i != cur) {
                 value = values[i];
                 changed = true;
             }
-            g_marks.Mark(std::string(label + 2) + "." + names[i]);
-            g_marks.Text(names[i]);
+            g_marks.Mark(std::string(label + 2) + "." + names[i].en);
+            g_marks.Text(names[i].shown);
             if (i == cur) ImGui::SetItemDefaultFocus();
         }
         ImGui::EndCombo();
     }
     if (!preview) {
-        MenuText(names[cur].c_str());
+        MenuText(names[cur].shown.c_str());
         Track();
     }
     return changed;
@@ -296,38 +315,54 @@ bool Section(const char* title, const char* id) {
     return BeginRows(id);
 }
 
+// the ray tracing row's help, as the launcher's
+const char* RtHelp() {
+    return T("Rays through the room itself. Ambient occlusion: found from the room rather than from what the screen "
+             "shows, so it holds at the screen's edges and behind things. Ray tracing lights the room as a path tracer "
+             "would: each pixel's light followed through the room, lit by the torches, the braziers and the sky, "
+             "water's glow on the stone beside it, a torchlit wall's on the floor. Needs a graphics card with DirectX "
+             "ray tracing, and a fast one.");
+}
+
+// the keyboard's inputs by their names in words.h, as the launcher's Controls page has them (keys.h's order)
+constexpr words::Key kKeyLabels[cv::kKeyInputCount] = {
+    "Move up", "Move down", "Move left", "Move right", "Camera up", "Camera down", "Camera left", "Camera right",
+    "Jump (A)", "Attack (X)", "Ability (Y)", "Final attack / Confirm (B)", "Guard (RT)", "Camera reset (LT)",
+    "Change lock-on (LB)", "Lock-on on / off (RB)", "Start", "Back", "D-pad up", "D-pad down", "D-pad left",
+    "D-pad right", "Sprint (L3)", "Speed-up (R3)"};
+
 // HDR: the switch with the display's state beside it, then the two brightness levels, which take effect at once
 void HdrRows(bool& save) {
     app::Settings& s = app::Get();
     app::HdrState h = app::Hdr();
 #ifdef _WIN32
-    Row("HDR", "On a display with HDR on in Windows: fire, magic, light and the other brightest parts of the picture "
-               "shine brighter than the rest, up to the peak brightness. The game's HUD is part of its picture, so its "
-               "white text rises with them. Off sends the usual picture.");
+    Row("HDR", T("On a display with HDR on in Windows: fire, magic, light and the other brightest parts of the picture "
+                 "shine brighter than the rest. Off sends the usual picture."));
 #else
-    Row("HDR", "On a display with HDR on in the desktop (KDE Plasma 6, GNOME 48 or later, or a Steam Deck's gamescope, "
-               "on Wayland): fire, magic, light and the other brightest parts of the picture shine brighter than the "
-               "rest, up to the peak brightness. The game's HUD is part of its picture, so its white text rises with "
-               "them. Off sends the usual picture.");
+    Row("HDR", T("On a display with HDR on in the desktop: fire, magic, light and the other brightest parts of the "
+                 "picture shine brighter than the rest. Off sends the usual picture."));
 #endif
     save |= Check("##hdr", &s.hdr);
     if (h.on)
-        Note("HDR output");
+        Note(T("HDR output"));
     else if (!h.display)
 #ifdef _WIN32
-        Note("HDR is off in Windows for this display");
+        Note(T("This display: HDR off in Windows"));
 #else
-        Note("HDR is off in the desktop for this display");
+        Note(T("This display: HDR off in the desktop"));
 #endif
     else
-        Note("This display is in HDR");
+        Note(T("This display is in HDR"));
     ImGui::BeginDisabled(!h.on);
-    Row("Peak brightness", "The brightest highlights, in nits. The display's own peak suits most; lower it if highlights "
-                           "glare. Right-click for the display's own again.");
+    static std::string peak_help;
+    peak_help = std::string(T("The brightest highlights. The display's own peak suits most; lower it if highlights "
+                              "glare.")) + " " + T("Right-click for the display's own again.");
+    Row(T("Peak brightness"), peak_help.c_str());
     {
         int peak = int(app::HdrPeak());
-        const char* fmt = s.hdr_peak_nits ? "%d nits" : "%d nits (the display's)";
-        if (SliderI("##peak", &peak, 400, 4000, fmt, ImGuiSliderFlags_AlwaysClamp)) {
+        std::string fmt = F("{} nits", {"%d"});
+        if (!s.hdr_peak_nits) fmt += std::string("  -  ") + T("the display's");
+        if (SliderI("##peak", &peak, 400, 4000, fmt.c_str(), ImGuiSliderFlags_AlwaysClamp)) {
             s.hdr_peak_nits = uint32_t(peak + 5) / 10 * 10;
             save = true;
         }
@@ -336,11 +371,11 @@ void HdrRows(bool& save) {
             save = true;
         }
     }
-    Row("Scene brightness", "How bright the picture is apart from its highlights, and this menu, in nits. 200 suits "
-                            "most rooms; more for a bright room, less for a dark one.");
+    Row(T("Scene brightness"), T("How bright the picture is apart from its highlights. 200 nits suits most rooms; more "
+                                 "for a bright room, less for a dark one."));
     {
         int scene = int(s.hdr_scene_nits);
-        if (SliderI("##scene", &scene, 80, 500, "%d nits", ImGuiSliderFlags_AlwaysClamp)) {
+        if (SliderI("##scene", &scene, 80, 500, F("{} nits", {"%d"}).c_str(), ImGuiSliderFlags_AlwaysClamp)) {
             s.hdr_scene_nits = uint32_t(scene);
             save = true;
         }
@@ -352,16 +387,16 @@ void WidescreenRows(bool& save);  // below
 
 void DisplayTab(bool& save) {
     app::Settings& s = app::Get();
-    if (!Section("Screen", "display")) return;
-    Row("Display mode", "Borderless fills the monitor without changing its mode and switches away instantly. "
-                        "Fullscreen switches the monitor to the resolution below.");
+    if (!Section(T("SCREEN"), "display")) return;
+    Row(T("Display mode"), T("Borderless fills the monitor without changing its mode and switches away instantly."));
     if (Choice("##mode", s.display_mode,
                {app::DisplayMode::Fullscreen, app::DisplayMode::Borderless, app::DisplayMode::Windowed},
-               {"Fullscreen", "Borderless", "Windowed"})) {
+               {Name("Fullscreen"), Name("Borderless"), Name("Windowed")})) {
         app::ApplyDisplay();
         save = true;
     }
-    Row("Resolution", "The output size. Fullscreen switches the monitor to it; borderless always fills the monitor.");
+    Row(T("Resolution"), T("The output size. Fullscreen switches the monitor to it; borderless always fills the "
+                           "monitor."));
     static std::vector<Res> modes = Resolutions();
     {
         size_t cur = 0;
@@ -370,6 +405,7 @@ void DisplayTab(bool& save) {
         std::string name = ResName(modes[cur]);
         const char* preview = ComboPreview(name.c_str());
         bool open = ImGui::BeginCombo("##res", preview);
+        if (preview) g_marks.Text(preview);
         Track();
         if (open) {
             for (size_t i = 0; i < modes.size(); i++)
@@ -387,10 +423,10 @@ void DisplayTab(bool& save) {
         }
     }
     // no frame rate cap here: the game's logic steps once a frame, so it is held at the 60 it was made for
-    Row("V-Sync", "Off can tear, and lowers input latency a little.");
+    Row("V-Sync", T("Off can tear and lowers input latency a little. The game runs at 60 FPS either way."));
     save |= Check("##vsync", &s.vsync);
     ImGui::EndTable();
-    if (Section("Widescreen", "wide")) WidescreenRows(save);
+    if (Section(T("WIDESCREEN"), "wide")) WidescreenRows(save);
     if (Section("HDR", "hdr")) {
         HdrRows(save);
         ImGui::EndTable();
@@ -399,176 +435,171 @@ void DisplayTab(bool& save) {
 
 void GraphicsTab(bool& save) {
     app::Settings& s = app::Get();
-    if (!Section("Anti-aliasing and upscaling", "aa")) return;
+    if (!Section(T("ANTI-ALIASING AND UPSCALING"), "aa")) return;
 #ifdef _WIN32
-    Row("Anti-aliasing", "Smooth, steady edges on the 3D world, gathered over the frames: AMD FSR on any graphics card, "
-                         "NVIDIA DLSS on a GeForce RTX (from the next start once chosen). Their files come from AMD and "
-                         "NVIDIA: the launcher's Graphics page downloads them with frame generation's.");
+    static std::string aa_help;
+    aa_help = std::string(T("Smooths the jagged, shimmering edges of the 3D world. AMD FSR works on any graphics card; "
+                            "NVIDIA DLSS needs a GeForce RTX. The HUD and menus stay sharp.")) +
+              " " + T("Their files come from AMD and NVIDIA: the launcher's Graphics page downloads them.");
+    Row(T("Anti-aliasing"), aa_help.c_str());
     {
         static const uint32_t started = g_antialias;  // as this run started: DLSS needs it then
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        save |= Choice<uint32_t>("##aa", g_antialias, {0, 1, 2}, {"Off", "AMD FSR", "NVIDIA DLSS"});
+        save |= Choice<uint32_t>("##aa", g_antialias, {0, 1, 2}, {Name("Off"), Raw("AMD FSR"), Raw("NVIDIA DLSS")});
         uint32_t running = gpu::g_antialias_running.load(std::memory_order_relaxed);
         if (g_antialias == 2 && running != 2 && started != 2)
-            Note("from the next start, AMD FSR until then");
+            Note(T("from the next start, AMD FSR until then"));
         else if (g_antialias && running != g_antialias)
-            Note(running ? "AMD FSR in its place (logs\\castlevania.log)" : "not running (logs\\castlevania.log)");
+            Note(running ? F("AMD FSR in its place ({})", {"logs\\castlevania.log"}).c_str()
+                         : F("not running ({})", {"logs\\castlevania.log"}).c_str());
     }
 #else
 #ifdef CV_FSR_VK
     // Linux: AMD FSR 3 and NVIDIA DLSS on Vulkan (the SDK's linux/fsr_vk.cpp, linux/dlss_vk.cpp), the renderer's own TAA
     // where FSR cannot run
-    Row("Anti-aliasing", "Smooth, steady edges on the 3D world, gathered over the frames: AMD FSR 3 on any graphics card, "
-                         "NVIDIA DLSS on a GeForce RTX with NVIDIA's own driver. DLSS's files come from NVIDIA: the "
-                         "launcher's Graphics page downloads them, and the game uses them from its next start.");
+    Row(T("Anti-aliasing"), T("Smooths the jagged, shimmering edges of the 3D world. AMD FSR works on any graphics "
+                              "card; NVIDIA DLSS needs a GeForce RTX. The HUD and menus stay sharp."));
 #else
     // Linux: AMD's and NVIDIA's libraries are Windows ones; the renderer's own TAA takes AMD FSR's place (setting 1)
-    Row("Anti-aliasing", "Smooth, steady edges on the 3D world, gathered over the frames by the port's own TAA (AMD FSR "
-                         "and NVIDIA DLSS are Windows only).");
+    Row(T("Anti-aliasing"), T("Smooths the jagged, shimmering edges of the 3D world, gathered over the frames by the "
+                              "port's own TAA (AMD FSR and NVIDIA DLSS are Windows only). The HUD and menus stay sharp."));
 #endif
     {
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
 #ifdef CV_FSR_VK
-        save |= Choice<uint32_t>("##aa", g_antialias, {0, 1, 2}, {"Off", "AMD FSR", "NVIDIA DLSS"});
+        save |= Choice<uint32_t>("##aa", g_antialias, {0, 1, 2}, {Name("Off"), Raw("AMD FSR"), Raw("NVIDIA DLSS")});
         uint32_t running = gpu::g_antialias_running.load(std::memory_order_relaxed);
         if (g_antialias == 2 && running != 2)
-            Note(running ? "AMD FSR in its place (logs/castlevania.log)" : "not running (logs/castlevania.log)");
+            Note(running ? F("AMD FSR in its place ({})", {"logs/castlevania.log"}).c_str()
+                         : F("not running ({})", {"logs/castlevania.log"}).c_str());
 #else
         if (g_antialias > 1) g_antialias = 1;  // DLSS chosen on Windows: the TAA here
-        save |= Choice<uint32_t>("##aa", g_antialias, {0, 1}, {"Off", "TAA"});
+        save |= Choice<uint32_t>("##aa", g_antialias, {0, 1}, {Name("Off"), Raw("TAA")});
 #endif
     }
 #endif
-    Row("Upscaling", "The 3D world drawn below the screen's resolution and rebuilt to it by the anti-aliasing above, "
-                     "for a higher frame rate on a slower graphics card: Quality draws two thirds of it across with "
-                     "textures as sharp as the full resolution's, Balanced a little less of both, Performance half "
-                     "with textures at that size's own detail, the lightest on a handheld. The HUD, menus and text "
-                     "stay at the screen's resolution. Native draws it whole.");
+    Row(T("Upscaling"), T("Draws the 3D world at a lower resolution and rebuilds it to full size, for a higher frame rate "
+                          "on slower graphics or a handheld. The HUD and menus stay at full resolution."));
     {
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        save |= Choice<uint32_t>("##up", g_upscale, {0, 1, 2, 3}, {"Native", "Quality", "Balanced", "Performance"});
+        save |= Choice<uint32_t>("##up", g_upscale, {0, 1, 2, 3},
+                                 {Name("Native"), Name("Quality"), Name("Balanced"), Name("Performance")});
         ImGui::SameLine();
         uint32_t drawn = gpu::g_antialias_drawn.load(std::memory_order_relaxed);
         uint32_t out = gpu::g_antialias_output.load(std::memory_order_relaxed);
         if (!g_antialias) {
-            Note("needs anti-aliasing");
+            Note(T("needs anti-aliasing"));
         } else if (g_upscale && drawn && drawn != out) {
-            char text[64];
-            std::snprintf(text, sizeof(text), "3D at %ux%u of %ux%u", drawn >> 16, drawn & 0xFFFF, out >> 16, out & 0xFFFF);
-            Note(text);
+            char a[32], b[32];
+            std::snprintf(a, sizeof(a), "%ux%u", drawn >> 16, drawn & 0xFFFF);
+            std::snprintf(b, sizeof(b), "%ux%u", out >> 16, out & 0xFFFF);
+            Note(F("3D at {} of {}", {a, b}).c_str());
         }
     }
 #ifdef _WIN32
-    Row("Sharpening", "AMD FSR's sharpening of the 3D after it is smoothed: more brings back fine texture detail, too much "
-                      "outlines edges. NVIDIA DLSS has no sharpening of its own.");
+    Row(T("Sharpening"), T("Brings back fine texture detail after AMD FSR smooths the picture; too much outlines the "
+                           "edges. 30% suits most."));
 #else
-    Row("Sharpening", "The TAA's sharpening of the 3D after it is smoothed: more brings back fine texture detail, too much "
-                      "outlines edges.");
+    Row(T("Sharpening"), T("Brings back fine texture detail after the TAA smooths the picture; too much outlines the "
+                           "edges. 30% suits most."));
 #endif
     {
         int sharp = int(g_sharpening);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        if (SliderI("##sharp", &sharp, 0, 100, sharp ? "%d%%" : "Off", ImGuiSliderFlags_AlwaysClamp)) {
+        if (SliderI("##sharp", &sharp, 0, 100, sharp ? "%d%%" : T("Off"), ImGuiSliderFlags_AlwaysClamp)) {
             g_sharpening = uint32_t(sharp);
             save = true;
         }
         if (gpu::g_antialias_running.load(std::memory_order_relaxed) == 2) {
-            Note("not used by DLSS");
+            Note(T("not used by DLSS"));
         }
     }
     ImGui::EndTable();
-    if (!Section("Lighting and detail", "detail")) return;
-    Row("Ambient occlusion", "Soft shadow where surfaces meet: corners, the gaps between stones, under railings, where "
-                             "feet touch the floor. Worked out from the 3D's depth, and smoothed over the frames by the "
-                             "anti-aliasing when it runs. Low is lighter on the graphics card.");
+    if (!Section(T("LIGHTING AND DETAIL"), "detail")) return;
+    Row(T("Ambient occlusion"), T("Soft shadow where surfaces meet: in corners, between stones, under ledges and where "
+                                  "feet touch the floor. Low is lighter on the graphics card."));
     {
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        save |= Choice<uint32_t>("##ao", g_ambient_occlusion, {0, 1, 2}, {"Off", "Low", "High"});
+        save |= Choice<uint32_t>("##ao", g_ambient_occlusion, {0, 1, 2}, {Name("Off"), Name("Low"), Name("High")});
     }
-    Row("Ray tracing", "On a graphics card with ray tracing (DXR 1.1: NVIDIA RTX, AMD Radeon RX 6000 and later), rays "
-                       "through the room's own 3D. Ambient occlusion: traced rather than worked out from the screen, "
-                       "so what is off screen or behind something shades too, and characters cast soft shadows "
-                       "(needs ambient occlusion on). Ray tracing: with it, the room lit as a path tracer would, each "
-                       "pixel's light followed through the room, lit by the torches, the braziers and the sky: "
-                       "water's glow on the stone beside it, a torch's on its wall, the sky's outdoors, and the light "
-                       "the air catches. Needs anti-aliasing on, and a fast card.");
+    Row(T("Ray tracing"), RtHelp());
     {
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        save |= Choice<uint32_t>("##rt", g_ray_tracing, {0, 1, 5}, {"Off", "Ambient occlusion", "Ray tracing"});
+        save |= Choice<uint32_t>("##rt", g_ray_tracing, {0, 1, 5},
+                                 {Name("Off"), Name("Ambient occlusion"), Name("Ray tracing")});
         if (g_ray_tracing && !gpu::g_ray_tracing_ready.load(std::memory_order_relaxed)) {
-            Note("not on this graphics card");
+            Note(T("not on this graphics card"));
         } else if (g_ray_tracing && !g_antialias) {
-            Note("needs anti-aliasing");
+            Note(T("needs anti-aliasing"));
         } else if ((g_ray_tracing & 1) && !g_ambient_occlusion) {
-            Note("ambient occlusion is off");
+            Note(T("ambient occlusion is off"));
         }
     }
-    Row("Lighting strength", "How strongly ray tracing's lighting shows: the light the room's surfaces throw onto each "
-                             "other, in place of the flat fill the game lit each room with. 100% keeps each room as "
-                             "bright as the game made it; more brings out the glow and the shade.");
+    Row(T("Lighting strength"), T("How strongly ray tracing's lighting shows: the light the room's surfaces throw onto "
+                                  "each other, in place of the flat fill the game lit each room with. 100% keeps each "
+                                  "room as bright as the game made it; more brings out the glow and the shade."));
     {
         int pct = int(g_rt_lighting);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        if (SliderI("##rtlight", &pct, 0, 200, pct ? "%d%%" : "Off", ImGuiSliderFlags_AlwaysClamp)) {
+        if (SliderI("##rtlight", &pct, 0, 200, pct ? "%d%%" : T("Off"), ImGuiSliderFlags_AlwaysClamp)) {
             g_rt_lighting = uint32_t(pct);
             save = true;
         }
         if (!(g_ray_tracing & 4)) {
-            Note("needs Ray tracing");
+            Note(T("needs Ray tracing"));
         }
     }
     // (ray_tracing_quality, g_rt_quality, is castlevania.toml's alone: Ray tracing is the path traced lighting, 3; a
     // handheld sets the key to 0, Low, by hand; an older release's file has it set to 3 once, settings_version.h)
-    Row("Anisotropic filtering", "Sharper textures at an angle.");
-    save |= Choice<uint32_t>("##aniso", s.aniso, {0, 2, 4, 8, 16}, {"Off", "2x", "4x", "8x", "16x"});
-    Row("Render scale", "Of the output height. Above 100% supersamples for a sharper, smoother picture.");
+    Row(T("Anisotropic filtering"), T("Keeps floors and walls sharp where they are seen at an angle. It costs little."));
+    save |= Choice<uint32_t>("##aniso", s.aniso, {0, 2, 4, 8, 16},
+                             {Name("Off"), Raw("2x"), Raw("4x"), Raw("8x"), Raw("16x")});
+    Row(T("Render scale"), T("The whole picture drawn at more or less than the screen's resolution. Above 100% is "
+                             "sharper and far slower; for speed, upscaling is the better way."));
     save |= Choice<uint32_t>("##scale", s.render_percent, {50, 75, 100, 150, 200},
-                             {"50%", "75%", "100%", "150%", "200%"});
+                             {Raw("50%"), Raw("75%"), Raw("100%"), Raw("150%"), Raw("200%")});
     ImGui::EndTable();
-    if (!Section("HD texture pack", "pack")) return;
-    Row("HD texture pack", "The pictures of an HD texture pack in the textures folder beside the game, in place of the "
-                           "game's own. Off: the game's textures, as the Xbox drew them. It changes as you switch it.");
+    if (!Section(T("HD TEXTURE PACK"), "pack")) return;
+    Row(T("HD texture pack"), T("Uses the pack in the textures folder. Off shows the game's own textures."));
     save |= Check("##pack", &g_texture_pack);
-    Row("Surface depth", "HD texture pack: walls, floors and rock seen into, their mortar, cracks and crevices sunk "
-                         "below the surface and moving with the camera (parallax). Low is shallower; Off shades them "
-                         "only, flat.");
-    save |= Choice<uint32_t>("##depth", g_surface_depth, {0, 1, 2}, {"Off", "Low", "High"});
+    Row(T("Surface depth"), T("With material maps, bricks, mortar, cracks and carvings get real depth that shifts as "
+                              "the camera moves (parallax), not only shading. Low is shallower and lighter on the "
+                              "graphics card."));
+    save |= Choice<uint32_t>("##depth", g_surface_depth, {0, 1, 2}, {Name("Off"), Name("Low"), Name("High")});
     // DLSS turned into multi frame generation by the NVIDIA app slows the game (FrameGenSeen): said in its help too
     static std::string fg_help;
     bool fg_slow = g_fg_seen.kind == 2 && g_fg_seen.game_fps > 1 && g_fg_seen.game_fps < 57 &&
                    g_fg_seen.shown_fps > g_fg_seen.game_fps * 2.3;
-    fg_help = "A frame made between each two the game draws, for twice the frame rate on a 120 Hz or faster screen: "
-              "AMD FSR 3 on any graphics card, NVIDIA DLSS on a GeForce RTX 40 or 50. Their files come from AMD and "
-              "NVIDIA: the launcher's Graphics page downloads them. From the next start. On a screen whose refresh is "
-              "not a multiple of 120 Hz (144, 165) its frames go without vsync, so the game keeps its speed: a G-SYNC or "
-              "FreeSync screen shows them without tearing.";
+    fg_help = T("A frame made between each two the game draws, for twice the frame rate on a screen that shows it "
+                "(120 Hz or more). AMD FSR 3 works on any graphics card; NVIDIA DLSS needs a GeForce RTX 40 or 50. "
+                "From the next start.");
     if (fg_slow) {
-        char line[256];
-        std::snprintf(line, sizeof(line),
-                      " Right now the NVIDIA app is making %.1f frames for each of the game's and holding the game at "
-                      "%.0f a second, so it plays slowly: in the NVIDIA app, set Frame Generation to 2x for this game "
-                      "(or use the app's setting), or use AMD FSR 3 here.",
-                      g_fg_seen.shown_fps / g_fg_seen.game_fps, g_fg_seen.game_fps);
-        fg_help += line;
+        char made[16], held[16];
+        std::snprintf(made, sizeof(made), "%.1f", g_fg_seen.shown_fps / g_fg_seen.game_fps);
+        std::snprintf(held, sizeof(held), "%.0f", g_fg_seen.game_fps);
+        fg_help += " " + F("Right now the NVIDIA app is making {} frames for each of the game's and holding the game at "
+                           "{} a second, so it plays slowly: in the NVIDIA app, set Frame Generation to 2x for this "
+                           "game (or use the app's setting), or use AMD FSR 3 here.", {made, held});
     }
 #ifdef _WIN32  // Linux has none: AMD's and NVIDIA's libraries are Windows ones
     ImGui::EndTable();
-    if (!Section("Frame generation", "framegen")) return;
-    Row("Frame generation", fg_help.c_str());
+    if (!Section(T("FRAME GENERATION"), "framegen")) return;
+    Row(T("Frame generation"), fg_help.c_str());
     {
         static const uint32_t running = s.frame_generation;  // as this run started
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        save |= Choice<uint32_t>("##fg", s.frame_generation, {0, 1, 2}, {"Off", "AMD FSR 3", "NVIDIA DLSS"});
+        save |= Choice<uint32_t>("##fg", s.frame_generation, {0, 1, 2},
+                                 {Name("Off"), Raw("AMD FSR 3"), Raw("NVIDIA DLSS")});
         app::FrameGenState fg = app::FrameGen();
         if (s.frame_generation != running)
-            Note("from the next start");
+            Note(T("from the next start"));
         else if (running && fg.kind != running)
-            Note("not running (logs\\castlevania.log)");
+            Note(F("not running ({})", {"logs\\castlevania.log"}).c_str());
         else if (fg_slow)
-            Note("slows the game: see below", {1.0f, 0.65f, 0.25f, 1});
+            Note(T("slows the game: see below"), {1.0f, 0.65f, 0.25f, 1});
         else if (running)
             // the menu over the frame stops it: what counts is the frame rate once the menu is closed
-            Note("on (paused in this menu)");
+            Note(T("on (paused in this menu)"));
     }
 #endif
     ImGui::EndTable();
@@ -577,46 +608,48 @@ void GraphicsTab(bool& save) {
 // widescreen: the screen's shape, where the HUD and the pause menu sit in it (the Display page's, after the screen)
 void WidescreenRows(bool& save) {
     app::Settings& s = app::Get();
-    Row("Widescreen", "More of the world at the sides, nothing stretched: 16:9 for a 16:9 screen, 16:10 for a 16:10 "
-                      "one (1920x1200). The HUD and menus stay 4:3 in the middle. Off shows the game 4:3, as on a "
-                      "4:3 TV.");
+    Row(T("Widescreen"), T("More of the world at the sides, nothing stretched: 16:9 for most screens, 16:10 for 16:10 "
+                           "ones such as 1920x1200. Off shows the game in 4:3, as on an old TV."));
     {
         uint32_t wide = s.widescreen ? s.widescreen_aspect : 0;
-        if (Choice<uint32_t>("##wide", wide, {0, 169, 1610}, {"Off (4:3)", "16:9", "16:10"})) {
+        if (Choice<uint32_t>("##wide", wide, {0, 169, 1610}, {Name("Off"), Raw("16:9"), Raw("16:10")})) {
             s.widescreen = wide != 0;
             if (wide) s.widescreen_aspect = wide;
             save = true;
         }
     }
-    Row("HUD at the screen edges", "Widescreen: the health and magic bars and the rest of the HUD in the screen's "
-                                   "corners, as on a 4:3 screen, rather than at the corners of the 4:3 middle.");
+    Row(T("HUD at the screen edges"), T("The health bar and the rest of the HUD in the screen's corners, rather than "
+                                        "around the 4:3 middle."));
     save |= Check("##hud", &g_hud_edges);
-    Row("Pause menu across the screen", "Widescreen: the pause menu's left column (Hector's stats, lists) toward the "
-                                        "screen's left side and its right column (status, equipment) toward the right, "
-                                        "the page buttons staying in the middle, rather than all of it in the 4:3 middle.");
+    Row(T("Pause menu across the screen"), T("The pause menu's columns spread toward the screen's sides, its page "
+                                             "buttons in the middle, rather than all of it in the 4:3 middle."));
     save |= Check("##menuspread", &g_menu_spread);
     ImGui::EndTable();
 }
 
 // what the camera shows, how it turns and the mouse that turns it, then the movies
 void ViewTab(bool& save) {
-    if (Section("Camera and distance", "camera")) {
-        Row("Field of view", "How much of the world the camera takes in: 100% is the game's own, which each room's camera "
-                             "sets; more is wider. Story scenes keep the game's.");
+    if (Section(T("CAMERA AND DISTANCE"), "camera")) {
+        Row(T("Field of view"), T("How much of the world the camera takes in: 100% is the game's own, which each room's "
+                                  "camera sets; more is wider. Story scenes keep the game's."));
         {
             int fov = int(g_fov);
-            char fmt[64] = "%d%% (the game's)";
+            std::string fmt = std::string("%d%%  -  ") + T("the game's");
             double game = 0, drawn = 0;
-            if (fov != 100 && ViewFov(game, drawn))
-                std::snprintf(fmt, sizeof(fmt), "%%d%%%% (%.0f\xC2\xB0 up and down here, the game's %.0f\xC2\xB0)", drawn, game);
-            else if (fov != 100)
-                std::snprintf(fmt, sizeof(fmt), "%%d%%%%");
-            if (SliderI("##fov", &fov, 100, 200, fmt, ImGuiSliderFlags_AlwaysClamp)) {
+            if (fov != 100 && ViewFov(game, drawn)) {
+                char a[16], b[16];
+                std::snprintf(a, sizeof(a), "%.0f", drawn);
+                std::snprintf(b, sizeof(b), "%.0f", game);
+                fmt = "%d%%  -  " + F("{}° up and down here, the game's {}°", {a, b});
+            } else if (fov != 100) {
+                fmt = "%d%%";
+            }
+            if (SliderI("##fov", &fov, 100, 200, fmt.c_str(), ImGuiSliderFlags_AlwaysClamp)) {
                 g_fov = uint32_t(fov);
                 save = true;
             }
         }
-        Row("Far view", "The fog and the draw distance both 4x as far out. Off puts both back to the game's.");
+        Row(T("Far view"), T("The fog and the draw distance both 4x as far out. Off puts both back to the game's."));
         {
             bool on = g_draw_distance == 400 && g_fog_distance == 400;
             if (Check("##farview", &on)) {
@@ -624,43 +657,48 @@ void ViewTab(bool& save) {
                 save = true;
             }
         }
-        Row("Draw distance", "How far the world is drawn. The game's ends where its fog has hidden everything; farther shows "
-                             "more once there is less fog, and may show where a room's scenery ends.");
-        save |= Choice<uint32_t>("##far", g_draw_distance, {100, 150, 200, 400}, {"The game's", "1.5x", "2x", "4x"});
-        Row("Fog", "The fog and the darkness that hides the distance in most rooms: as far out as the game puts it, "
-                   "farther, or none.");
+        Row(T("Draw distance"), T("How far the world is drawn. Farther shows more once there is less fog, and may show "
+                                  "where a room's scenery ends."));
+        save |= Choice<uint32_t>("##far", g_draw_distance, {100, 150, 200, 400},
+                                 {Name("Original"), Raw("1.5x"), Raw("2x"), Raw("4x")});
+        Row(T("Fog"), T("The fog and darkness that hide the distance in most rooms: as far out as the game puts it, "
+                        "farther, or none."));
         save |= Choice<uint32_t>("##fog", g_fog_distance, {100, 150, 200, 400, 0},
-                                 {"The game's", "1.5x farther", "2x farther", "4x farther", "None"});
+                                 {Name("Original"), Raw("1.5x"), Raw("2x"), Raw("4x"), Name("None")});
         ImGui::EndTable();
     }
-    if (Section("Camera", "camstick")) {
-        Row("Invert camera left / right", "The right stick (and the camera's keys) turn the camera the other way across.");
+    if (Section(T("CAMERA"), "camstick")) {
+        Row(T("Invert camera left / right"), T("The right stick and the camera's keys turn the camera the other way."));
         save |= Check("##invx", &g_invert_camera_x);
-        Row("Invert camera up / down", "The right stick (and the camera's keys) move the camera the other way up and down.");
+        Row(T("Invert camera up / down"), T("The right stick and the camera's keys move the camera the other way up and "
+                                            "down."));
         save |= Check("##invy", &g_invert_camera_y);
-        Row("New camera (experimental)", "Experimental: it is new and may still misbehave in places. Turn it off if "
-                                         "the camera does something odd. Near a wall this camera moves closer to Hector "
-                                         "so you can keep turning, where the game's own is held by the wall, and Hector "
-                                         "fades when he blocks the view. The lock-on camera is not changed.", true);
+        Row(T("New camera (experimental)"), T("Experimental: it is new and may still misbehave in places. Turn it off if "
+                                              "the camera does something odd. Near a wall this camera moves closer to "
+                                              "Hector so you can keep turning, where the game's own is held by the "
+                                              "wall, and Hector fades when he blocks the view. The lock-on camera is "
+                                              "not changed."),
+            true);
         save |= Check("##newcam", &g_new_camera);
-        Note("Experimental", {1.0f, 0.65f, 0.25f, 1});
+        Note(T("Experimental"), {1.0f, 0.65f, 0.25f, 1});
         Track();
         ImGui::EndTable();
     }
-    if (Section("Mouse", "mouse")) {
-        Row("Mouse camera", "The mouse turns the camera, held in the game's window and hidden while you play, and its "
-                            "buttons press what the keyboard's list on the Controls page gives them: at first the left "
-                            "attacks, the right guards and the middle locks on; the wheel changes the enemy locked on. "
-                            "The settings menu has the pointer back.");
+    if (Section(T("MOUSE"), "mouse")) {
+        Row(T("Mouse camera"), T("The mouse turns the camera, held in the game's window and hidden while you play, and "
+                                 "its buttons press what the keyboard's list on the Controls page gives them: at first "
+                                 "the left attacks, the right guards and the middle locks on; the wheel changes the "
+                                 "enemy locked on. The settings menu has the pointer back."));
         save |= Check("##mousecam", &g_mouse_camera);
-        Row("Mouse sensitivity", "How far the camera turns for a move of the mouse, from 10% to 500% of its turn at first.");
+        Row(T("Mouse sensitivity"), T("How far the camera turns for a move of the mouse, from 10% to 500% of its turn at "
+                                      "first."));
         int sens = int(std::clamp<uint32_t>(g_mouse_sensitivity, 10, 500));
         if (SliderI("##mousesens", &sens, 10, 500, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
             g_mouse_sensitivity = uint32_t(sens);
             save = true;
         }
-        Row("Mouse smoothing", "At 0%, mouse turns apply immediately to the play camera. Higher values make the view "
-                               "catch up more gradually. This setting applies when New camera is on.");
+        Row(T("Mouse smoothing"), T("At 0%, mouse turns apply immediately to the play camera. Higher values make the "
+                                    "view catch up more gradually. This setting applies when New camera is on."));
         int smooth = int(std::min<uint32_t>(g_mouse_smoothing, 100));
         if (SliderI("##mousesmooth", &smooth, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
             g_mouse_smoothing = uint32_t(smooth);
@@ -668,121 +706,123 @@ void ViewTab(bool& save) {
         }
         ImGui::EndTable();
     }
-    if (!Section("Movies", "movies")) return;
-    Row("HD movies", "The story's movies from an HD movie pack (a movies folder beside the game), where it has them. "
-                     "Off plays the game's own.");
+    if (!Section(T("MOVIES"), "movies")) return;
+    Row(T("HD movies"), T("The story's movies from an HD movie pack in the movies folder. Off plays the game's own."));
     save |= Check("##hdmovies", &g_hd_movies);
-    Row("Movie size", "Fit: the movie's picture as large as the screen shows it whole, without the black bars above "
-                      "and below it. Fill: the whole screen, a little of the picture's top and bottom cut off on a "
-                      "16:9 screen. Original: the game's 4:3 frame with its bars.");
-    save |= Choice<uint32_t>("##movieview", g_movie_view, {1, 2, 0}, {"Fit", "Fill", "Original"});
+    Row(T("Movie size"), T("Fit: the picture as large as the screen shows it whole, without the black bars. Fill: the "
+                           "whole screen, a little of the picture's top and bottom cut off. Original: the game's own "
+                           "4:3 frame."));
+    save |= Choice<uint32_t>("##movieview", g_movie_view, {1, 2, 0}, {Name("Fit"), Name("Fill"), Name("Original")});
     ImGui::EndTable();
 }
 
 void GameTab(bool& save) {
-    if (!Section("General", "game")) return;
-    Row("FPS counter", "The frame rate in the top left corner; with frame generation, the frames reaching the "
-                       "screen with the game's own beside them.");
+    if (!Section(T("GENERAL"), "game")) return;
+    Row(T("FPS counter"), T("Shows the frame rate in the corner."));
     save |= Check("##fpsc", &g_fps_counter);
-    Row("Pause on focus loss", "Stops the game while another window is in front.");
+    Row(T("Pause on focus loss"), T("Stops the game while another window is in front."));
     save |= Check("##pause", &g_pause_on_focus_loss);
     ImGui::EndTable();
-    if (Section("Sound", "sound")) {
+    if (Section(T("SOUND"), "sound")) {
         auto percent = [](const char* id, uint32_t& v) {
             int pct = int(std::min<uint32_t>(v, 200));
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-            if (!SliderI(id, &pct, 0, 200, pct ? "%d%%" : "Off", ImGuiSliderFlags_AlwaysClamp)) return false;
+            if (!SliderI(id, &pct, 0, 200, pct ? "%d%%" : T("Off"), ImGuiSliderFlags_AlwaysClamp)) return false;
             v = uint32_t(pct);
             return true;
         };
-        Row("Volume", "All of the game's sound. 100% is the game's own mix; up to 200% louder.");
+        Row(T("Volume"), T("All of the game's sound. 100% is the game's own mix; up to 200% louder."));
         save |= percent("##volume", g_volume);
-        Row("Music", "The music, and the movies' sound, against the rest.");
+        Row(T("Music"), T("The music, and the movies' sound, against the rest."));
         save |= percent("##music", g_music_volume);
-        Row("Sound effects", "Everything else: the sounds and the voices of the story scenes.");
+        Row(T("Sound effects"), T("Everything else: the sounds and the voices of the story scenes."));
         save |= percent("##effects", g_effects_volume);
         ImGui::EndTable();
     }
     // a fan translation in mods (translation.cpp), the folders there looked at when the menu first draws this
-    if (Section("Translation", "translation")) {
+    if (Section(T("TRANSLATION"), "translation")) {
         static const std::vector<cv::TranslationPack> packs = cv::TranslationPacks(cv::ModsFolder(app::ExeDir()));
-        std::vector<std::string> values{""}, names{"Off"};
+        std::vector<std::string> values{""};
+        std::vector<Name> names{Name("Off")};
         bool listed = g_translation.empty();
         for (const cv::TranslationPack& p : packs) {
             values.push_back(p.folder);
-            names.push_back(p.english);
+            names.push_back(Raw(p.english));
             listed |= p.folder == g_translation;
         }
         if (!listed) {
             values.push_back(g_translation);
-            names.push_back(g_translation + " (not in the mods folder)");
+            names.push_back(Raw(F("{} (not in the mods folder)", {g_translation})));
         }
-        Row("Translation", "A fan translation from the mods folder beside the game, for the USA release, from the "
-                           "game's next start. The README says where to get one.");
+        Row(T("Translation"), T("A fan translation from the mods folder beside the game, for the USA release, from its "
+                                "next start. The README says where to get one."));
         save |= Choice<std::string>("##translation", g_translation, values, names);
-        Row("Dubbed voices", "The translation's voices in the movies and story scenes, from the next start. Off keeps "
-                             "the game's own voices, with the translated text.");
+        Row(T("Dubbed voices"), T("The translation's voices in the movies and story scenes. Off keeps the game's own "
+                                  "voices, with the translated text."));
         save |= Check("##dub", &g_translation_dub);
         ImGui::EndTable();
     }
-    if (!Section("Bonus", "bonus")) return;
-    Row("Lament of Innocence save", "As the PS2 game with a Lament of Innocence save on the memory card: a Moai "
-                                    "at the far end of the room behind the first courtyard, beside the potion.");
+    if (!Section(T("BONUS"), "bonus")) return;
+    Row(T("Lament of Innocence save"), T("As the PS2 game with a Lament of Innocence save on the memory card: a Moai at "
+                                         "the far end of the room behind the first courtyard, beside the potion, for "
+                                         "the item list."));
     save |= Check("##lament", &g_lament_save);
-    Row("Evo Crystal Multiplier", "Each Evo Crystal an Innocent Devil takes counts this many times toward its "
-                                  "evolution, for the late forms that want 70 to 100 crystals of a kind. 1x: one, as "
-                                  "in the game.");
-    save |= Choice<uint32_t>("##evo", g_evo_crystals, {1, 2, 4, 8}, {"1x", "2x", "4x", "8x"});
+    Row(T("Evo Crystal Multiplier"), T("Each Evo Crystal an Innocent Devil takes counts this many times toward its "
+                                       "evolution, for the late forms that want 70 to 100 crystals of a kind. 1x: "
+                                       "one, as in the game."));
+    save |= Choice<uint32_t>("##evo", g_evo_crystals, {1, 2, 4, 8}, {Raw("1x"), Raw("2x"), Raw("4x"), Raw("8x")});
     ImGui::EndTable();
 }
 
 void ControlsTab(bool& save) {
-    if (Section("Controller", "layout")) {
-        Row("Button layout", "PS2: the PS2's button icons and its shoulders: L1 resets the camera, R1 guards, L2 and "
-                             "R2 lock on. It changes at once.");
-        save |= Choice<uint32_t>("##layout", g_button_layout, {0, 1}, {"Xbox", "PS2"});
-        Row("Stick response", "PS2: Hector walks any way the stick points and walks slowly when it is tilted a "
-                              "little, as on the PS2. Xbox: the Xbox release's, where a stick near up, down, left or "
-                              "right walks straight along it and a walk starts at a third of his speed.");
-        save |= Choice<bool>("##stick", g_ps2_stick, {true, false}, {"PS2", "Xbox"});
+    if (Section(T("CONTROLLER"), "layout")) {
+        Row(T("Button layout"), T("PS2 shows the PS2's button icons and gives a controller the PS2's shoulders: L1 "
+                                  "resets the camera, R1 guards, L2 and R2 lock on. The keyboard keeps its keys."));
+        save |= Choice<uint32_t>("##layout", g_button_layout, {0, 1}, {Raw("Xbox"), Raw("PS2")});
+        Row(T("Stick response"), T("PS2: Hector walks any way the stick points, from a slow walk up, as on the PS2. "
+                                   "Xbox: the Xbox release's, where a stick near up, down, left or right walks "
+                                   "straight along it."));
+        save |= Choice<bool>("##stick", g_ps2_stick, {true, false}, {Raw("PS2"), Raw("Xbox")});
         ImGui::EndTable();
     }
-    // the keyboard's keys as they are set (keys.h), in the words: ", or press Left Shift," and none when it has none
-    auto or_press = [](int input, const char* after) {
-        std::string keys = KeysText(input);
-        return keys.empty() ? std::string(after + (after[0] == ',' ? 1 : 0)) : ", or press " + keys + after;
+    // the keyboard's keys as they are set (keys.h), "-" for none
+    auto keys = [](int input) {
+        std::string k = KeysText(input);
+        return k.empty() ? std::string("-") : k;
     };
-    if (Section("Movement", "move")) {
-        std::string sprint = "Click the left stick in (L3)" + or_press(cv::kKeySprint, ",") +
-                             " while Hector walks: he sprints at this speed until you let go of the stick. Only his "
-                             "walk is faster: enemies, his dodge, jumps and attacks keep their speed.";
-        Row("Sprint", sprint.c_str());
-        save |= Choice<uint32_t>("##sprint", g_sprint, {0, 125, 150, 200}, {"Off", "1.25x", "1.5x", "2x"});
-        std::string stays = "On: click the left stick in (L3)" + or_press(cv::kKeySprint, ",") +
-                            " once to sprint and again to walk: Hector sprints each time he walks, even after he "
-                            "stops. Off: the sprint ends once you let go of the stick.";
-        Row("Sprint stays on", stays.c_str());
+    if (Section(T("MOVEMENT"), "move")) {
+        static std::string sprint, stays, speed, title;
+        sprint = F("Click the left stick in (L3), or press {}, while Hector walks: he sprints at this speed until you "
+                   "let go of the stick. Only his walk is faster: enemies, his dodge, jumps and attacks keep their "
+                   "speed.", {keys(cv::kKeySprint)});
+        Row(T("Sprint"), sprint.c_str());
+        save |= Choice<uint32_t>("##sprint", g_sprint, {0, 125, 150, 200},
+                                 {Name("Off"), Raw("1.25x"), Raw("1.5x"), Raw("2x")});
+        stays = F("On: click the left stick in (L3), or press {}, once to sprint and again to walk: Hector sprints each "
+                  "time he walks, even after he stops. Off: the sprint ends once you let go of the stick.",
+                  {keys(cv::kKeySprint)});
+        Row(T("Sprint stays on"), stays.c_str());
         save |= Check("##sprintstays", &g_sprint_stays);
-        std::string speed = "Click the right stick in (R3)" + or_press(cv::kKeySpeedUp, "") +
-                            ": the whole game runs at this speed until you click it again. A sign at the screen's top "
-                            "right shows it is on.";
-        Row("Speed-up", speed.c_str());
-        save |= Choice<uint32_t>("##speedup", g_speed_up, {0, 2, 4}, {"Off", "2x", "4x"});
-        std::string start = KeysText(cv::kKeyStart), back = KeysText(cv::kKeyBack);
-        std::string title = "Hold both for a second" +
-                            (start.empty() || back.empty() ? std::string() : " (" + start + " and " + back + " on the keyboard)") +
-                            ": the game starts again at its title screen, as a console's reset does. Anything not "
-                            "saved is lost.";
-        Row(g_button_layout == 1 ? "Select + Start: back to the title" : "Back + Start: back to the title", title.c_str());
+        speed = F("Click the right stick in (R3), or press {}: the whole game runs at this speed until you click it "
+                  "again. A sign at the screen's top right shows it is on.", {keys(cv::kKeySpeedUp)});
+        Row(T("Speed-up"), speed.c_str());
+        save |= Choice<uint32_t>("##speedup", g_speed_up, {0, 2, 4}, {Name("Off"), Raw("2x"), Raw("4x")});
+        title = F("Hold both for a second ({} and {} on the keyboard): the game starts again at its title screen, as a "
+                  "console's reset does. Anything not saved is lost.", {keys(cv::kKeyStart), keys(cv::kKeyBack)});
+        Row(g_button_layout == 1 ? T("Select + Start: back to the title") : T("Back + Start: back to the title"),
+            title.c_str());
         save |= Check("##title", &g_title_combo);
         ImGui::EndTable();
     }
     ImGui::Spacing();
-    ImGui::SeparatorText("Keyboard");
-    ImGui::TextWrapped("Xbox, PlayStation and Switch controllers work as player 1. The keyboard plays alongside, with "
-                       "these keys (the launcher's Controls page changes them). The buttons are named by what the "
-                       "game's Controller Config has them do at first. The mouse's buttons press only with Mouse "
-                       "camera on.");
+    ImGui::SeparatorText(T("KEYBOARD"));
+    g_marks.Text(T("KEYBOARD"));
+    MenuText(T("Xbox, PlayStation and Switch controllers play as player 1, with rumble. The keyboard plays alongside."),
+             true);
+    MenuText(T("The launcher's Controls page changes these keys."), true);
+    MenuText(T("For a mouse button, click it on the key that waits. The mouse's buttons press only with Mouse camera "
+               "on."),
+             true);
     ImGui::Spacing();
     if (ImGui::BeginTable("keys", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
         auto row = [](const std::string& keys, const char* what) {
@@ -792,14 +832,13 @@ void ControlsTab(bool& save) {
             ImGui::TableNextColumn();
             MenuText(what);
         };
-        row(KeyName(g_menu_key), "This menu (change it in the launcher)");
+        row(KeyName(g_menu_key) + "  |  L3 + R3", T("Settings menu"));
         for (const auto& column : cv::kKeyColumns)
             for (cv::KeyInput i : column) {
-                std::string keys = KeysText(i);
-                row(keys.empty() ? "-" : keys, i == cv::kKeyBack && g_button_layout == 1 ? "Select" : cv::kKeyInputs[i].label);
-                g_marks.Mark("key." + std::string(cv::kKeyInputs[i].name) + "=" + keys);  // tests: the keys shown
+                std::string k = KeysText(i);
+                row(k.empty() ? "-" : k, i == cv::kKeyBack && g_button_layout == 1 ? "Select" : T(kKeyLabels[i]));
+                g_marks.Mark("key." + std::string(cv::kKeyInputs[i].name) + "=" + k);  // tests: the keys shown
             }
-        row("L3 + R3 (controller)", "This menu");
         ImGui::EndTable();
     }
 }
@@ -807,16 +846,16 @@ void ControlsTab(bool& save) {
 // for looking into how a screen is drawn: a capture of the frame behind the menu
 void ToolsTab(bool&) {
     if (!BeginRows("tools")) return;
-    Row("Frame capture", "Saves the game's next frame, the one behind this menu: how each part of it was drawn and "
-                         "the pictures it used, in the captures folder in the game's folder. Open the menu over the "
-                         "screen to look into, then press this.");
+    Row(T("Frame capture"), T("Saves the game's next frame, the one behind this menu: how each part of it was drawn and "
+                              "the pictures it used, in the captures folder in the game's folder. Open the menu over "
+                              "the screen to look into, then press this."));
     {
         static bool asked = false;
         static uint32_t asked_at = 0;  // captures saved when it was asked for
         uint32_t saved = gpu::g_captures_saved.load();
-        bool pressed = ImGui::Button("Capture this frame");
+        bool pressed = ImGui::Button(T("Capture this frame"));
         Mark("capture");
-        g_marks.Text("Capture this frame");
+        g_marks.Text(T("Capture this frame"));
         Track();
         if (pressed) {
             asked = true;
@@ -827,13 +866,9 @@ void ToolsTab(bool&) {
         }
         if (asked) {
             if (saved > asked_at)
-                {
-                char status[96];
-                std::snprintf(status, sizeof(status), "saved (%u this run) to the captures folder", saved);
-                Note(status);
-            }
+                Note(F("saved ({} this run) to the captures folder", {std::to_string(saved)}).c_str());
             else
-                Note("saving...");
+                Note(T("saving..."));
         }
     }
     ImGui::EndTable();
@@ -1002,8 +1037,17 @@ bool MenuOpen() { return g_open; }
 
 namespace {
 
-// the menu's title, its window's id after ### the same in every language
-constexpr const char* kMenuTitle = "Castlevania: Curse of Darkness - Settings###settings";
+// the menu's window: its id after ###, the same in every language (its title, MenuTitle, is the language's)
+constexpr const char* kMenuTitle = "###settings";
+
+// the title, or the menu's name alone where the window is too narrow for it (a long language at a small size)
+std::string MenuTitle(float width) {
+    const char* title = T("Castlevania: Curse of Darkness - Settings");
+    const ImGuiStyle& st = ImGui::GetStyle();
+    float room = width - 2 * st.WindowPadding.x - ImGui::GetFrameHeight() - st.ItemInnerSpacing.x;
+    if (ImGui::CalcTextSize(title).x > room) title = T("Settings menu");
+    return std::string(title) + kMenuTitle;
+}
 
 // where the menu's top left stands this frame, its size given: at the screen's right, centred down, until its title
 // bar is dragged (ImGui moves it, by the mouse, before the menu is drawn); then wherever it was dropped, kept wholly
@@ -1044,6 +1088,42 @@ void MenuClick(const std::string& name) {
     g_click_wait = 0;
 }
 
+// the menu's language, the launcher's (launcher_language, words.h's codes; English for one not known): from the
+// settings file at the start (game_info.cpp) and as the launcher kept open changes it (keyboard.cpp SettingsWatch)
+void MenuLanguage(const std::string& code) {
+    int was = words::Current();
+    words::Set(code);
+    if (words::Current() != was) LOGR("menu: in %s", words::kLanguages[words::Current()].name);
+}
+
+namespace {
+
+// every language's letters (words.h): Latin with its accents, Cyrillic, the dashes, quotes and ellipsis
+const ImWchar kMenuGlyphs[] = {0x0020, 0x017F, 0x0400, 0x045F, 0x2013, 0x2026, 0};
+
+// a font with all of them: Segoe UI on Windows; on Linux the system's DejaVu Sans, Noto Sans or Liberation Sans,
+// else the P052 a release's fonts folder has for the launcher; empty for none (ImGui's own then: Latin letters only)
+std::string MenuFont() {
+#ifdef _WIN32
+    return "C:\\Windows\\Fonts\\segoeui.ttf";
+#else
+    static const char* kFonts[] = {
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/liberation-sans/LiberationSans-Regular.ttf"};
+    std::error_code ec;
+    for (const char* f : kFonts)
+        if (std::filesystem::exists(f, ec)) return f;
+    std::filesystem::path own = app::ExeDir() / "fonts" / "P052-Roman.otf";
+    return std::filesystem::exists(own, ec) ? own.string() : std::string();
+#endif
+}
+
+}  // namespace
+
 // the game window is up, before the first frame: the font, sized for the monitor
 void MenuWindow() {
     std::lock_guard lock(app::UiLock());
@@ -1051,7 +1131,9 @@ void MenuWindow() {
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
     io.ConfigWindowsMoveFromTitleBarOnly = true;  // the menu moves by its title bar, its rows and lists keep the mouse
-    if (!io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 20.0f * scale)) {
+    std::string font = MenuFont();
+    if (font.empty() || !io.Fonts->AddFontFromFileTTF(font.c_str(), 20.0f * scale, nullptr, kMenuGlyphs)) {
+        LOGE("menu: no font with every language's letters (%s): ImGui's own", font.empty() ? "none found" : font.c_str());
         ImFontConfig cfg;
         cfg.SizePixels = 13.0f * scale;
         io.Fonts->AddFontDefault(&cfg);
@@ -1195,7 +1277,7 @@ void MenuUi(double fps) {
     bool open = true;
     g_focus_help.clear();
     g_text_overflow = 0;
-    if (ImGui::Begin(kMenuTitle, &open,
+    if (ImGui::Begin(MenuTitle(size.x).c_str(), &open,
                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
         // tests: where the menu stands, in the window's pixels (menu_places.menu)
         if (g_marks.On()) {
@@ -1210,9 +1292,9 @@ void MenuUi(double fps) {
             ImGui::SetWindowFocus();
         bool save = false;
         const ImGuiStyle& st = ImGui::GetStyle();
-        const char* controller_hint = g_button_layout == 1
-            ? "Controller: D-pad move, Cross choose, Circle back, L1 / R1 page, Options close"
-            : "Controller: D-pad move, A choose, B back, LB / RB page, Start close";
+        const char* controller_hint =
+            g_button_layout == 1 ? T("Controller: D-pad move, Cross choose, Circle back, L1 / R1 page, Options close")
+                                 : T("Controller: D-pad move, A choose, B back, LB / RB page, Start close");
         float width = ImGui::GetContentRegionAvail().x;
         float hint_wrap = ImGui::CalcTextSize(controller_hint).x > width ? width : 0.0f;
         float hint_h = ImGui::CalcTextSize(controller_hint, nullptr, false, hint_wrap).y + st.ItemSpacing.y;
@@ -1220,8 +1302,9 @@ void MenuUi(double fps) {
         float help_h = line * 3 + st.WindowPadding.y * 2;
         float footer = help_h + st.ItemSpacing.y + hint_h + st.ItemSpacing.y * 2 + ImGui::GetFrameHeightWithSpacing();
         // the pages; the shoulders turn them as a tab bar's arrows would
+        // by their words in the menu's language, marked by their English (tab.Display)
         static constexpr struct {
-            const char* name;
+            words::Key name;
             void (*draw)(bool&);
         } pages[] = {{"Display", DisplayTab}, {"Graphics", GraphicsTab}, {"View", ViewTab},
                      {"Game", GameTab}, {"Controls", ControlsTab}, {"Tools", ToolsTab}};
@@ -1234,7 +1317,7 @@ void MenuUi(double fps) {
         if (ImGui::BeginChild("tabs", {0, -footer}, ImGuiChildFlags_NavFlattened)) {
             // Keep every tab label in view when its text fits. ImGui adds one pixel to each tab's text and padding.
             float tabs_text = 0.0f;
-            for (const auto& tab : pages) tabs_text += ImGui::CalcTextSize(tab.name).x + 1.0f;
+            for (const auto& tab : pages) tabs_text += ImGui::CalcTextSize(T(tab.name)).x + 1.0f;
             float spare = ImGui::GetContentRegionAvail().x - tabs_text;
             ImVec2 pad = st.FramePadding, gap = st.ItemInnerSpacing;
             bool compact = spare >= 0 && spare < pad.x * (2 * kPages) + gap.x * (kPages - 1);
@@ -1242,21 +1325,35 @@ void MenuUi(double fps) {
                 pad.x = std::min(pad.x, std::floor(spare / (3 * kPages)));
                 gap.x = std::min(gap.x, std::floor((spare - pad.x * (2 * kPages)) / (kPages - 1)));
             }
+            // words wider than the bar itself (German, Russian, Portuguese at a small size): the tabs' words smaller,
+            // their padding the least, so every tab stays in view rather than behind the bar's arrows
+            float tab_scale = 1.0f;
+            if (spare < 0) {
+                compact = true;
+                pad.x = 2;
+                gap.x = 1;
+                float room = ImGui::GetContentRegionAvail().x - pad.x * (2 * kPages) - gap.x * (kPages - 1) - kPages;
+                tab_scale = std::clamp(room / tabs_text, 0.6f, 1.0f);
+            }
             auto tab_style = [&](auto draw_tab) {
                 if (compact) {
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, pad);
                     ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, gap);
                 }
+                if (tab_scale < 1) ImGui::SetWindowFontScale(tab_scale);
                 bool visible = draw_tab();
+                if (tab_scale < 1) ImGui::SetWindowFontScale(1);
                 if (compact) ImGui::PopStyleVar(2);
                 return visible;
             };
             if (tab_style([] { return ImGui::BeginTabBar("tabbar", ImGuiTabBarFlags_FittingPolicyScroll); })) {
                 for (int i = 0; i < kPages; i++) {
                     auto flags = want == i ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
-                    bool visible = tab_style([&] { return ImGui::BeginTabItem(pages[i].name, nullptr, flags); });
-                    if (g_marks.On()) g_marks.Mark(std::string("tab.") + pages[i].name);
-                    g_marks.Text(pages[i].name);
+                    // the tab's id its English (###), so a language changed while it is open keeps the page
+                    std::string tab = std::string(T(pages[i].name)) + "###" + words::kRows[pages[i].name.row].text[0];
+                    bool visible = tab_style([&] { return ImGui::BeginTabItem(tab.c_str(), nullptr, flags); });
+                    if (g_marks.On()) g_marks.Mark(std::string("tab.") + words::kRows[pages[i].name.row].text[0]);
+                    g_marks.Text(T(pages[i].name));
                     if (visible) {
                         page = i;
                         pages[i].draw(save);
@@ -1284,7 +1381,7 @@ void MenuUi(double fps) {
         if (ImGui::BeginChild("help", {0, help_h}, ImGuiChildFlags_AlwaysUseWindowPadding)) {
             if (g_shown_help.empty()) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                MenuText("Move to a setting to see what it does here.");
+                MenuText(T("Move to a setting to see what it does here."));
                 ImGui::PopStyleColor();
             } else {
                 MenuText(g_shown_help.c_str(), true);
@@ -1297,18 +1394,19 @@ void MenuUi(double fps) {
         MenuText(controller_hint);
         ImGui::PopStyleColor();
         ImGui::Separator();
-        bool reset = ImGui::Button("Reset to defaults");
+        std::string reset_words = std::string(T("Reset to defaults")) + "###reset";
+        bool reset = ImGui::Button(reset_words.c_str());
         g_marks.Mark("Reset to defaults");
-        g_marks.Text("Reset to defaults");
+        g_marks.Text(T("Reset to defaults"));
         if (reset) {
             Defaults();
             save = true;
         }
         ImGui::SameLine();
-        std::string close = "Close (" + KeyName(g_menu_key) + ")";
+        std::string close = F("Close ({})", {KeyName(g_menu_key)});
         float close_w = ImGui::CalcTextSize(close.c_str()).x + st.FramePadding.x * 2;
         ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - close_w);
-        if (ImGui::Button(close.c_str())) open = false;
+        if (ImGui::Button((close + "###close").c_str())) open = false;
         g_marks.Mark("Close");
         g_marks.Text(close);
         if (save) app::Save();

@@ -70,6 +70,9 @@ if(NOT WIN32)
     endforeach()
     get_filename_component(CV_FFMPEG_LIB_DIR ${CV_FFMPEG_avcodec} DIRECTORY)
 endif()
+# the in-game menu's words (src/common/words.h, the launcher's too) are checked while compiling, as the launcher's
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/common/menu.cpp PROPERTIES COMPILE_OPTIONS
+                            -fconstexpr-steps=8388608)
 foreach(exe ${CV_RELEASES})
     target_sources(${exe} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/releases.cpp)
     # the DLL is linked again whenever the exe is: one older than the exe is built again on the first start

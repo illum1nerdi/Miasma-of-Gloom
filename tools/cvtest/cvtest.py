@@ -2431,6 +2431,11 @@ def report(out, name, results, failed):
 
 
 def main():
+    # the words a test prints (a step's expects in Russian, say) on any console: a Windows one's code page has no
+    # Cyrillic, and python -I ignores PYTHONIOENCODING
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     args = sys.argv[1:]
     if not args or (args[0].startswith("-") and args[0] not in ("--record", "--make-route", "--session")):
         print(__doc__)

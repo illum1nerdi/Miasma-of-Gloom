@@ -78,7 +78,7 @@ extern char** environ;
 #include "../common/marks.h"
 #include "../common/settings_version.h"
 #include "../common/translation_packs.h"
-#include "words.h"
+#include "../common/words.h"
 
 #ifdef _WIN32
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);

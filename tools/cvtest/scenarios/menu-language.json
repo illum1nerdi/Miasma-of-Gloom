@@ -1,0 +1,129 @@
+{
+  "name": "menu-language",
+  "note": "The settings menu speaks the launcher's language (launcher_language, src/common/words.h; 1.15, playtest 2026-11-26), at the window's default size (960x540, menu-fit's): each page opened by its id, its tab's name and a heading in the language set (--set launcher_language=<code>), the English one gone, nothing wider than its place (menu_text_overflow), and the Game page's shot asked whether every letter is drawn and fits (Cyrillic, accents: the font's glyphs); then the launcher kept open changes the language and the menu, opened again, speaks German.",
+  "steps": [
+    {
+      "until": "ui.screen == 'title' and ui.title.live == 1",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the title, where the menu opens as anywhere"
+    },
+    {
+      "press": "0f:l3+r3:5f,10f:wait:20f",
+      "expect": [
+        "settings_menu"
+      ]
+    },
+    {
+      "click": "tab.Display",
+      "press": "0f:wait:10f",
+      "shot": "display",
+      "stop_on_fail": false,
+      "expect": [
+        "'mode' in menu_controls",
+        "menu_text_overflow == 0",
+        "{'en': 'Display', 'pt-BR': 'Tela', 'es': 'Pantalla', 'it': 'Schermo', 'ru': 'Экран', 'fr': 'Affichage', 'de': 'Anzeige'}[(saved.launcher_language or 'en')] in menu_texts",
+        "{'en': 'SCREEN', 'pt-BR': 'TELA', 'es': 'PANTALLA', 'it': 'SCHERMO', 'ru': 'ЭКРАН', 'fr': 'ÉCRAN', 'de': 'BILDSCHIRM'}[(saved.launcher_language or 'en')] in menu_texts",
+        "(saved.launcher_language or 'en') == 'en' or 'SCREEN' not in menu_texts"
+      ]
+    },
+    {
+      "click": "tab.Graphics",
+      "press": "0f:wait:10f",
+      "shot": "graphics",
+      "stop_on_fail": false,
+      "expect": [
+        "'aniso' in menu_controls",
+        "menu_text_overflow == 0",
+        "{'en': 'Graphics', 'pt-BR': 'Gráficos', 'es': 'Gráficos', 'it': 'Grafica', 'ru': 'Графика', 'fr': 'Graphismes', 'de': 'Grafik'}[(saved.launcher_language or 'en')] in menu_texts",
+        "{'en': 'LIGHTING AND DETAIL', 'pt-BR': 'ILUMINAÇÃO E DETALHE', 'es': 'ILUMINACIÓN Y DETALLE', 'it': 'LUCE E DETTAGLIO', 'ru': 'ОСВЕЩЕНИЕ И ДЕТАЛИЗАЦИЯ', 'fr': 'ÉCLAIRAGE ET DÉTAILS', 'de': 'LICHT UND DETAILS'}[(saved.launcher_language or 'en')] in menu_texts",
+        "(saved.launcher_language or 'en') == 'en' or 'LIGHTING AND DETAIL' not in menu_texts"
+      ]
+    },
+    {
+      "click": "tab.View",
+      "press": "0f:wait:10f",
+      "shot": "view",
+      "stop_on_fail": false,
+      "expect": [
+        "'fov' in menu_controls",
+        "menu_text_overflow == 0",
+        "{'en': 'View', 'pt-BR': 'Visão', 'es': 'Vista', 'it': 'Visuale', 'ru': 'Обзор', 'fr': 'Vue', 'de': 'Ansicht'}[(saved.launcher_language or 'en')] in menu_texts",
+        "{'en': 'CAMERA', 'pt-BR': 'CÂMERA', 'es': 'CÁMARA', 'it': 'TELECAMERA', 'ru': 'КАМЕРА', 'fr': 'CAMÉRA', 'de': 'KAMERA'}[(saved.launcher_language or 'en')] in menu_texts",
+        "(saved.launcher_language or 'en') == 'en' or 'CAMERA' not in menu_texts"
+      ]
+    },
+    {
+      "click": "tab.Game",
+      "press": "0f:wait:10f",
+      "shot": "game",
+      "stop_on_fail": false,
+      "expect": [
+        "'evo' in menu_controls",
+        "menu_text_overflow == 0",
+        "{'en': 'Game', 'pt-BR': 'Jogo', 'es': 'Juego', 'it': 'Gioco', 'ru': 'Игра', 'fr': 'Jeu', 'de': 'Spiel'}[(saved.launcher_language or 'en')] in menu_texts",
+        "{'en': 'SOUND', 'pt-BR': 'SOM', 'es': 'SONIDO', 'it': 'AUDIO', 'ru': 'ЗВУК', 'fr': 'SON', 'de': 'TON'}[(saved.launcher_language or 'en')] in menu_texts",
+        "(saved.launcher_language or 'en') == 'en' or 'SOUND' not in menu_texts",
+        "screen.ask.answer == 'clean'"
+      ],
+      "ask": {
+        "question": "This is a game's settings menu, in a language other than English or in English. Look at every piece of text in the settings panel: is any letter drawn as an empty box, a question mark in place of a letter, or a blank, or does any text run past the panel's edge or over other text? The settings list scrolls: a row cut off at the bottom edge of that list, above the help box, continues when scrolled and does not count.",
+        "choices": {
+          "clean": "every letter is drawn and every text fits",
+          "broken": "a letter is missing or replaced, or a text overflows"
+        }
+      }
+    },
+    {
+      "click": "tab.Controls",
+      "press": "0f:wait:10f",
+      "shot": "controls",
+      "stop_on_fail": false,
+      "expect": [
+        "'sprint' in menu_controls",
+        "menu_text_overflow == 0",
+        "{'en': 'Controls', 'pt-BR': 'Controles', 'es': 'Controles', 'it': 'Controlli', 'ru': 'Управление', 'fr': 'Commandes', 'de': 'Steuerung'}[(saved.launcher_language or 'en')] in menu_texts",
+        "{'en': 'MOVEMENT', 'pt-BR': 'MOVIMENTO', 'es': 'MOVIMIENTO', 'it': 'MOVIMENTO', 'ru': 'ДВИЖЕНИЕ', 'fr': 'DÉPLACEMENT', 'de': 'BEWEGUNG'}[(saved.launcher_language or 'en')] in menu_texts",
+        "(saved.launcher_language or 'en') == 'en' or 'MOVEMENT' not in menu_texts"
+      ]
+    },
+    {
+      "click": "tab.Tools",
+      "press": "0f:wait:10f",
+      "shot": "tools",
+      "stop_on_fail": false,
+      "expect": [
+        "'capture' in menu_controls",
+        "menu_text_overflow == 0",
+        "{'en': 'Tools', 'pt-BR': 'Ferramentas', 'es': 'Herramientas', 'it': 'Strumenti', 'ru': 'Инструменты', 'fr': 'Outils', 'de': 'Werkzeuge'}[(saved.launcher_language or 'en')] in menu_texts",
+        "{'en': 'Frame capture', 'pt-BR': 'Captura de quadro', 'es': 'Captura de fotograma', 'it': 'Cattura del fotogramma', 'ru': 'Захват кадра', 'fr': \"Capture d'image\", 'de': 'Bildaufnahme'}[(saved.launcher_language or 'en')] in menu_texts",
+        "(saved.launcher_language or 'en') == 'en' or 'Frame capture' not in menu_texts"
+      ]
+    },
+    {
+      "click": "Close",
+      "press": "0f:wait:20f",
+      "expect": [
+        "not settings_menu"
+      ]
+    },
+    {
+      "settings_file": {
+        "launcher_language": "de"
+      },
+      "press": "0f:wait:90f",
+      "note": "the launcher kept open changes its language: the menu follows (SettingsWatch)"
+    },
+    {
+      "press": "0f:l3+r3:5f,10f:wait:20f",
+      "shot": "live-de",
+      "expect": [
+        "settings_menu",
+        "'Anzeige' in menu_texts",
+        "found(runlog, 'menu: in Deutsch')"
+      ]
+    }
+  ]
+}

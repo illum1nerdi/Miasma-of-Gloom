@@ -141,6 +141,7 @@ void CopyGuest(uint32_t to, uint32_t from, uint32_t bytes);
 void MenuClick(const std::string& name);         // menu.cpp
 void MenuScrollEnd();                            // menu.cpp
 void MenuDrag(float dx, float dy);               // menu.cpp
+void MenuLanguage(const std::string& code);      // menu.cpp
 struct BotGoal {                                 // bot.cpp
     bool fight;
     float x, z, radius;
@@ -723,7 +724,7 @@ void TestsInit() {
 
 // the settings file changed by another program, the launcher kept open beside the game: what the in-game menu
 // changes at once (HDR and its levels, render scale, filtering, widescreen, vsync, the game's options) changes here
-// too, looked for about twice a second; a change is taken once the file has stood a look unchanged, not mid-write.
+// too, and the launcher's language, which the menu speaks, looked for about twice a second; a change is taken once the file has stood a look unchanged, not mid-write.
 // The rest (the pack, the button sheet, the window's mode and size, the graphics card) waits for the next start
 void SettingsWatch() {
     static const std::filesystem::path file = app::ExeDir() / app::kGame.settings;
@@ -767,6 +768,10 @@ void SettingsWatch() {
             auto it = values.find(k);
             if (it != values.end() && it->second == v) continue;
             if (SetKeys(k, v)) continue;
+            if (k == "launcher_language") {  // the settings menu speaks the launcher's
+                MenuLanguage(v);
+                continue;
+            }
             bool live = std::find_if(std::begin(kLive), std::end(kLive), [&](const char* s) { return k == s; }) !=
                         std::end(kLive);
             bool option = !live && k != "texture_pack" && k != "texture_pack_size" &&

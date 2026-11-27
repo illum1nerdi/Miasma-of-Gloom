@@ -14,6 +14,7 @@ void KeyboardRumble(int port, uint16_t& left, uint16_t& right);  // keyboard.cpp
 void KeysLoad(const std::string& setting, const std::string& value);  // keyboard.cpp: a keyboard key (common/keys.h)
 bool MenuMessage(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);  // menu.cpp
 void MenuUi(double fps);                      // menu.cpp
+void MenuLanguage(const std::string& code);   // menu.cpp: the menu's words in the launcher's language
 extern bool g_fps_counter;                    // menu.cpp
 extern bool g_pause_on_focus_loss;            // menu.cpp
 extern uint32_t g_menu_key;                   // menu.cpp
@@ -75,6 +76,7 @@ uint32_t g_settings_version = 0;
 void SettingsLoad(const void* table) {
     const toml::table& t = *static_cast<const toml::table*>(table);
     g_translation = t["translation"].value_or(std::string());
+    MenuLanguage(t["launcher_language"].value_or(std::string("en")));
     // the keyboard's keys the launcher changed: key_<name> = [first, second] (common/keys.h)
     for (auto&& [key, value] : t)
         if (const toml::array* keys = value.as_array(); keys && key.str().substr(0, 4) == "key_") {
