@@ -36,7 +36,7 @@ public:
         bool shown = w && !w->SkipItems && b.y > a.y && a.y >= w->ClipRect.Min.y - 1 && b.y <= w->ClipRect.Max.y + 1;
         while (w && w->ScrollMax.y <= 0 && (w->Flags & ImGuiWindowFlags_ChildWindow) && w->ParentWindow)
             w = w->ParentWindow;
-        ids_[name] = {ImGui::GetItemID(), w, a.y, shown};
+        ids_[name] = {ImGui::GetItemID(), w, a.y, shown, a, b};
         char rect[96];
         std::snprintf(rect, sizeof(rect), "[%d, %d, %d, %d]", int(a.x), int(a.y), int(b.x), int(b.y));
         frame_ += (frame_.empty() ? "" : ", ") + Quoted(name) + ": " + rect;
@@ -68,6 +68,14 @@ public:
         std::error_code ec;
         std::ofstream(file_ + ".tmp") << json;
         std::filesystem::rename(file_ + ".tmp", file_, ec);
+    }
+    // the rectangle of the control of that name as the frame before drew it; false when it drew none in sight
+    bool Where(const std::string& name, ImVec2& a, ImVec2& b) const {
+        auto it = last_.find(name);
+        if (it == last_.end() || !it->second.shown) return false;
+        a = it->second.a;
+        b = it->second.b;
+        return true;
     }
     // the control of that name of the frame before activated, at the next frame; false when there was none, or while it
     // is scrolled into sight (ask again)
@@ -102,6 +110,7 @@ private:
         ImGuiWindow* scroll = nullptr;  // the window it scrolls in
         float y = 0;                    // its top, in the window's pixels
         bool shown = true;              // drawn in sight
+        ImVec2 a, b;                    // its rectangle
     };
     std::string file_, frame_, written_, texts_;
     std::unordered_set<std::string> said_;

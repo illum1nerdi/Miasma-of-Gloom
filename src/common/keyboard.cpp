@@ -41,6 +41,8 @@
 //                                     a mouse drags it (menu.cpp MenuDrag)
 //   0:menukey=<vk>                    that key pressed for the settings menu's key that waits (menu.cpp MenuKey;
 //                                     Windows' keyboard state is a real key's alone)
+//   0:menumouse=<control>/<button>    a mouse button (left, right, middle) clicked on the settings menu's control,
+//                                     as ImGui and the menu's own reading of the keys both see it (menu.cpp MenuMouse)
 // With XBE_VIRTUAL_PAD=1 the presses go to the SDK's virtual controller (core/input.cpp), which the game reads through
 // SDL as it reads a real one: SDL's mapping, the PS2 layout and the stick response take them, a frame later, and the
 // rumble the game sends reaches it (telemetry "vpad"). XBE_VIRTUAL_PAD=2 adds its twin, one controller seen twice
@@ -144,6 +146,7 @@ void MenuClick(const std::string& name);         // menu.cpp
 void MenuScrollEnd();                            // menu.cpp
 void MenuDrag(float dx, float dy);               // menu.cpp
 void MenuKey(uint32_t vk);                       // menu.cpp
+void MenuMouse(const std::string& control, int button);  // menu.cpp
 void MenuLanguage(const std::string& code);      // menu.cpp
 struct BotGoal {                                 // bot.cpp
     bool fight;
@@ -296,6 +299,8 @@ struct Step {
     bool menu_scroll = false;           // menuscroll: the settings menu's page scrolled to its end
     bool menu_drag = false;             // menudrag=<dx>/<dy>: the settings menu dragged by its title bar
     uint32_t menu_key = 0;              // menukey=<vk>: a key for the settings menu's key that waits
+    std::string menu_mouse;             // menumouse=<control>/<button>: a mouse click on the settings menu's control
+    int mouse_button = 0;
     float drag_x = 0, drag_y = 0;
     float mouse_x = 0, mouse_y = 0;     // mouse=<x>/<y>: the mouse moved so many counts each frame it is held
     float wheel = 0;                    // wheel=<notches>: its wheel turned so many notches each frame it is held
@@ -389,6 +394,15 @@ std::vector<Step> ParseScript(std::string text) {
                 s.menu_key = uint32_t(std::strtoul(b.c_str() + 8, nullptr, 0));
             else if (b.rfind("menudrag=", 0) == 0)
                 s.menu_drag = std::sscanf(b.c_str() + 9, "%f/%f", &s.drag_x, &s.drag_y) == 2;
+            else if (b.rfind("menumouse=", 0) == 0) {
+                std::string v = b.substr(10);
+                size_t slash = v.rfind('/');
+                std::string button = slash == std::string::npos ? "left" : v.substr(slash + 1);
+                s.menu_mouse = v.substr(0, slash);
+                s.mouse_button = button == "right" ? 1 : button == "middle" ? 2 : 0;
+                if (button != "left" && button != "right" && button != "middle")
+                    LOGE("live: %s is not menumouse=<control>/left|right|middle", b.c_str());
+            }
             else if (b.rfind("click=", 0) == 0) s.click = b.substr(6);
             else if (b == "unplug") s.plug = 0;
             else if (b == "plug") s.plug = 1;
@@ -654,6 +668,7 @@ void LiveWait() {
                 if (s.menu_scroll) MenuScrollEnd();
                 if (s.menu_drag) MenuDrag(s.drag_x, s.drag_y);
                 if (s.menu_key) MenuKey(s.menu_key);
+                if (!s.menu_mouse.empty()) MenuMouse(s.menu_mouse, s.mouse_button);
                 if (!s.set.empty()) ApplySetting(s.set);
                 if (s.goal) goals.push_back(s.bot);
                 guard = (std::max)(guard, s.guard);

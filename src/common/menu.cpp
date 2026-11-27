@@ -139,10 +139,22 @@ struct KeyWait {
     bool armed = false;        // every key and button let go since the wait began: the next one pressed is taken
     bool down[256] = {};       // as last looked at
     uint32_t held = 0;         // the key just taken, until it is let go
+    int took_mouse = -100;     // the frame a mouse button was taken: its click on the slot is the take's alone, not a
+                               // new wait (left) nor the slot cleared (right), whichever frame ImGui sees it in
     ImVec2 a, b;               // the waiting slot's rectangle, for a mouse button clicked on it
     std::string note;          // why a key was not taken
 } g_wait;
 std::atomic<uint32_t> g_test_key{0};  // tests (MenuKey): a key "pressed" for the slot that waits
+// tests (MenuMouse): a mouse button clicked on a control as a player's hand would: the pointer to its middle, the button
+// down, seen by ImGui and, in the same frame, by KeyCapture's reading of the keys (g_test_key, as GetAsyncKeyState
+// would have it), then up
+struct MouseClick {
+    std::mutex m;
+    std::string control;  // asked, under m
+    int button = 0;       // ImGui's: 0 left, 1 right, 2 middle
+    int frame = -1;       // its frame, -1 none
+    ImVec2 at;
+} g_mouse;
 
 // every change saved at once, in one write of the settings file (the SDK's app::Save: only what the game changed, over
 // the file as it is now). The last save's trouble is said at the menu's foot, in the menu's language as it is drawn,
@@ -887,13 +899,18 @@ void ControlsTab(bool& save) {
                 g_wait.a = ImGui::GetItemRectMin();
                 g_wait.b = ImGui::GetItemRectMax();
             }
-            if (clicked && !waiting && g_wait.held == 0) {
+            // a mouse button just taken by the slot that waited: its click is that, once (the launcher's took)
+            bool took = ImGui::GetFrameCount() - g_wait.took_mouse <= 2;
+            if (clicked && !waiting && g_wait.held == 0 && !took) {
                 g_wait.input = input;
                 g_wait.slot = which;
+                g_wait.a = ImGui::GetItemRectMin();  // its rectangle from now: a mouse button clicked on it is taken
+                g_wait.b = ImGui::GetItemRectMax();
                 g_wait.armed = false;
                 g_wait.note.clear();
             }
-            if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !waiting && vk) {
+            if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !waiting && vk &&
+                g_wait.held == 0 && !took) {
                 uint32_t k = KeysOf(input);
                 SetInputKeys(input, which == 0 ? 0 : k & 0xFFFF, which == 1 ? 0 : k >> 16);
                 save = true;
@@ -1090,6 +1107,7 @@ bool TakeKey(uint32_t vk) {
     g_wait.input = -1;
     g_wait.held = vk;
     g_wait.note.clear();
+    if (cv::MouseButton(vk)) g_wait.took_mouse = ImGui::GetFrameCount();
     return true;
 }
 
@@ -1098,12 +1116,14 @@ bool TakeKey(uint32_t vk) {
 // the same codes), only while the game window is in front
 bool KeyCapture() {
     if (g_wait.held && !Down(g_wait.held)) g_wait.held = 0;
+    // a test's key (MenuKey, MenuMouse): pressed now, as a real one is, and taken only by a slot that waits now
+    uint32_t test = g_test_key.exchange(0);
     if (g_wait.input < 0) return false;
     if (!g_open) {
         g_wait.input = -1;
         return false;
     }
-    uint32_t vk = g_test_key.exchange(0);
+    uint32_t vk = test;
     if (!vk && Foreground()) {
         bool any = false, alt_gr = false;
         for (uint32_t k = 1; k < 255; k++) {
@@ -1201,6 +1221,37 @@ void PlayDrag(ImGuiWindow* w) {
     }
 }
 
+// tests (MenuMouse): the click asked for, a frame at a time; before KeyCapture, so the button's down reaches ImGui's
+// frame and KeyCapture's together
+void PlayMouse() {
+    std::lock_guard lock(g_mouse.m);
+    ImGuiIO& io = ImGui::GetIO();
+    if (g_mouse.frame < 0) {
+        if (g_mouse.control.empty() || !g_open) return;
+        ImVec2 a, b;
+        if (!g_marks.Where(g_mouse.control, a, b)) {
+            LOGE("menu: no %s to click with the mouse", g_mouse.control.c_str());
+            g_mouse.control.clear();
+            return;
+        }
+        g_mouse.at = {(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f};
+        g_mouse.frame = 0;
+    }
+    static const uint32_t kVk[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON};
+    int f = g_mouse.frame++;
+    if (f == 0) {
+        io.AddMousePosEvent(g_mouse.at.x, g_mouse.at.y);
+    } else if (f == 1) {
+        io.AddMouseButtonEvent(g_mouse.button, true);  // ImGui's next frame has it down
+    } else if (f == 2) {
+        g_test_key = kVk[g_mouse.button];  // and this frame's KeyCapture
+    } else if (f == 5) {
+        io.AddMouseButtonEvent(g_mouse.button, false);
+        g_mouse.frame = -1;
+        g_mouse.control.clear();
+    }
+}
+
 }  // namespace
 
 bool MenuOpen() { return g_open; }
@@ -1243,6 +1294,13 @@ void MenuScrollEnd() { g_scroll_end = true; }
 // keyboard.cpp's live entry menukey=<vk>: that key pressed for the slot that waits, as KeyCapture reads one (on Windows
 // the keyboard's state is a real key's alone)
 void MenuKey(uint32_t vk) { g_test_key = vk; }
+// keyboard.cpp's live entry menumouse=<control>/<button>: that mouse button clicked on the control (PlayMouse)
+void MenuMouse(const std::string& control, int button) {
+    std::lock_guard lock(g_mouse.m);
+    if (g_mouse.frame >= 0) return;
+    g_mouse.control = control;
+    g_mouse.button = button;
+}
 // keyboard.cpp's live entry menudrag=<dx>/<dy>: the menu's title bar dragged that far (PlayDrag)
 void MenuDrag(float dx, float dy) {
     if (g_drag.asked) return;
@@ -1432,6 +1490,7 @@ void MenuUi(double fps) {
         g_marks.Write(0);
         return;
     }
+    PlayMouse();
     bool keys_saved = KeyCapture();
     if (g_wait.input >= 0 && (start_hit || b_hit)) {  // a controller's B or Start: the wait is over, the menu stays
         g_wait.input = -1;

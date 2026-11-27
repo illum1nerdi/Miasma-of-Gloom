@@ -1,0 +1,22 @@
+{
+  "name": "keys-capture",
+  "env": {"XBE_VIRTUAL_PAD": "1"},
+  "settings": {"launcher_language": "pt-BR"},
+  "note": "The settings menu's key capture, the review of 2026-11-27 (src/common/menu.cpp), in Brazilian Portuguese: a right mouse button clicked on the slot that waits (menumouse: ImGui's down and up on the slot, and the menu's own reading of the keys in the same frame) is taken once, not cleared again by the same click.",
+  "steps": [
+    {"press": "0f:l3+r3:5f,10f:wait:20f", "expect": ["settings_menu"]},
+    {"click": "tab.Controls", "press": "0f:wait:10f", "shot": "controls",
+     "expect": ["'key.y.1' in menu_controls"]},
+    {"click": "key.y.1", "press": "0f:wait:10f", "note": "Ability's empty second slot waits",
+     "expect": ["'Aperte uma tecla' in menu_texts"]},
+    {"press": "0:menumouse=key.y.1/right,0f:wait:20f", "shot": "right-taken",
+     "note": "a right-click on it: the right mouse button taken from Guard for Ability, kept (not cleared by its own click)",
+     "expect": ["saved.key_y == [73, 2]", "saved.key_rt == [69, 0]", "found(log, r'menu: y.s key 2 taken: 2')",
+                "'Aperte uma tecla' not in menu_texts"]},
+    {"press": "0:menumouse=key.y.1/right,0f:wait:20f", "note": "a later right-click on the slot clears it, as ever",
+     "expect": ["saved.key_y is None"]},
+    {"press": "0:set=menu_key=121,0f:wait:5f", "click": "Default keys", "note": "the menu's key and the keys as at first",
+     "expect": ["saved.key_lt is None", "saved.key_y is None", "saved.key_rt is None"]},
+    {"click": "Close", "press": "0f:wait:20f", "expect": ["not settings_menu"]}
+  ]
+}
