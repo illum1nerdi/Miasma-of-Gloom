@@ -765,16 +765,22 @@ void SettingsWatch() {
     if (started) {
         static const char* kLive[] = {"hdr", "hdr_peak_nits", "hdr_scene_nits", "render_percent",
                                       "anisotropic_filtering", "widescreen", "widescreen_aspect", "vsync"};
+        std::vector<std::string> taken;  // the settings taken from the file: the game's next save leaves them be
         // a key the launcher put back to its defaults: no longer in the file (keys.h)
         for (const auto& [k, v] : values) {
             int input = cv::KeyInputOf(k);
-            if (input >= 0 && !now.count(k))
+            if (input >= 0 && !now.count(k)) {
                 SetKeys(k, std::to_string(cv::kKeyInputs[input].keys[0]) + "/" + std::to_string(cv::kKeyInputs[input].keys[1]));
+                taken.push_back(k);
+            }
         }
         for (const auto& [k, v] : now) {
             auto it = values.find(k);
             if (it != values.end() && it->second == v) continue;
-            if (SetKeys(k, v)) continue;
+            if (SetKeys(k, v)) {
+                taken.push_back(k);
+                continue;
+            }
             if (k == "launcher_language") {  // the settings menu speaks the launcher's
                 MenuLanguage(v);
                 continue;
@@ -784,8 +790,12 @@ void SettingsWatch() {
             bool option = !live && k != "texture_pack" && k != "texture_pack_size" &&
                           std::find_if(app::kGame.options.begin(), app::kGame.options.end(),
                                        [&](const app::Option& o) { return k == o.key; }) != app::kGame.options.end();
-            if (live || option) ApplySetting(k + "=" + v);
+            if (live || option) {
+                ApplySetting(k + "=" + v);
+                taken.push_back(k);
+            }
         }
+        app::Adopt(taken);  // what was taken is the file's: the game's next save leaves it as the file has it
     }
     values = std::move(now);
     started = true;

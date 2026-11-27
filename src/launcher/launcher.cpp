@@ -71,6 +71,7 @@ extern char** environ;
 #include <toml++/toml.hpp>
 
 #include "app/app.h"
+#include "app/settings_file.h"
 #include "app/window_icon.h"
 #include "kernel/disc.h"
 #include "../common/crest.h"
@@ -2220,7 +2221,10 @@ struct Updater {
 };
 #endif
 
-// settings: the keys the game reads, the rest of the file kept
+// settings: the keys the game reads, the rest of the file kept. The file is read and written as the game's runtime
+// does (the SDK's app/settings_file.h): one write at a time between the two, the file put in place whole or not at
+// all, one that does not parse never written over, and only what the launcher changed itself written over the file
+// as it is now, so the game's settings menu's changes made while the launcher stays open are kept, and shown
 
 using KeyMap = std::array<std::array<uint16_t, 2>, cv::kKeyInputCount>;
 
@@ -2293,18 +2297,27 @@ struct Settings {
     bool translation_dub = true;        // its voices with its texts
     uint32_t settings_version = 0;      // the file's, 0 none: saved by a release before 1.9.3 (settings_version.h)
     bool older = false;                 // the file there, saved by an older release: migrated, saved at the start (Launcher)
-    toml::table rest;
+    app::settings_file::Sync sync;     // what the launcher knows of the file: its settings as last read or written
+    app::settings_file::Status problem = app::settings_file::Status::Ok;  // the last save's: Broken or Failed, not saved
+    uint32_t problem_line = 0;          // Broken: where the file's error is
 
     fs::path File() const { return ExeDir() / kSettings; }
 
+    // the file as it is; one that is not there or does not parse gives the defaults (and is never written over)
     void Load() {
-        bool found = true;
-        try {
-            rest = toml::parse_file(File().string());
-        } catch (...) {
-            rest = {};
-            found = false;
+        app::settings_file::Read r = app::settings_file::Load(File());
+        Settings d;
+        d.Parse(r.table, r.status == app::settings_file::Status::Ok);
+        Take(d);
+        app::settings_file::Start(sync, r.table, Emit());
+        if (r.status == app::settings_file::Status::Broken) {
+            problem = r.status;
+            problem_line = r.line;
         }
+    }
+
+    // a table's settings over this one's (a new Settings: the defaults where it has none); found: the file was there
+    void Parse(const toml::table& rest, bool found) {
         display_mode = rest["display_mode"].value_or(display_mode);
         width = rest["width"].value_or(width);
         height = rest["height"].value_or(height);
@@ -2379,7 +2392,20 @@ struct Settings {
         if (older) cv::MigrateSettings(settings_version, rt_quality);
     }
 
-    bool Save() {
+    // d's settings, this one's knowledge of the file kept
+    void Take(Settings& d) {
+        app::settings_file::Sync s = std::move(sync);
+        app::settings_file::Status p = problem;
+        uint32_t line = problem_line;
+        *this = std::move(d);
+        sync = std::move(s);
+        problem = p;
+        problem_line = line;
+    }
+
+    // the settings as the file has them
+    toml::table Emit() const {
+        toml::table rest;
         rest.insert_or_assign("display_mode", display_mode);
         rest.insert_or_assign("width", int64_t(width));
         rest.insert_or_assign("height", int64_t(height));
@@ -2446,14 +2472,43 @@ struct Settings {
         rest.insert_or_assign("translation_dub", translation_dub);
         // a newer release's number kept, so going back to this one does not have it migrate the file again
         rest.insert_or_assign("settings_version", int64_t(std::max(settings_version, cv::kSettingsVersion)));
-        std::ofstream f(File());
-        f << rest << "\n";
-        return bool(f);
+        return rest;
+    }
+
+    // what the launcher changed since it last read or wrote the file, put into the file as it is now (what the game's
+    // settings menu changed meanwhile kept), then the file's settings taken, so the launcher shows what the file has.
+    // false: not saved (problem says why), the file as it was
+    bool Save() {
+        app::settings_file::Saved s = app::settings_file::Save(File(), sync, Emit());
+        problem = s.status;
+        problem_line = s.line;
+        if (s.status != app::settings_file::Status::Ok) return false;
+        Settings d;
+        d.Parse(s.now, true);
+        Take(d);
+        sync.base = Emit();
+        return true;
+    }
+
+    // the file's settings taken as the window comes back to the front (the game's settings menu may have changed
+    // them), when the launcher has nothing of its own still to write; true when one changed
+    bool Refresh() {
+        toml::table was = Emit();
+        if (!(was == sync.base)) return false;
+        app::settings_file::Read r = app::settings_file::Load(File());
+        if (r.status != app::settings_file::Status::Ok) return false;
+        Settings d;
+        d.Parse(r.table, true);
+        Take(d);
+        sync.base = Emit();
+        return !(sync.base == was);
     }
 
     void Defaults() {
         Settings d;
-        d.rest = std::move(rest);
+        d.sync = std::move(sync);
+        d.problem = problem;
+        d.problem_line = problem_line;
         d.keep_open = keep_open;
         d.language = language;
         d.game_language = game_language;
@@ -3716,6 +3771,8 @@ public:
         if (g_activated) {
             g_activated = false;
             rescan_ = true;
+            // the game's settings menu may have changed the file meanwhile: shown as it has them, not saved again
+            if (settings_.Refresh()) saved_ = Snapshot();
         }
         if (rescan_ && !import_.running) {
             rescan_ = false;
@@ -3808,9 +3865,18 @@ private:
     void AutoSave() {
         std::string now = Snapshot();
         if (now == saved_) return;
-        saved_ = now;
         ShowLanguage();  // a language just chosen: the note saying so in it
-        Note(settings_.Save() ? T("Settings saved") : T("Could not write the settings file"));
+        bool ok = settings_.Save();
+        saved_ = Snapshot();  // as the file has them now: the game's changes taken with the launcher's
+        Note(ok ? T("Settings saved") : SaveProblem());
+    }
+
+    // why a save failed: a file that does not parse (left as it is), else one that could not be written
+    std::string SaveProblem() const {
+        if (settings_.problem == app::settings_file::Status::Broken)
+            return F("Not saved: the settings file has an error on line {}. It is left as it is: correct it or delete it.",
+                     {std::to_string(settings_.problem_line)});
+        return T("Could not write the settings file");
     }
 
     // the words and the window's title in the language set
@@ -5096,9 +5162,10 @@ private:
     }
 
     bool Play() {
+        bool ok = settings_.Save();
         saved_ = Snapshot();
-        if (!settings_.Save()) {
-            Note(T("Could not write the settings file"));
+        if (!ok) {
+            Note(SaveProblem());
             return true;
         }
         // a first run, another card or a new driver: the shaders prepared first, then the game (HomePage)

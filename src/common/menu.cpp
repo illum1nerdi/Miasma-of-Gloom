@@ -40,7 +40,6 @@ using words::T;
 uint32_t KeysOf(int input);  // keyboard.cpp: the keyboard's keys of an input (keys.h), first | second << 16
 bool KeyBound(uint32_t vk);  // keyboard.cpp: a key some input has
 void KeysLoad(const std::string& setting, const std::string& value);  // keyboard.cpp: an input's keys set, at once
-void KeysSaveFile();         // game_info.cpp: the keys' lines of the settings file, defaults taken out
 
 // game settings beside the runtime's, in the settings file (game_info.cpp lists them)
 bool g_fps_counter = false;
@@ -144,7 +143,22 @@ struct KeyWait {
     std::string note;          // why a key was not taken
 } g_wait;
 std::atomic<uint32_t> g_test_key{0};  // tests (MenuKey): a key "pressed" for the slot that waits
-bool g_keys_changed = false;          // since the settings were last saved: the file's key_ lines to write
+
+// every change saved at once, in one write of the settings file (the SDK's app::Save: only what the game changed, over
+// the file as it is now). The last save's trouble is said at the menu's foot, in the menu's language as it is drawn,
+// until a save goes through: a file that does not read as TOML is left as it is, one that could not be written keeps
+// the change for this run alone
+app::SaveStatus g_save_status;
+void SaveSettings() { g_save_status = app::Save(); }
+std::string SaveProblem() {
+    if (g_save_status.result == app::SaveResult::Broken)
+        return F("Not saved: the settings file has an error on line {}. It is left as it is: correct it or delete it.",
+                 {std::to_string(g_save_status.line)});
+    if (g_save_status.result == app::SaveResult::Failed)
+        return T("Not saved: the settings file could not be written (read-only, the disk full, or in use). The change "
+                 "lasts until the game closes.");
+    return {};
+}
 
 // tests (MenuClick): a control to activate by its name, at the menu's next frame (Marks::Click)
 std::mutex g_click_m;
@@ -1056,7 +1070,6 @@ void PollKeys() {
 
 // an input's keys set, its two slots (keys.h), applied at once
 void SetInputKeys(int input, uint32_t first, uint32_t second) {
-    g_keys_changed = true;
     KeysLoad(std::string("key_") + cv::kKeyInputs[input].name, std::to_string(first) + "/" + std::to_string(second));
 }
 
@@ -1433,8 +1446,7 @@ void MenuUi(double fps) {
     if (start_hit || (b_hit && !busy_was)) {
         g_open = shown = false;
         g_marks.Write(0);
-        if (keys_saved) app::Save();
-        if (std::exchange(g_keys_changed, false)) KeysSaveFile();
+        if (keys_saved) SaveSettings();
         return;
     }
     // the keyboard is the wait's while a key is waited for and while the one taken is held (Space, Enter and the
@@ -1478,7 +1490,12 @@ void MenuUi(double fps) {
         float hint_h = ImGui::CalcTextSize(controller_hint, nullptr, false, hint_wrap).y + st.ItemSpacing.y;
         float line = ImGui::GetTextLineHeightWithSpacing();
         float help_h = line * 3 + st.WindowPadding.y * 2;
-        float footer = help_h + st.ItemSpacing.y + hint_h + st.ItemSpacing.y * 2 + ImGui::GetFrameHeightWithSpacing();
+        // a save that failed: why, above the controller's buttons
+        std::string problem = SaveProblem();
+        float problem_h =
+            problem.empty() ? 0.0f : ImGui::CalcTextSize(problem.c_str(), nullptr, false, width).y + st.ItemSpacing.y;
+        float footer = help_h + st.ItemSpacing.y + problem_h + hint_h + st.ItemSpacing.y * 2 +
+                       ImGui::GetFrameHeightWithSpacing();
         // the pages; the shoulders turn them as a tab bar's arrows would
         // by their words in the menu's language, marked by their English (tab.Display)
         static constexpr struct {
@@ -1567,6 +1584,11 @@ void MenuUi(double fps) {
         }
         ImGui::EndChild();
         ImGui::PopStyleColor();
+        if (!problem.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0f, 0.65f, 0.25f, 1});
+            MenuText(problem.c_str(), true);
+            ImGui::PopStyleColor();
+        }
         // the controller's buttons, by the layout's names
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         MenuText(controller_hint);
@@ -1587,8 +1609,7 @@ void MenuUi(double fps) {
         if (ImGui::Button((close + "###close").c_str())) open = false;
         g_marks.Mark("Close");
         g_marks.Text(close);
-        if (save) app::Save();
-        if (save && std::exchange(g_keys_changed, false)) KeysSaveFile();
+        if (save) SaveSettings();
     }
     ImGui::End();
     busy_was = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) || ImGui::IsAnyItemActive();

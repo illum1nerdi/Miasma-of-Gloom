@@ -1,0 +1,17 @@
+{
+  "name": "settings-file-folder",
+  "folder": "jogo-configurações",
+  "settings": {"future_setting": "kept", "fps_counter": true},
+  "note": "The game in a folder with an accented name (1.15, review of 2026-11-27): the settings file is read and written by its path's own characters (the SDK's runtime/app/settings_file.h), where toml++'s parse_file took the Windows path made narrow in the ANSI code page as UTF-8 and could not open it, so the game played with the defaults and its next save wrote its own table over the player's file. The game takes the file's settings (its log's Settings lines), a key changed in the settings menu saves with the rest of the file kept.",
+  "steps": [
+    {"press": "0f:l3+r3:5f,10f:wait:20f", "expect": ["settings_menu",
+                                                     "found(runlog, r\"^\\s*display_mode = 'windowed'\")",
+                                                     "found(runlog, r'^\\s*fps_counter = true')",
+                                                     "not found(runlog, r'Settings: castlevania.toml')"]},
+    {"click": "tab.Controls", "press": "0f:wait:10f"},
+    {"click": "key.x.0", "press": "0f:wait:10f,0:menukey=80,0f:wait:10f", "shot": "saved",
+     "expect": ["saved.key_x == [80, 1]", "saved.future_setting == 'kept'", "saved.fps_counter == True",
+                "saved.display_mode == 'windowed'", "not any(t.startswith('Not saved') for t in menu_texts)"]},
+    {"click": "Close", "press": "0f:wait:20f", "expect": ["not settings_menu"]}
+  ]
+}

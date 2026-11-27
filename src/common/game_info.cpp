@@ -7,8 +7,6 @@
 #include <windows.h>  // keys.h's VK_ names
 
 #include <algorithm>
-#include <filesystem>
-#include <fstream>
 
 #include <toml++/toml.hpp>
 
@@ -106,7 +104,8 @@ void SettingsLoad(const void* table) {
 }
 
 // a newer release's number kept, so going back to this one does not have it migrate the file again; the keyboard's
-// keys as the launcher writes them (the settings menu changes them too): one at its defaults not in the file
+// keys as the launcher writes them (the settings menu changes them too): one at its defaults not in the file, which
+// the SDK's save takes out of the file when it was there before (a key put back to its defaults)
 void SettingsSave(void* table) {
     toml::table& t = *static_cast<toml::table*>(table);
     t.insert_or_assign("settings_version", int64_t(std::max(g_settings_version, cv::kSettingsVersion)));
@@ -120,26 +119,6 @@ void SettingsSave(void* table) {
 }
 
 }  // namespace
-
-// the keyboard's keys in the settings file after the settings menu changed them, as the launcher writes them: the
-// SDK's Save writes its settings over the file's and keeps every other key the file has, so a key put back to its
-// defaults (Default keys, a slot cleared to them) would stay in it; here the key_ lines are set and taken out alone
-void KeysSaveFile() {
-    std::filesystem::path file = app::ExeDir() / app::kGame.settings;
-    toml::table t;
-    try {
-        t = toml::parse_file(file.string());
-    } catch (...) {
-        return;
-    }
-    for (int i = 0; i < cv::kKeyInputCount; i++) {
-        uint32_t k = KeysOf(i), first = k & 0xFFFF, second = k >> 16;
-        std::string key = std::string("key_") + cv::kKeyInputs[i].name;
-        if (first == cv::kKeyInputs[i].keys[0] && second == cv::kKeyInputs[i].keys[1]) t.erase(key);
-        else t.insert_or_assign(key, toml::array{int64_t(first), int64_t(second)});
-    }
-    std::ofstream(file) << t << "\n";
-}
 
 // what the runtime asks of the game; strings must be set, hooks may stay null
 const app::GameInfo app::kGame = {

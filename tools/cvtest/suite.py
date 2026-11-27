@@ -283,6 +283,7 @@ AREAS_BY_SCENARIO = {
     "menu-scroll": ("settings-menu",), "menu-fit": ("settings-menu",), "menu-drag": ("settings-menu",),
     "menu-language": ("settings-menu", "language"),
     "keys-rebind": ("input-keys-mouse", "settings-menu", "settings-file"), "keys-rebind-play": ("input-keys-mouse", "settings-menu"), "ao": ("shadows", "render-aa-upscale"),
+    "settings-file": ("settings-file", "settings-menu"), "settings-file-folder": ("settings-file",),
     "taa": ("render-aa-upscale",), "wide-1610": ("widescreen", "hud"), "movies-hd": ("movies",),
     "movie-brightness": ("movies",), "subtitles": ("subtitles", "movies"), "volume": ("audio", "settings-menu"),
     "surface": ("texpack",), "aa": ("render-aa-upscale",), "aa-dlss": ("render-aa-upscale",),
@@ -298,7 +299,7 @@ AREAS_BY_SCENARIO = {
 AREAS_BY_ROW = {
     "runner": ("runner",), "install-usa": ("install-update", "discs"), "install-eu": ("install-update", "discs"),
     "install-eu-folder": ("install-update", "discs"), "install-eu-de": ("install-update", "discs", "language"),
-    "install-ptbr": ("install-update", "translation"), "launcher-ptbr": ("launcher", "translation"),
+    "install-ptbr": ("install-update", "translation"), "launcher-ptbr": ("launcher", "translation"), "launcher-keep": ("launcher", "settings-file"),
     "install-dlss": ("install-update", "render-aa-upscale"), "update": ("install-update", "launcher"),
     "launcher": ("launcher", "install-update", "settings-file"), "discs": ("discs",), "gpu": ("adapters",),
 }
@@ -340,6 +341,7 @@ PATH_AREAS = {
     "tools/cvtest/cvtest.py": ("runner",), "tools/cvtest/suite.py": ("runner",), "tools/cvtest/judge.py": ("runner",),
     "tools/cvtest/runner_check.py": ("runner",), "tools/cvtest/install.py": ("install-update", "discs"),
     "tools/cvtest/launcher_test.py": ("launcher",), "tools/cvtest/launcher_play.py": ("launcher", "translation"),
+    "tools/cvtest/launcher_keep.py": ("launcher", "settings-file"),
     "tools/cvtest/update_test.py": ("install-update",), "tools/cvtest/discs.py": ("discs",),
     "tools/cvtest/probe": ("texpack",), "tools/cvtest/bakeoff.py": (),
     # a scenario or a route: the rows that play it (scenario_rows), not an area
@@ -857,6 +859,11 @@ def tests():
         # menu's key refused, X clearing, Default keys; saved as the launcher saves them; pressed, on Linux
         scenario("keys-rebind"),
         scenario("keys-rebind-play", platforms=["linux"]),
+        # 1.15 (review of 2026-11-27): the settings file written as one checked step: only what the game changed,
+        # unknown keys kept, a broken file never written over, a read-only or locked file left whole and said so; and
+        # read and written in a folder with an accented name
+        scenario("settings-file"),
+        scenario("settings-file-folder"),
         # 1.12.0: the mouse turns the camera, as far as it moved, the way it moved (issue 25); 1.14.0: the camera itself,
         # a fast move as fast (issue 10), the play camera found by its callback in each release
         scenario("mouse-camera"),
@@ -1110,6 +1117,10 @@ def tests():
                                          str(folder("translation") or "")], "needs": ["package", "usa", "translation"]},
         {"name": "launcher-ptbr", "cmd": [str(HERE / "launcher_play.py"), pkgs, str(d.get("usa", "")),
                                           str(folder("translation") or "")], "needs": ["package", "usa", "translation"]},
+        # 1.15 (review of 2026-11-27): the launcher kept open beside the game it started, through a second Play: the
+        # game's settings menu's changes and the launcher's both kept, whichever saved last
+        {"name": "launcher-keep", "cmd": [str(HERE / "launcher_keep.py"), pkgs, str(d.get("usa", ""))],
+         "needs": ["package", "usa"]},
         # Linux: NVIDIA DLSS's files downloaded by the installed launcher, the bridge to NGX built by the package's own
         # clang and ld.lld, then played (DLSS where NVIDIA's driver is, else AMD FSR in its place)
         {"name": "install-dlss", "cmd": [str(HERE / "install.py"), pkgs, str(d.get("usa", "")),

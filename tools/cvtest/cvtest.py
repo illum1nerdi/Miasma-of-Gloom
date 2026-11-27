@@ -21,6 +21,8 @@ A scenario is JSON:
                                           paths in it (make_fixture: names a repository holds badly); {fixture} in an
                                           env value is that folder
    "platforms": ["linux"],                optional: where it runs (windows, linux); elsewhere it is skipped
+   "folder": "<name>",                    optional: the game's folder in the run's (game by default): a name with
+                                          accents, a player's install in such a folder
    "needs": ["textures"],                 optional: skipped without an HD texture pack in the textures folder the
                                           game finds (this repository's); "env:<VARIABLE>" without that folder named
                                           in the environment (CV_MOVIES, CV_TEXTURES, CV_VENDOR_DIR); "save:<name>"
@@ -148,6 +150,11 @@ and may have
                                           real key sets)
   "settings_file": {"<key>": <value>}     changes the settings file first, as the launcher kept open beside the game
                                           does (null takes a key out); the game looks at it about twice a second
+  "settings_text": "<text>"               the settings file's whole text first, as written (a broken one, say)
+  "settings_mode": "readonly"             the settings file made read-only first ("writable" again)
+  "settings_lock": true                   the settings file's writers' lock (the SDK's runtime/app/settings_file.h:
+                                          a named mutex on Windows, the folder's flock on Linux) held by the test
+                                          while the step plays, as another writer at work would hold it
   "ask": {"question": "...",              asks a Codex model (judge.py, gpt-6-luna) about the screenshot:
           "choices": {"<name>": "...", ...}}   screen.ask.answer is the choice's name, screen.ask.why its reason
                                           "shot" optionally names a saved picture to judge and "reference" a comparison picture.
@@ -169,7 +176,7 @@ shots["a"].step.fps, the game state after it as shots["a"].state.frame), log the
 of the step (any("Rumble" in l for l in log)) and runlog those of the run so far, found(lines, pattern) the
 lines a regular expression matches and total(lines, pattern) the sum of its first group's numbers over them
 (total(runlog, r"(\d+) shaders compiled")), saved the settings file as the game left it (saved.display_mode),
-window the game window's size (window.w, window.h), menu_controls the names of the settings menu's controls as it
+window the game window's size (window.w, window.h), settings_text the settings file's text as it is, menu_controls the names of the settings menu's controls as it
 last drew them (a drop-down's choices while it is open: "aniso.4x" in menu_controls), menu_texts the words it drew
 then (rows, sections, choices, notes, help, in the language it speaks: "Fog" in menu_texts), menu_places each
 control's rectangle in the window's pixels and the menu's own as "menu" (x0, y0, x1, y1), and release "usa" or "eu". With
@@ -1026,6 +1033,56 @@ def saved_settings(folder):
     return out
 
 
+def settings_text(folder):
+    """the settings file's text as it is (None when there is none)"""
+    try:
+        return (folder / "castlevania.toml").read_bytes().decode("utf-8", "replace")
+    except OSError:
+        return None
+
+
+def settings_mode(folder, mode):
+    """the settings file read-only ("readonly") or writable again ("writable")"""
+    path = folder / "castlevania.toml"
+    path.chmod(0o444 if mode == "readonly" else 0o644)
+
+
+class SettingsLock:
+    """the settings file's writers' lock (the SDK's runtime/app/settings_file.h Lock), held until release(): a named
+    mutex by the file's full path in lower case on Windows, an flock of its folder on Linux"""
+
+    def __init__(self, folder):
+        self.fd = self.handle = None
+        if LINUX:
+            import fcntl
+            self.fd = os.open(str(folder.resolve()), os.O_RDONLY)
+            fcntl.flock(self.fd, fcntl.LOCK_EX)
+            return
+        h = 1469598103934665603
+        data = str((folder / "castlevania.toml").resolve()).lower().encode("utf-16-le")
+        for i in range(0, len(data), 2):
+            h = ((h ^ (data[i] | data[i + 1] << 8)) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateMutexW.restype = ctypes.c_void_p
+        k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+        k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        k32.ReleaseMutex.argtypes = [ctypes.c_void_p]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        self.k32 = k32
+        self.handle = k32.CreateMutexW(None, 0, f"Local\\XbeSettings-{h:016x}")
+        if not self.handle or k32.WaitForSingleObject(self.handle, 10000) not in (0, 0x80):
+            raise RuntimeError("the settings file's lock could not be taken")
+
+    def release(self):
+        if self.fd is not None:
+            os.close(self.fd)  # the flock goes with it
+            self.fd = None
+        if self.handle:
+            self.k32.ReleaseMutex(self.handle)
+            self.k32.CloseHandle(self.handle)
+            self.handle = None
+
+
 def change_settings_file(folder, changes):
     """the settings file with those keys changed (None: taken out), the rest as it is, as the launcher kept open
     beside the game changes it (the game's SettingsWatch, src/common/keyboard.cpp)"""
@@ -1821,7 +1878,7 @@ def run(scenario_path, build, keep, judge_model=None, review=None, overrides=Non
         return True
     out = REPO / "out" / "test" / f"{'install-' if install else ''}{name}-{time.strftime('%Y%m%d-%H%M%S')}"
     make_fixture(scenario, out / "fixture")
-    game = Game(build, install or out / "game", scenario, installed=bool(install), env=env)
+    game = Game(build, install or out / scenario.get("folder", "game"), scenario, installed=bool(install), env=env)
     shots = out / "shots"
     shots.mkdir(parents=True)
     results = list(checks)
@@ -1972,6 +2029,11 @@ def play_steps(game, scenario, settings, shots, run, results):
         else:
             if step.get("settings_file"):
                 change_settings_file(game.folder, step["settings_file"])
+            if "settings_text" in step:
+                (game.folder / "castlevania.toml").write_bytes(step["settings_text"].encode("utf-8"))
+            if "settings_mode" in step:
+                settings_mode(game.folder, step["settings_mode"])
+            lock = SettingsLock(game.folder) if step.get("settings_lock") else None
             clicks = step.get("click", [])
             clicks = [clicks] if isinstance(clicks, str) else clicks
             # the checks a click step is played again for: those on the game state, the settings and the menu
@@ -1988,6 +2050,7 @@ def play_steps(game, scenario, settings, shots, run, results):
                     break
                 state, seconds, err = game.play(step["press"])
                 now = {"log": [], "runlog": runlog, "saved": saved_settings(game.folder), "window": None,
+                       "settings_text": settings_text(game.folder),
                        "release": scenario.get("release") or "usa", "menu_controls": game.menu_controls(),
                        "menu_texts": game.menu_texts(), "menu_places": game.menu_places()}
                 if err or all(holds(e, state, prev, {}, {}, settings, screens, now)[0] for e in state_checks):
@@ -2005,6 +2068,8 @@ def play_steps(game, scenario, settings, shots, run, results):
             if held:  # let go, and a few frames for the game to see it before the next step's keys
                 keys(game.hwnd, held, False)
                 game.play("0f:wait:3f")
+            if lock:
+                lock.release()
         if err:
             r["errors"].append(err)
         if deadline is not None and time.monotonic() > deadline and not err:
@@ -2129,6 +2194,7 @@ def play_steps(game, scenario, settings, shots, run, results):
                 return (game.live / f"mem-{game.n}-{address:08X}.bin").read_bytes()
 
             extra = {"log": lines, "runlog": runlog + lines, "guest_bytes": guest_bytes, "saved": saved_settings(game.folder),
+                     "settings_text": settings_text(game.folder),
                      "window": {"w": img[0], "h": img[1]} if game.alive() and img else None,
                      "release": scenario.get("release") or "usa", "menu_controls": game.menu_controls(),
                        "menu_texts": game.menu_texts(), "menu_places": game.menu_places()}
