@@ -143,6 +143,7 @@ struct Boom {
     double query_us = 0;
     int room = -1;
     Vec look;
+    Vec ramp_point{}, ramp_normal{};  // last validated sloping floor below Hector
     float tested = 0;
     bool updated = false;   // the game's update ran since that hook
     bool skipped = false;   // and ran under the boom: its collision passes skipped
@@ -252,6 +253,24 @@ struct Lens {
         return true;
     }
 };
+
+void ClearFloor(Vec& goal, const Vec& point, const Vec& plane, const Lens& lens, const Vec& target,
+                float wanted, float heading, bool sloping) {
+    float scale = Length(plane);
+    float plane_at_eye = point.y - plane.x * (goal.x - point.x) - plane.z * (goal.z - point.z);
+    float clearance = std::max(lens.eye_radius * scale, Dot(lens.near_center, plane) +
+        std::fabs(Dot(lens.right, plane)) + std::fabs(Dot(lens.up, plane)) + 6.f * scale);
+    float highest_y = plane_at_eye - clearance - 2.f * scale;
+    if (goal.y <= highest_y) return;
+    goal.y = highest_y;
+    // Raising the eye over an uphill ramp must not stretch the spring.
+    float dy = goal.y - target.y;
+    if (sloping && std::fabs(dy) < wanted) {
+        float reach = std::sqrt(wanted * wanted - dy * dy);
+        goal.x = target.x + std::sin(heading) * reach;
+        goal.z = target.z + std::cos(heading) * reach;
+    }
+}
 
 bool StackReady(const X86Context& ctx, const uint8_t* base) {
     if (!ctx.fs_base || !mem::IsCommitted(ctx.fs_base + 8)) return false;
@@ -363,6 +382,7 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
         if (Finite(point) && std::hypot(point.x - from.x, point.z - from.z) < kOffHector)
             head.y = std::min(head.y, point.y - 2.f);
     }
+    if (snap) b.ramp_normal = {};
     Vec correction;
     bool ramp = false;
     if (PlayerFloor(seg, feet, head, near_z, correction, ramp)) {
@@ -375,21 +395,22 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
         if (rise > 0.f && above.y < top.y && !seg.Hit(top, above, correction) &&
             lens.Clear(seg, above, above)) {
             from = above;
-            float plane_at_eye = face_y - plane.x * (goal.x - from.x) - plane.z * (goal.z - from.z);
-            float clearance = std::max(lens.eye_radius * scale, Dot(lens.near_center, plane) +
-                std::fabs(Dot(lens.right, plane)) + std::fabs(Dot(lens.up, plane)) + 6.f * scale);
-            float highest_y = plane_at_eye - clearance - 2.f * scale;
-            if (goal.y > highest_y) {
-                goal.y = highest_y;
-                // Raising the eye over an uphill ramp must not stretch the
-                // spring. Trade horizontal reach for the required height.
-                float dy = goal.y - target.y;
-                if (ramp && std::fabs(dy) < wanted) {
-                    float reach = std::sqrt(wanted * wanted - dy * dy);
-                    goal.x = target.x + std::sin(h) * reach;
-                    goal.z = target.z + std::cos(h) * reach;
-                }
+            Vec point{from.x, face_y, from.z};
+            ClearFloor(goal, point, plane, lens, target, wanted, h, ramp);
+            if (ramp) {
+                b.ramp_point = point;
+                b.ramp_normal = plane;
             }
+        }
+    }
+    if (b.ramp_normal.y != 0.f) {
+        // Hector can reach the landing a full boom length before the lens.
+        // Only carry the last face while it is between Hector and the eye.
+        Vec foot = from - b.ramp_point, eye = goal - b.ramp_point;
+        if (std::hypot(foot.x, foot.z) > wanted) {
+            b.ramp_normal = {};
+        } else if (foot.x * eye.x + foot.z * eye.z < 0.f) {
+            ClearFloor(goal, b.ramp_point, b.ramp_normal, lens, target, wanted, h, true);
         }
     }
     Vec span = goal - from;

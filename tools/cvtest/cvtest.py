@@ -1869,6 +1869,26 @@ def check_camera_wall(lines):
     return None if views else "no owned view in the wall probe"
 
 
+def check_eye_steps(lines, limit, first, last):
+    """Bound displacement between successive rendered play views during a run."""
+    if last <= first or len(lines) != last - first + 1:
+        return f"incomplete camera movement trace for views {first} to {last}"
+    previous = None
+    for expected, line in enumerate(lines, first):
+        view, _, owned, *values = line.split()
+        if int(view) != expected:
+            return f"expected camera view {expected}, got {view}"
+        eye = tuple(map(float.fromhex, values[:3]))
+        if not int(owned) or not all(map(math.isfinite, eye)):
+            return f"view {view}: missing a finite play-camera eye"
+        if previous is not None:
+            delta = math.dist(eye, previous)
+            if delta > limit:
+                return f"view {view}: eye moved {delta:.1f} units (limit {limit})"
+        previous = eye
+    return None
+
+
 def play_steps(game, scenario, settings, shots, run, results):
     """plays the scenario's steps in the game, a row for each in results and their screenshots in shots; whether none
     failed. run carries what a step sees of those before it, from one scenario to the next in a session: "prev" the
@@ -2040,6 +2060,7 @@ def play_steps(game, scenario, settings, shots, run, results):
                 stream.seek(trace_offset)
                 lines = stream.readlines()
                 trace_offset = stream.tell()
+                prior_view = last_trace_view
                 if lines:
                     last_trace_view = lines[-1]
                 elif (state and prev and state["frame"] == prev["frame"] and last_trace_view and
@@ -2051,7 +2072,13 @@ def play_steps(game, scenario, settings, shots, run, results):
                     error = check_camera_wall(lines)
                     if error:
                         r["errors"].append(error)
-        elif step.get("camera_wall"):
+                if "camera_eye_step" in step:
+                    error = check_eye_steps(([prior_view] if prior_view else []) + lines, step["camera_eye_step"],
+                                            (prev or {}).get("boom", {}).get("view", 0),
+                                            (state or {}).get("boom", {}).get("view", 0))
+                    if error:
+                        r["errors"].append(error)
+        elif step.get("camera_wall") or "camera_eye_step" in step:
             r["errors"].append("missing per-view camera trace")
         if not state and not err and step.get("state", True):  # its expects would go unchecked
             r["errors"].append("no game state after the step" + (f": {len(step['expect'])} expects not checked"
