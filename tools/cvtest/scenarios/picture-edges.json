@@ -34,6 +34,7 @@
     {
       "press": "0:set=ambient_occlusion=1,0f:wait:90f",
       "shot": "occlusion-edges",
+      "stop_on_fail": false,
       "luma": {
         "right": [0.8984375, 0.25, 0.9, 0.75],
         "inside_right": [0.890625, 0.25, 0.89375, 0.75],
@@ -44,6 +45,15 @@
         "screen.luma.inside_right > 150 and screen.luma.inside_bottom > 150",
         "0.9 < screen.luma.right / screen.luma.inside_right < 1.1",
         "0.9 < screen.luma.bottom / screen.luma.inside_bottom < 1.1"
+      ]
+    },
+    {
+      "press": "0:set=ambient_occlusion=0,0:set=width=1001,0:set=height=481,0f:wait:90f",
+      "shot": "odd-window",
+      "picture_edges": [72, 0, 927, 481],
+      "expect": [
+        "window.w == 1001 and window.h == 481",
+        "0.06 < screen.picture_edges.bottom < 4"
       ]
     }
   ]

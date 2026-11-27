@@ -2410,7 +2410,7 @@ index c82ae36..6687f9b 100644
  
  }  // namespace gpu
 diff --git a/runtime/gpu/d3d12.cpp b/runtime/gpu/d3d12.cpp
-index fe65837..8829f42 100644
+index fe65837..c784be4 100644
 --- a/runtime/gpu/d3d12.cpp
 +++ b/runtime/gpu/d3d12.cpp
 @@ -15,25 +15,43 @@
@@ -6423,7 +6423,7 @@ index fe65837..8829f42 100644
      bound_rt_ = bound_ds_ = nullptr;
  }
  
-@@ -3132,119 +5963,3228 @@ void D3D12Backend::Copy(const Surface& src, const Surface& dst, uint32_t count,
+@@ -3132,119 +5963,3230 @@ void D3D12Backend::Copy(const Surface& src, const Surface& dst, uint32_t count,
          }
          return;
      }
@@ -6655,7 +6655,9 @@ index fe65837..8829f42 100644
 +    float w = float(bb_w_);
 +    float h = float(bb_h_);
 +    float vw = std::min(w, h * aspect);
-+    float vh = vw / aspect;
++    // Use the available height directly when it limits the picture. Dividing h * aspect back by
++    // aspect can exceed h by one ULP and floor the centred origin to -1 (e.g. 1001x481 at 16:9).
++    float vh = std::min(h, w / aspect);
 +    // whole pixels, so frame generation's inputs cover it exactly
 +    float x = std::floor((w - vw) / 2), y = std::floor((h - vh) / 2);
 +    return {x, y, std::round(vw), std::round(vh), 0, 1};
@@ -9736,7 +9738,7 @@ index fe65837..8829f42 100644
      ImGui::NewFrame();
      if (app::kGame.ui) app::kGame.ui(fps_);
      ImGui::Render();
-@@ -3253,19 +9193,308 @@ void D3D12Backend::RenderUi() {
+@@ -3253,19 +9195,308 @@ void D3D12Backend::RenderUi() {
      ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), cl_.Get());
  }
  
@@ -10046,7 +10048,7 @@ index fe65837..8829f42 100644
  void D3D12Backend::ReleaseOldTextures() {
      constexpr uint64_t kSweepEvery = 60;    // presents between sweeps
      constexpr size_t kTexturesKept = 2048;  // no sweep below this many
-@@ -3275,6 +9504,10 @@ void D3D12Backend::ReleaseOldTextures() {
+@@ -3275,6 +9506,10 @@ void D3D12Backend::ReleaseOldTextures() {
      for (auto it = textures_.begin(); it != textures_.end();) {
          if (it->second.frame + kIdleFrames < presents_) {
              CurrentFrame().garbage.push_back(it->second.res);
@@ -10057,7 +10059,7 @@ index fe65837..8829f42 100644
              it = textures_.erase(it);
          } else {
              ++it;
-@@ -3291,10 +9524,23 @@ void D3D12Backend::ResetFrame() {
+@@ -3291,10 +9526,23 @@ void D3D12Backend::ResetFrame() {
      }
      f.alloc->Reset();
      f.garbage.clear();
@@ -10081,7 +10083,7 @@ index fe65837..8829f42 100644
  }
  
  void D3D12Backend::CountFps() {
-@@ -3305,6 +9551,32 @@ void D3D12Backend::CountFps() {
+@@ -3305,6 +9553,32 @@ void D3D12Backend::CountFps() {
          fps_ = fps_n_ / el;
          fps_n_ = 0;
          fps_t_ = now;
@@ -10114,7 +10116,7 @@ index fe65837..8829f42 100644
      }
  }
  
-@@ -3312,17 +9584,45 @@ void LogPerf() {
+@@ -3312,17 +9586,45 @@ void LogPerf() {
      static PerfClock::time_point perf_start = PerfClock::now();
      static uint64_t perf_frames = 0;
      perf_frames++;
@@ -10164,7 +10166,7 @@ index fe65837..8829f42 100644
               "resource %.2f fence %.2f flush %.2f copy %.2f, next frame %.2f) | read-backs waited for: %.1f lock, "
               "%.1f NOOVERWRITE",
               g_perf_capture_ns.exchange(0) / n / 1e6, g_perf_wait_ns.exchange(0) / n / 1e6,
-@@ -3331,25 +9631,193 @@ void LogPerf() {
+@@ -3331,25 +9633,193 @@ void LogPerf() {
               g_perf_wait_kind_ns[3].exchange(0) / n / 1e6, g_perf_wait_kind_ns[4].exchange(0) / n / 1e6,
               g_perf_wait_kind_ns[5].exchange(0) / n / 1e6, g_perf_sync_block.exchange(0) / n,
               g_perf_sync_late.exchange(0) / n);
@@ -10363,7 +10365,7 @@ index fe65837..8829f42 100644
      }
      ResizeSwap();
      Target* t = EnsureTarget(front, false);
-@@ -3359,22 +9827,86 @@ void D3D12Backend::Present(const Surface& front) {
+@@ -3359,22 +9829,86 @@ void D3D12Backend::Present(const Surface& front) {
      Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
  
      uint32_t bi = swap_->GetCurrentBackBufferIndex();
@@ -10452,7 +10454,7 @@ index fe65837..8829f42 100644
      ApplySettings();
  }
  
-@@ -3386,13 +9918,54 @@ void D3D12Backend::WaitGpuFrame(uint64_t n) {
+@@ -3386,13 +9920,54 @@ void D3D12Backend::WaitGpuFrame(uint64_t n) {
  
  void D3D12Backend::ApplySettings() {
      if (texturedumper::Update()) ReleasePackTextures();
@@ -10509,7 +10511,7 @@ index fe65837..8829f42 100644
          if (ext_) ext_->Reset(*this);
          bound_rt_ = bound_ds_ = nullptr;
      }
-@@ -3400,6 +9973,7 @@ void D3D12Backend::ApplySettings() {
+@@ -3400,6 +9975,7 @@ void D3D12Backend::ApplySettings() {
  
  // the target resolved, then shrunk with o when it is not guest sized BGRA; res null on failure
  D3D12Backend::CopySource D3D12Backend::PrepareCopySource(Target& t, const ShrinkOptions& o) {
@@ -10517,7 +10519,7 @@ index fe65837..8829f42 100644
      Resolve(t);
      CopySource out{t.res.Get(), nullptr};
      if (t.w != t.gw || t.h != t.gh || t.fmt != kBgra) {
-@@ -3676,6 +10250,7 @@ void D3D12Backend::CapStep(const Surface& rt) {
+@@ -3676,6 +10252,7 @@ void D3D12Backend::CapStep(const Surface& rt) {
  }
  
  void D3D12Backend::Capture(Target& t, const char* tag, float mul) {
@@ -10525,7 +10527,7 @@ index fe65837..8829f42 100644
      if (!cap_) return;
      char name[32];
      snprintf(name, sizeof(name), "%04u_%s_%08X", cap_i_, tag, t.data);
-@@ -3689,6 +10264,19 @@ void D3D12Backend::SetGamma(const uint8_t* ramp) {
+@@ -3689,6 +10266,19 @@ void D3D12Backend::SetGamma(const uint8_t* ramp) {
  
  }  // namespace
  
