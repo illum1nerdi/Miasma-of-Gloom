@@ -1,6 +1,6 @@
 {
   "name": "menu-language",
-  "note": "The settings menu speaks the launcher's language (launcher_language, src/common/words.h; 1.15, playtest 2026-11-26), at the window's default size (960x540, menu-fit's): each page opened by its id, its tab's name and a heading in the language set (--set launcher_language=<code>), the English one gone, nothing wider than its place (menu_text_overflow), and the Game page's shot asked whether every letter is drawn and fits (Cyrillic, accents: the font's glyphs); then the launcher kept open changes the language and the menu, opened again, speaks German.",
+  "note": "The settings menu speaks the launcher's language (launcher_language, src/common/words.h; 1.15, playtest 2026-11-26), at the window's default size (960x540, menu-fit's): each page opened by its id, its tab's name and a heading in the language set (--set launcher_language=<code>), the English one gone, nothing wider than its place (menu_text_overflow), and the Game page's shot asked whether every letter is drawn (Cyrillic, accents: the font's glyphs; the fit is menu_text_overflow's); then the launcher kept open changes the language and the menu, opened again, speaks German.",
   "steps": [
     {
       "until": "ui.screen == 'title' and ui.title.live == 1",
@@ -69,10 +69,10 @@
         "screen.ask.answer == 'clean'"
       ],
       "ask": {
-        "question": "This is a game's settings menu, in a language other than English or in English. Look at every piece of text in the settings panel: is any letter drawn as an empty box, a question mark in place of a letter, or a blank, or does any text run past the panel's edge or over other text? The settings list scrolls: a row cut off at the bottom edge of that list, above the help box, continues when scrolled and does not count.",
+        "question": "This is a game's settings menu, in a language other than English or in English. Look at every letter of the text in the settings panel: is any letter drawn as an empty box, a question mark or a blank in place of a letter (a letter the font lacks)? Text cut off at the bottom of the scrolling list does not count, nor does how the text is laid out.",
         "choices": {
-          "clean": "every letter is drawn and every text fits",
-          "broken": "a letter is missing or replaced, or a text overflows"
+          "clean": "every letter is drawn",
+          "broken": "a letter is missing or replaced"
         }
       }
     },
