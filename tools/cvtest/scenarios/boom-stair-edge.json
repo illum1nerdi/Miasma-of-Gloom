@@ -4,7 +4,7 @@
   "env": {
     "XBE_VIRTUAL_PAD": "1"
   },
-  "note": "Turn back over the open side of the 3.22 steps from their lower landing. A carried slope used to lift a clear lens more than 100 units at this heading.",
+  "note": "Turn back over the open side of the 3.22 steps from their lower landing. A carried slope used to lift a clear lens by about 69 units at the sampled heading and up to 111 units during the turn.",
   "steps": [
     {
       "press": "0:warp=3.22,0f:wait:45f"
