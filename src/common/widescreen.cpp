@@ -335,6 +335,9 @@ struct Span {
     bool Empty() const { return lo > hi; }
 };
 
+// TexInfo reserves its two low bits for the port. Only the final copy needs this shader variant.
+constexpr uint8_t kFrameCopy = 1;
+
 class Hooks : public gpu::ShaderHooks {
 public:
     // ext.z: a vertex on the console frame's left or right edge goes out to the screen's instead
@@ -356,7 +359,7 @@ public:
     // edge, and that last column showed the frame under the pass, the same picture a pixel lower: a row that reaches
     // the edge (the status page's bars) had its last pixels stepped down. A corner that lands within a pixel and a
     // half of the screen's right or bottom edge goes to the edge, its texture coordinates (stage 0's, in texels) on by
-    // as many texels, so the pass stays pixel for pixel and its copy's last column and row are read again there
+    // as many texels. TargetUv brings the samples inside the copy at those edges
     // (ext2.z, ext2.w: half the console frame's width and height, a clip unit in pixels)
     // ext.x and ext.y otherwise scale across and down, ext.w and ext2.x then move across and down, in clip space (the
     // frame pass placed pixel for pixel: Placement)
@@ -387,6 +390,12 @@ public:
                "        if (short_x > 0 && short_x < 1.5) { o.pos.x = o.pos.w; oT0.x += short_x; }\n"
                "        if (short_y > 0 && short_y < 1.5) { o.pos.y = -o.pos.w; oT0.y += short_y; }\n"
                "    }\n";
+    }
+    // Placement moves the copy a guest pixel left and up. Over the last two guest pixels, let that
+    // offset fall back to zero so the sampler reaches the last texel without running past it.
+    std::string TargetUv(const gpu::TexInfo& t, int stage, const std::string& uv) const override {
+        if (stage != 0 || !(t.flags & kFrameCopy)) return uv;
+        return "(ext.z > 5.5 ? min((" + uv + "), 0.5 * ((" + uv + ") + 1 - rcp(texsize[0].xy))) : (" + uv + "))";
     }
     // ext2.y, bits: 1, only the texture's own columns are drawn (stage 0's, in texels: a linear texture), not its edge
     // ones repeated past them (the European release's intro movie, squeezed). 2, a movie's frame, its colour doubled,
@@ -603,7 +612,9 @@ public:
     void Sample(uint32_t, bool, int stage, uint64_t&, float&, bool&) override { stage_ = stage; }
     bool GuestPicture(const gpu::TextureDesc& d) override { return MoviesGuestPicture(d); }
 
-    void Sampled(const gpu::TextureDesc& d, const gpu::Target* t, uint8_t, gpu::TexInfo&) override {
+    void Sampled(const gpu::TextureDesc& d, const gpu::Target* t, uint8_t, gpu::TexInfo& info) override {
+        if (stage_ == 0 && back_buffer_ && d_.frame && t && !t->cpu && d.width == guest_w_ && d.height == guest_h_)
+            info.flags |= kFrameCopy;
         if (!t) TexturePackDrawn(d.data, d_.world);
         if (stage_ >= 0 && stage_ < 4) d_.stages[stage_] = {t, d.linear, float(d.width)};
         stage_ = -1;

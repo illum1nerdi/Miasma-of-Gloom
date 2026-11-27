@@ -2410,7 +2410,7 @@ index c82ae36..6687f9b 100644
  
  }  // namespace gpu
 diff --git a/runtime/gpu/d3d12.cpp b/runtime/gpu/d3d12.cpp
-index fe65837..f3a5744 100644
+index fe65837..8829f42 100644
 --- a/runtime/gpu/d3d12.cpp
 +++ b/runtime/gpu/d3d12.cpp
 @@ -15,25 +15,43 @@
@@ -6423,7 +6423,7 @@ index fe65837..f3a5744 100644
      bound_rt_ = bound_ds_ = nullptr;
  }
  
-@@ -3132,119 +5963,3226 @@ void D3D12Backend::Copy(const Surface& src, const Surface& dst, uint32_t count,
+@@ -3132,119 +5963,3228 @@ void D3D12Backend::Copy(const Surface& src, const Surface& dst, uint32_t count,
          }
          return;
      }
@@ -6864,7 +6864,7 @@ index fe65837..f3a5744 100644
 +    o.uv = t;
 +    return o;
 +}
-+float Depth(float2 uv) { return depth.SampleLevel(ps, uv * part.xy, 0); }
++float Depth(float2 uv) { return depth.SampleLevel(ps, clamp(uv, 0.5 * part.zw, 1 - 0.5 * part.zw) * part.xy, 0); }
 +// the buffer holds a + b / z: 1 / z runs straight from 1 / cam.x at 0 to 1 / cam.y at 1
 +float ViewZ(float d) { return cam.x * cam.y / (d * cam.x + (1 - d) * cam.y); }
 +float3 ViewPos(float2 uv, float d) {
@@ -6919,7 +6919,9 @@ index fe65837..f3a5744 100644
 +    [loop] for (int y = -reach; y <= reach; y++) {
 +        [loop] for (int x = -reach; x <= reach; x++) {
 +            float2 su = i.uv + float2(x, y) * fr.zw;
-+            float a = aot.SampleLevel(ls, saturate(su) * aop.xy, 0);
++            // The AO pass may occupy just the top-left of this texture. Both linear taps must be inside it.
++            float2 auv = clamp(su, 0.5 * fr.zw, 1 - 0.5 * fr.zw);
++            float a = aot.SampleLevel(ls, auv * aop.xy, 0);
 +            float w = exp(-abs(ViewZ(Depth(saturate(su))) - zc) / (0.05 * zc));
 +            sum += a * w;
 +            wsum += w;
@@ -9734,7 +9736,7 @@ index fe65837..f3a5744 100644
      ImGui::NewFrame();
      if (app::kGame.ui) app::kGame.ui(fps_);
      ImGui::Render();
-@@ -3253,19 +9191,308 @@ void D3D12Backend::RenderUi() {
+@@ -3253,19 +9193,308 @@ void D3D12Backend::RenderUi() {
      ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), cl_.Get());
  }
  
@@ -10044,7 +10046,7 @@ index fe65837..f3a5744 100644
  void D3D12Backend::ReleaseOldTextures() {
      constexpr uint64_t kSweepEvery = 60;    // presents between sweeps
      constexpr size_t kTexturesKept = 2048;  // no sweep below this many
-@@ -3275,6 +9502,10 @@ void D3D12Backend::ReleaseOldTextures() {
+@@ -3275,6 +9504,10 @@ void D3D12Backend::ReleaseOldTextures() {
      for (auto it = textures_.begin(); it != textures_.end();) {
          if (it->second.frame + kIdleFrames < presents_) {
              CurrentFrame().garbage.push_back(it->second.res);
@@ -10055,7 +10057,7 @@ index fe65837..f3a5744 100644
              it = textures_.erase(it);
          } else {
              ++it;
-@@ -3291,10 +9522,23 @@ void D3D12Backend::ResetFrame() {
+@@ -3291,10 +9524,23 @@ void D3D12Backend::ResetFrame() {
      }
      f.alloc->Reset();
      f.garbage.clear();
@@ -10079,7 +10081,7 @@ index fe65837..f3a5744 100644
  }
  
  void D3D12Backend::CountFps() {
-@@ -3305,6 +9549,32 @@ void D3D12Backend::CountFps() {
+@@ -3305,6 +9551,32 @@ void D3D12Backend::CountFps() {
          fps_ = fps_n_ / el;
          fps_n_ = 0;
          fps_t_ = now;
@@ -10112,7 +10114,7 @@ index fe65837..f3a5744 100644
      }
  }
  
-@@ -3312,17 +9582,45 @@ void LogPerf() {
+@@ -3312,17 +9584,45 @@ void LogPerf() {
      static PerfClock::time_point perf_start = PerfClock::now();
      static uint64_t perf_frames = 0;
      perf_frames++;
@@ -10162,7 +10164,7 @@ index fe65837..f3a5744 100644
               "resource %.2f fence %.2f flush %.2f copy %.2f, next frame %.2f) | read-backs waited for: %.1f lock, "
               "%.1f NOOVERWRITE",
               g_perf_capture_ns.exchange(0) / n / 1e6, g_perf_wait_ns.exchange(0) / n / 1e6,
-@@ -3331,25 +9629,193 @@ void LogPerf() {
+@@ -3331,25 +9631,193 @@ void LogPerf() {
               g_perf_wait_kind_ns[3].exchange(0) / n / 1e6, g_perf_wait_kind_ns[4].exchange(0) / n / 1e6,
               g_perf_wait_kind_ns[5].exchange(0) / n / 1e6, g_perf_sync_block.exchange(0) / n,
               g_perf_sync_late.exchange(0) / n);
@@ -10361,7 +10363,7 @@ index fe65837..f3a5744 100644
      }
      ResizeSwap();
      Target* t = EnsureTarget(front, false);
-@@ -3359,22 +9825,86 @@ void D3D12Backend::Present(const Surface& front) {
+@@ -3359,22 +9827,86 @@ void D3D12Backend::Present(const Surface& front) {
      Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
  
      uint32_t bi = swap_->GetCurrentBackBufferIndex();
@@ -10450,7 +10452,7 @@ index fe65837..f3a5744 100644
      ApplySettings();
  }
  
-@@ -3386,13 +9916,54 @@ void D3D12Backend::WaitGpuFrame(uint64_t n) {
+@@ -3386,13 +9918,54 @@ void D3D12Backend::WaitGpuFrame(uint64_t n) {
  
  void D3D12Backend::ApplySettings() {
      if (texturedumper::Update()) ReleasePackTextures();
@@ -10507,7 +10509,7 @@ index fe65837..f3a5744 100644
          if (ext_) ext_->Reset(*this);
          bound_rt_ = bound_ds_ = nullptr;
      }
-@@ -3400,6 +9971,7 @@ void D3D12Backend::ApplySettings() {
+@@ -3400,6 +9973,7 @@ void D3D12Backend::ApplySettings() {
  
  // the target resolved, then shrunk with o when it is not guest sized BGRA; res null on failure
  D3D12Backend::CopySource D3D12Backend::PrepareCopySource(Target& t, const ShrinkOptions& o) {
@@ -10515,7 +10517,7 @@ index fe65837..f3a5744 100644
      Resolve(t);
      CopySource out{t.res.Get(), nullptr};
      if (t.w != t.gw || t.h != t.gh || t.fmt != kBgra) {
-@@ -3676,6 +10248,7 @@ void D3D12Backend::CapStep(const Surface& rt) {
+@@ -3676,6 +10250,7 @@ void D3D12Backend::CapStep(const Surface& rt) {
  }
  
  void D3D12Backend::Capture(Target& t, const char* tag, float mul) {
@@ -10523,7 +10525,7 @@ index fe65837..f3a5744 100644
      if (!cap_) return;
      char name[32];
      snprintf(name, sizeof(name), "%04u_%s_%08X", cap_i_, tag, t.data);
-@@ -3689,6 +10262,19 @@ void D3D12Backend::SetGamma(const uint8_t* ramp) {
+@@ -3689,6 +10264,19 @@ void D3D12Backend::SetGamma(const uint8_t* ramp) {
  
  }  // namespace
  
@@ -16315,7 +16317,7 @@ index 0000000..94b3b9f
 +    return o2;
 +}
 diff --git a/runtime/gpu/shaders.cpp b/runtime/gpu/shaders.cpp
-index 6d263d6..3c29fa6 100644
+index 6d263d6..e98e521 100644
 --- a/runtime/gpu/shaders.cpp
 +++ b/runtime/gpu/shaders.cpp
 @@ -32,8 +32,13 @@ struct VOut {
@@ -16470,7 +16472,7 @@ index 6d263d6..3c29fa6 100644
  const char* kVsPrologue = R"(
      int a0 = 0;
      // precise: EQUAL depth passes need bit exact positions
-@@ -381,15 +437,29 @@ std::string DotInput(uint32_t map, uint32_t src) {
+@@ -381,13 +437,27 @@ std::string DotInput(uint32_t map, uint32_t src) {
  
  // stage i's coordinates as the title wrote them, over 0..1. The console draws half a pixel right and down of the
  // host unless a program writes positions raw: a render target is read where the console's offset puts it
@@ -16484,11 +16486,12 @@ index 6d263d6..3c29fa6 100644
      n += F(" + texsize[%d].zw", i);
      if (!(t.flags & kTexTarget)) return n;
 -    std::string step = "ddx(" + n + ") + ddy(" + n + ")";
+-    return n + F(" + rtshift[%d] * (", i) + step + ")";
 +    std::string step = t.aspect ? F("ddx(%s) * %.3f + ddy(%s)", n.c_str(), t.aspect / 1000.0, n.c_str())
 +                                : "ddx(" + n + ") + ddy(" + n + ")";
-     return n + F(" + rtshift[%d] * (", i) + step + ")";
- }
- 
++    return Hooks().TargetUv(t, i, n + F(" + rtshift[%d] * (", i) + step + ")");
++}
++
 +std::string MaterialUv(const PixelKey& k, int i);
 +
 +// the material stage's fetch: its coordinates (muv) and their steps across a pixel, then moved by parallax (puv), which
@@ -16497,11 +16500,9 @@ index 6d263d6..3c29fa6 100644
 +    return F("float2 muv = %s;\nfloat2 mdx = ddx(muv), mdy = ddy(muv);\nfloat2 puv = parallax(muv, mdx, mdy, i.pos, smp%d);\n"
 +             "float4 t%d = tex%d.SampleGrad(smp%d, puv, mdx, mdy);\n",
 +             uv.c_str(), i, i, i, i);
-+}
-+
+ }
+ 
  // texture shader stage i, per its mode
- std::string TexFetch(const PixelKey& k, int i) {
-     uint32_t mode = (k.tex_modes >> (i * 5)) & 0x1F;
 @@ -411,8 +481,9 @@ std::string TexFetch(const PixelKey& k, int i) {
          std::string c = Hooks().Cube(t, i, dir);
          return c.empty() ? F("tex%d.Sample(smp%d, %s)", i, i, dir.c_str()) : c;
@@ -16915,7 +16916,7 @@ index 6d263d6..3c29fa6 100644
      return k.quad ? QuadHlsl(std::move(s)) : s;
  }
 diff --git a/runtime/gpu/shaders.h b/runtime/gpu/shaders.h
-index 08d9bff..fa43161 100644
+index 08d9bff..5085c55 100644
 --- a/runtime/gpu/shaders.h
 +++ b/runtime/gpu/shaders.h
 @@ -15,6 +15,9 @@ struct TexInfo {
@@ -16962,7 +16963,15 @@ index 08d9bff..fa43161 100644
  // a screen quad's vertex or pixel shader: texture coordinates as the quad was drawn, before its far edges were pulled out
  std::string QuadHlsl(std::string s);
  // depth stored reversed (1 at the near clip, 0 at the far one) from DrawConstants::zparams, for a vertex shader
-@@ -78,6 +94,8 @@ struct ShaderHooks {
+@@ -72,12 +88,16 @@ struct ShaderHooks {
+     virtual std::string Shadow() const;
+     // what spreadtap scales a render target's colour by
+     virtual std::string ReadScale(const TexInfo&) const { return "1"; }
++    // a render target's normalized sampling coordinates, after the console pixel-centre correction
++    virtual std::string TargetUv(const TexInfo&, int, const std::string& uv) const { return uv; }
+     // a cube sampled along dir at stage i, empty for a plain sample
+     virtual std::string Cube(const TexInfo&, int, const std::string&) const { return {}; }
+     // after stage i's fetch
      virtual std::string Fetched(const TexInfo&, int) const { return {}; }
      // outc to the target, after the alpha test
      virtual std::string Output() const;
@@ -16971,7 +16980,7 @@ index 08d9bff..fa43161 100644
  };
  inline const ShaderHooks* g_shader_hooks = nullptr;
  inline bool g_reversed_depth = false;  // the renderer stores depth reversed: shadow compares turn r with it
-@@ -94,7 +112,7 @@ struct DrawConstants {
+@@ -94,7 +114,7 @@ struct DrawConstants {
      float bump[4][4];   // 00 01 10 11
      float bumpl[4][4];  // scale offset
      float wvp[16];      // fixed function
@@ -16980,7 +16989,7 @@ index 08d9bff..fa43161 100644
      float spread[4][4]; // kTexWide: tap step in uv, taps per axis
      // fixed function, lit in view space
      float wv[16];
-@@ -103,8 +121,18 @@ struct DrawConstants {
+@@ -103,8 +123,18 @@ struct DrawConstants {
      float mat[5][4];     // material diffuse, ambient, specular, emissive, power
      float amb[4];        // D3DRS_AMBIENT
      float lt[8][7][4];   // per light: diffuse, specular, ambient, position range, direction falloff, attenuation, cos theta/2 phi/2

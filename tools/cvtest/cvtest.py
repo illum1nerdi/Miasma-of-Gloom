@@ -124,6 +124,8 @@ and may have
                                           shift (the rows its profile lies best moved by, None for a flat column),
                                           contrast (its brightness spread over the inner one's: 0 black or flat) and
                                           diff (their mean difference); None under 64 pixels
+  "picture_edges": [x0,y0,x1,y1]          outer adjacent-column or row RGB difference relative to its 12 inner neighbours,
+                                          on each side of the picture in pixels (x1, y1 exclusive), middle half only
   "samples": {"n": 5, "every": 2, "register": [x0, y0, x1, y1], "ref": "<shot>", "search": 0.008}   opt-in: the
                                           step's picture and n - 1 more, each after "0f:wait:<every>f" (or "play":
                                           the entries played between frames, a camera turned a little), each a frame
@@ -561,6 +563,32 @@ def edges(w, h, bgra, box):
             total += abs(row[x + 1] - row[x]) + abs(below[x] - row[x])
             count += 2
     return round(total / count / 1000, 2)
+
+
+def picture_edges(w, h, bgra, box):
+    """Outer adjacent-line RGB difference divided by the median of the next 12, in the middle half of each edge."""
+    left, top, right, bottom = box  # exclusive right and bottom, after the bars
+    if not (0 <= left < right <= w and 0 <= top < bottom <= h and min(right - left, bottom - top) >= 16):
+        return {}
+    width, height = right - left, bottom - top
+    rows = range(top + height // 4, bottom - height // 4)
+    cols = range(left + width // 4, right - width // 4)
+
+    def ratio(starts, stride):
+        diffs = []
+        for i in range(13):
+            diff = 0
+            for start in starts:
+                a = start + i * stride
+                diff += sum(abs(bgra[a + c] - bgra[a + stride + c]) for c in range(3))
+            diffs.append(diff)
+        reference = median(diffs[1:])
+        return round(diffs[0] / reference, 3) if reference else None
+
+    return {"left": ratio([(y * w + left) * 4 for y in rows], 4),
+            "right": ratio([(y * w + right - 1) * 4 for y in rows], -4),
+            "top": ratio([(top * w + x) * 4 for x in cols], 4 * w),
+            "bottom": ratio([((bottom - 1) * w + x) * 4 for x in cols], -4 * w)}
 
 
 def luma(w, h, bgra, box):
@@ -1971,6 +1999,8 @@ def play_steps(game, scenario, settings, shots, run, results):
                     pictures[step["shot"]] = img
                 if step.get("bars"):
                     screen["bars"] = {k: bars(pictures, spec) for k, spec in step["bars"].items()}
+                if step.get("picture_edges"):
+                    screen["picture_edges"] = picture_edges(*img, step["picture_edges"])
                 if step.get("column"):
                     screen["column"] = {k: column(*img, spec) for k, spec in step["column"].items()}
                 if step.get("samples"):  # more frames, each measured, the step's own values their medians

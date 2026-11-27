@@ -271,6 +271,7 @@ AREAS_BY_SCENARIO = {
     "boom-fade": ("camera",), "sprint": ("input-pad",), "sprint-stays": ("input-pad",),
     "sprint-keys": ("input-keys-mouse",), "speed": ("speed", "input-pad", "hud"),
     "speed-keys": ("speed", "input-keys-mouse"), "speed-door": ("speed",), "door-arrows": ("view",),
+    "picture-edges": ("widescreen", "shadows", "render-aa-upscale"),
     "pillar-wide": ("widescreen", "view"), "settings-migrate": ("settings-file",),
     "settings-current": ("settings-file",), "translation": ("translation", "audio", "movies"),
     "translation-nodub": ("translation", "audio", "movies"), "translation-eu": ("translation", "language"),
@@ -674,6 +675,8 @@ def tests():
                  needs=["translation"], env=folder_env("translation", "CV_MODS")),
         *(scenario("widescreen", *eu, "--set", f"game_language={language}", test=f"widescreen-eu-{code}", needs=["eu"])
           for code, language in (("de", 3), ("fr", 4), ("es", 5), ("it", 6))),
+        scenario("picture-edges"),
+        scenario("picture-edges", *eu, test="picture-edges-eu", needs=["eu"]),
         # 1.14.1: the status page's bars run off a wide screen's right edge, the menu's columns in the middle and out
         # (switched while playing), at 960x540 and 1920x1080, each its own step; the screen's last physical column in
         # step with the rows it ends (the USA release's frame pass alone left it to the frame under it). (pause-bars-spread,
