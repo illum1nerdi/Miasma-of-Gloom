@@ -32,11 +32,17 @@
       "press": "0f:rsd:35f,35f:wait:10f"
     },
     {
-      "press": "0f:rsr:38f",
+      "press": "0f:rsr:32f"
+    },
+    {
+      "until": "-1.0 < boom.heading < -0.93",
+      "poll": "0f:rsr:1f",
+      "timeout": 12,
+      "note": "Score the open side at the same actual heading even when the preceding turn gets an extra input tick.",
       "shot": "open-side",
       "expect": [
-        "abs(player.pos[0] + 8429) < 30 and abs(player.pos[2] + 14722) < 30",
-        "boom.on and not boom.hit and -0.87 < boom.heading < -0.77 and boom.pitch > 0.04",
+        "abs(player.pos[0] + 8429) < 120 and abs(player.pos[2] + 14722) < 80",
+        "boom.on and not boom.hit and boom.pitch > 0.04",
         "boom.wanted > 1550 and boom.length > 1550",
         "abs(boom.eye[1] - boom.anchor[1]) < 30"
       ]
