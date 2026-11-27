@@ -1,0 +1,45 @@
+{
+  "name": "boom-stair-edge",
+  "after": "newgame.json",
+  "env": {
+    "XBE_VIRTUAL_PAD": "1"
+  },
+  "note": "Turn back over the open side of the 3.22 steps from their lower landing. A carried slope used to lift a clear lens more than 100 units at this heading.",
+  "steps": [
+    {
+      "press": "0:warp=3.22,0f:wait:45f"
+    },
+    {
+      "until": "map == 3 and room == 22 and player.active and not loading and not cutscene",
+      "timeout": 40
+    },
+    {
+      "press": "0:set=new_camera=true,0:set=mouse_camera=true,0:set=fov=100,0:set=widescreen=true,0f:wait:100f"
+    },
+    {
+      "press": "0f:lsu:68f"
+    },
+    {
+      "press": "0f:lsr:52f"
+    },
+    {
+      "press": "0f:rsr:360f"
+    },
+    {
+      "press": "0f:lsl:65f"
+    },
+    {
+      "press": "0f:rsd:35f,35f:wait:10f"
+    },
+    {
+      "press": "0f:rsr:38f",
+      "shot": "open-side",
+      "expect": [
+        "abs(player.pos[0] + 8429) < 30 and abs(player.pos[2] + 14722) < 30",
+        "boom.on and not boom.hit and -0.87 < boom.heading < -0.77 and boom.pitch > 0.04",
+        "boom.wanted > 1550 and boom.length > 1550",
+        "abs(boom.eye[1] - boom.anchor[1]) < 30"
+      ]
+    }
+  ]
+}

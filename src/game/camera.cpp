@@ -74,6 +74,7 @@ constexpr float kShoulderRideHeight = -600.f;
 constexpr uint32_t kCrammed = 0x2B0;
 constexpr uint32_t kSceneBits = 0x20000 | 0x8000;  // a story scene, a room change loading (telemetry.cpp)
 constexpr uint32_t kWalls = 0xF000000;              // the segment test's mask, the camera's own
+constexpr uint32_t kFloor = 0x01000000;
 
 // The stick's turn eased with a time constant of 75 ms, the game's 20% a frame (1 - exp(-1/60 / 0.075)
 // is 0.199): a sixtieth of a second each frame the game plays
@@ -201,13 +202,13 @@ struct Segment {
         g_boom.query_us += std::chrono::duration<double, std::micro>(
             std::chrono::steady_clock::now() - start).count();
     }
-    bool Overlap(const Vec& center, float radius) {
+    bool Overlap(const Vec& center, float radius, uint32_t mask) {
         uint32_t at = (ctx.esp - 176) & ~15u;
         PutVec(base, at + 16, center);
         Put(base, at + 28, 1.0f);
         ++casts;
         return Call(ctx, base, CV_ORIGINAL(CV_CAMERA_SPHERE),
-                    {at, at + 16, std::bit_cast<uint32_t>(radius), kWalls}) != 0;
+                    {at, at + 16, std::bit_cast<uint32_t>(radius), mask}) != 0;
     }
     bool Hit(const Vec& from, const Vec& to, Vec& out, uint32_t mask = kWalls) {
         uint32_t at = (ctx.esp - 176) & ~15u;  // out, from, to: 16 bytes each, w 1
@@ -231,9 +232,8 @@ bool PlayerFloor(Segment& seg, const Vec& feet, const Vec& head, float near_z, V
     float grade = std::hypot(correction.x, correction.z) / correction.y;
     ramp = near_z * grade > 2.f;
     if (!ramp) return true;
-    constexpr uint32_t floor_mask = 0x01000000;
     Vec floor_hit;
-    return grade <= 0.5f && seg.Hit(feet, head, floor_hit, floor_mask) && Length(floor_hit - correction) < 1.f;
+    return grade <= 0.5f && seg.Hit(feet, head, floor_hit, kFloor) && Length(floor_hit - correction) < 1.f;
 }
 
 // Test the complete footprint at this candidate distance. The sphere supplies normal
@@ -241,20 +241,20 @@ bool PlayerFloor(Segment& seg, const Vec& feet, const Vec& head, float near_z, V
 struct Lens {
     Vec near_center, right, up;
     float eye_radius;
-    bool Clear(Segment& seg, const Vec& from, const Vec& eye) const {
+    bool Clear(Segment& seg, const Vec& from, const Vec& eye, uint32_t mask = kWalls) const {
         Vec correction;
-        if (seg.Hit(from, eye, correction) || seg.Overlap(eye, eye_radius)) return false;
+        if (seg.Hit(from, eye, correction, mask) || seg.Overlap(eye, eye_radius, mask)) return false;
         Vec center = eye + near_center;
         for (float x : {-1.f, 1.f})
             for (float y : {-1.f, 1.f}) {
                 Vec corner = center + right*x + up*y;
-                if (seg.Hit(from, corner, correction) || seg.Overlap(corner, 6.f)) return false;
+                if (seg.Hit(from, corner, correction, mask) || seg.Overlap(corner, 6.f, mask)) return false;
             }
         return true;
     }
 };
 
-void ClearFloor(Vec& goal, const Vec& point, const Vec& plane, const Lens& lens, const Vec& target,
+void ClearFloor(Segment& seg, const Vec& from, Vec& goal, const Vec& point, const Vec& plane, const Lens& lens, const Vec& target,
                 float wanted, float heading, bool sloping) {
     float scale = Length(plane);
     float plane_at_eye = point.y - plane.x * (goal.x - point.x) - plane.z * (goal.z - point.z);
@@ -262,14 +262,32 @@ void ClearFloor(Vec& goal, const Vec& point, const Vec& plane, const Lens& lens,
         std::fabs(Dot(lens.right, plane)) + std::fabs(Dot(lens.up, plane)) + 6.f * scale);
     float highest_y = plane_at_eye - clearance - 2.f * scale;
     if (goal.y <= highest_y) return;
-    goal.y = highest_y;
-    // Raising the eye over an uphill ramp must not stretch the spring.
-    float dy = goal.y - target.y;
-    if (sloping && std::fabs(dy) < wanted) {
-        float reach = std::sqrt(wanted * wanted - dy * dy);
-        goal.x = target.x + std::sin(heading) * reach;
-        goal.z = target.z + std::cos(heading) * reach;
+    if (!sloping) {
+        goal.y = highest_y;
+        return;
     }
+    // The ramp's plane extends past its edges. Its predicted lift is only an
+    // upper bound: test the real floor along the complete lens and sight lines.
+    if (lens.Clear(seg, from, goal, kFloor)) return;
+    auto at_height = [&](float y) {
+        Vec eye{goal.x, y, goal.z};
+        float dy = y - target.y;
+        if (std::fabs(dy) < wanted) {
+            float reach = std::sqrt(wanted * wanted - dy * dy);
+            eye.x = target.x + std::sin(heading) * reach;
+            eye.z = target.z + std::cos(heading) * reach;
+        }
+        return eye;
+    };
+    Vec clear = at_height(highest_y);
+    if (!lens.Clear(seg, from, clear, kFloor)) return;
+    float blocked = goal.y;
+    for (int i = 0; i < 7 && blocked - clear.y > 2.f; ++i) {
+        Vec trial = at_height((blocked + clear.y) * 0.5f);
+        if (lens.Clear(seg, from, trial, kFloor)) clear = trial;
+        else blocked = trial.y;
+    }
+    goal = clear;
 }
 
 bool StackReady(const X86Context& ctx, const uint8_t* base) {
@@ -396,7 +414,7 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
             lens.Clear(seg, above, above)) {
             from = above;
             Vec point{from.x, face_y, from.z};
-            ClearFloor(goal, point, plane, lens, target, wanted, h, ramp);
+            ClearFloor(seg, from, goal, point, plane, lens, target, wanted, h, ramp);
             if (ramp) {
                 b.ramp_point = point;
                 b.ramp_normal = plane;
@@ -410,7 +428,7 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
         if (std::hypot(foot.x, foot.z) > wanted) {
             b.ramp_normal = {};
         } else if (foot.x * eye.x + foot.z * eye.z < 0.f) {
-            ClearFloor(goal, b.ramp_point, b.ramp_normal, lens, target, wanted, h, true);
+            ClearFloor(seg, from, goal, b.ramp_point, b.ramp_normal, lens, target, wanted, h, true);
         }
     }
     Vec span = goal - from;

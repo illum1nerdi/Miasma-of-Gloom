@@ -1,0 +1,36 @@
+{
+  "name": "boom-ramp-entry",
+  "after": "newgame.json",
+  "env": {
+    "XBE_VIRTUAL_PAD": "1",
+    "CV_BOOM_TRACE": "1"
+  },
+  "steps": [
+    {
+      "press": "0:warp=5.21,0f:wait:45f"
+    },
+    {
+      "until": "map == 5 and room == 21 and player.active and not loading and not cutscene",
+      "timeout": 40
+    },
+    {
+      "press": "0:set=new_camera=true,0:set=fov=100,0:set=widescreen=true,0f:wait:100f"
+    },
+    {
+      "press": "0f:lsu:140f",
+      "camera_eye_step": 45,
+      "shot": "downhill",
+      "expect": [
+        "player.pos[1] > 4300 and boom.on"
+      ]
+    },
+    {
+      "press": "0f:lsd:130f",
+      "camera_eye_step": 45,
+      "shot": "back",
+      "expect": [
+        "player.pos[1] < 3950 and boom.on"
+      ]
+    }
+  ]
+}
