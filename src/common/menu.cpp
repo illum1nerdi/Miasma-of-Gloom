@@ -93,7 +93,7 @@ extern bool g_title_combo;          // keyboard.cpp: Back and Start held go back
 extern bool g_mouse_camera;         // keyboard.cpp: the mouse turns the camera, its buttons press
 extern uint32_t g_mouse_sensitivity;  // keyboard.cpp: percent of its turn at first
 extern bool g_new_camera;          // game/camera.cpp: the experimental play camera
-extern uint32_t g_mouse_smoothing;  // game/camera.cpp: the mouse's turn eased, 1.5 ms a percent
+extern uint32_t g_mouse_smoothing;  // game/camera.cpp: the mouse turn's smoothing, 0 to 100
 extern bool g_texture_pack;         // texpack.cpp: an HD texture pack's pictures drawn
 bool ViewFov(double& game, double& drawn);  // game/view.cpp: the field of view in degrees, the game's and as drawn
 extern std::atomic<bool> g_wide_trace_frame;  // widescreen.cpp: log the next frame's draws
