@@ -1,0 +1,19 @@
+{
+  "name": "boom-cave-slope",
+  "after": "newgame.json",
+  "env": {
+    "XBE_VIRTUAL_PAD": "1"
+  },
+  "note": "Return uphill in the 5.21 cave. Hector climbs more than 250 units while the unobstructed eye stays clear of his body.",
+  "steps": [
+    {"press": "0:warp=5.21,0f:wait:45f"},
+    {"until": "map == 5 and room == 21 and player.active and not cutscene and not loading", "timeout": 35},
+    {"press": "0:set=new_camera=true,0:set=mouse_camera=true,0:set=mouse_sensitivity=25,0:set=mouse_smoothing=30,0:set=fov=100,0:set=widescreen=true,0:set=ps2_stick=true,0:set=button_layout=1,0:set=speed_up=2,0:set=sprint_stays=true,0:set=sprint=200,0f:wait:120f"},
+    {"press": "0f:lsu:140f,4f:l3:4f",
+     "expect": ["sprint.active", "player.pos[1] > 4800"]},
+    {"press": "0f:wait:100f"},
+    {"press": "0f:lsd:30f"},
+    {"press": "0f:lsd:40f", "shot": "uphill",
+     "expect": ["prev.player.pos[1] - player.pos[1] > 250", "boom.on and not boom.hit", "boom.length > 1000", "abs(boom.length - boom.wanted) < 3"]}
+  ]
+}

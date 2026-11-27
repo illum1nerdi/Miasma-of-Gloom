@@ -75,11 +75,9 @@ constexpr uint32_t kCrammed = 0x2B0;
 constexpr uint32_t kSceneBits = 0x20000 | 0x8000;  // a story scene, a room change loading (telemetry.cpp)
 constexpr uint32_t kWalls = 0xF000000;              // the segment test's mask, the camera's own
 
-// The anchor and the stick's turn eased with a time constant of 75 ms, the game's 20% a frame (1 - exp(-1/60 / 0.075)
+// The stick's turn eased with a time constant of 75 ms, the game's 20% a frame (1 - exp(-1/60 / 0.075)
 // is 0.199): a sixtieth of a second each frame the game plays
-constexpr float kFrame = 1.0f / 60.0f, kAnchorTime = 0.075f, kStickTime = 0.075f;
-// past this the anchor is not eased but put on Hector's point: a warp, a door's other side
-constexpr float kAnchorJump = 400.0f;
+constexpr float kFrame = 1.0f / 60.0f, kStickTime = 0.075f;
 constexpr float kGap = 24.0f;
 // the camera's point further off Hector than this across the floor (a scripted point, a bone of his in some states):
 // the boom is tested from the point itself
@@ -151,7 +149,6 @@ struct Boom {
 
     uint32_t cam = 0;
     float wanted = 0;       // the boom's length the game wants, at the update's first collision pass
-    Vec anchor;
     Vec at;                 // the position put at +0x210 by the hook
 
     float heading = 0, pitch = 0;          // the wanted angles as last taken
@@ -313,10 +310,6 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     b.pitch = rise_now;
     float h = Wrap(heading - b.lag_h - b.mouse_h), p = std::clamp(rise_now - b.lag_p - b.mouse_p, least, most);
 
-    // the anchor the boom hangs from
-    if (snap || Length(target - b.anchor) > kAnchorJump || !Finite(b.anchor)) b.anchor = target;
-    else if (tick) b.anchor = b.anchor + (target - b.anchor) * (1 - std::exp(-kFrame / kAnchorTime));
-
     // The native target can drift horizontally into a wall. Start the sight
     // tests over Hector at the target height, within the ordinary follow range.
     float pose[3], facing;
@@ -333,7 +326,10 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
               Vec{-std::sin(h)*std::sin(p),std::cos(p),-std::cos(h)*std::sin(p)} * height,
               std::max(kGap, std::hypot(width, height))};
     Segment seg{ctx, base};
-    Vec goal = b.anchor + dir * wanted;
+    // Retail measures the placed eye from this frame's target and feeds that
+    // distance into the next tick's spring. A lagged pivot adds Hector's
+    // displacement to the spring every tick, even in an empty room.
+    Vec goal = target + dir * wanted;
     // Probe Hector's occupied column. Retail eases the look-at between two
     // heights as the boom shortens, so include its close target even while
     // the current target is lower. Y increases toward the floor.
@@ -447,7 +443,7 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     r.pitch = p;
     r.want_heading = heading;
     r.want_pitch = rise_now;
-    r.anchor = b.anchor;
+    r.anchor = target;
     r.eye = eye;
     r.frames++;
     r.frame = d3d::Swaps();
