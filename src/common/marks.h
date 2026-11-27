@@ -4,7 +4,8 @@
 // controls a test also clicks by name: Click activates the one named, as keyboard or controller navigation does (a
 // button pressed, a switch turned, a list opened, a choice taken), whatever window has the focus. A control scrolled
 // out of sight (ImGui does not draw a child window wholly outside its parent, so neither what is in it) is scrolled to
-// first, as a player would, and activated once it is drawn.
+// first, as a player would, and activated once it is drawn. Text names the words a frame drew (the in-game menu's
+// rows, choices, notes and help: "texts"), so a test reads what the menu said in the language it speaks.
 #pragma once
 
 #include <algorithm>
@@ -15,6 +16,7 @@
 #include <fstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -37,20 +39,23 @@ public:
         ids_[name] = {ImGui::GetItemID(), w, a.y, shown};
         char rect[96];
         std::snprintf(rect, sizeof(rect), "[%d, %d, %d, %d]", int(a.x), int(a.y), int(b.x), int(b.y));
-        std::string key;  // as a JSON string: a status line's words may hold a file's name
-        for (char c : name) {
-            if (c == '"' || c == '\\') key += '\\';
-            if (uint8_t(c) >= 0x20) key += c;
-        }
-        frame_ += (frame_.empty() ? "\"" : ", \"") + key + "\": " + rect;
+        frame_ += (frame_.empty() ? "" : ", ") + Quoted(name) + ": " + rect;
+    }
+    // words drawn this frame, once each
+    void Text(const std::string& text) {
+        if (file_.empty() || text.empty() || !said_.insert(text).second) return;
+        texts_ += (texts_.empty() ? "" : ", ") + Quoted(text);
     }
     // the frame's end
     void Write(int page) {
         if (file_.empty()) return;
         last_.swap(ids_);
         ids_.clear();
-        std::string json = "{\"page\": " + std::to_string(page) + ", \"controls\": {" + frame_ + "}}\n";
+        std::string json = "{\"page\": " + std::to_string(page) + ", \"controls\": {" + frame_ + "}, \"texts\": [" +
+                           texts_ + "]}\n";
         frame_.clear();
+        texts_.clear();
+        said_.clear();
         if (json == written_) return;
         written_ = json;
         std::error_code ec;
@@ -76,12 +81,22 @@ public:
     }
 
 private:
+    // as a JSON string: a status line's words may hold a file's name
+    static std::string Quoted(const std::string& s) {
+        std::string out = "\"";
+        for (char c : s) {
+            if (c == '"' || c == '\\') out += '\\';
+            if (uint8_t(c) >= 0x20) out += c;
+        }
+        return out + "\"";
+    }
     struct Spot {
         ImGuiID id = 0;
         ImGuiWindow* scroll = nullptr;  // the window it scrolls in
         float y = 0;                    // its top, in the window's pixels
         bool shown = true;              // drawn in sight
     };
-    std::string file_, frame_, written_;
+    std::string file_, frame_, written_, texts_;
+    std::unordered_set<std::string> said_;
     std::unordered_map<std::string, Spot> ids_, last_;
 };

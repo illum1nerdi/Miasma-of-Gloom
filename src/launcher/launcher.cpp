@@ -4750,10 +4750,10 @@ private:
                                                       "courtyard, beside the potion, for the item list."));
         ToggleRight("lament", settings_.lament_save);
         EndSetting();
-        BeginSetting(T("Evo Crystals"), T("Each Evo Crystal an Innocent Devil takes counts this many times toward its "
-                                          "evolution, for the late forms that want 70 to 100 crystals of a kind. Off: "
-                                          "one, as in the game."));
-        Segmented<uint32_t>("evo", settings_.evo_crystals, {1, 2, 4, 8}, {T("Off"), "2x", "4x", "8x"});
+        BeginSetting(T("Evo Crystal Multiplier"), T("Each Evo Crystal an Innocent Devil takes counts this many times "
+                                                    "toward its evolution, for the late forms that want 70 to 100 "
+                                                    "crystals of a kind. 1x: one, as in the game."));
+        Segmented<uint32_t>("evo", settings_.evo_crystals, {1, 2, 4, 8}, {"1x", "2x", "4x", "8x"});
         EndSetting();
         BeginSetting(T("Settings menu key"), T("Opens the in-game settings. Pick another if F10 does nothing on your keyboard "
                                                "(laptops often need Fn for it). L3 + R3 on a controller always works."));

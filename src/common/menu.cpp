@@ -165,6 +165,7 @@ void CheckTextWidth(const char* text, float width, float wrap = 0) {
 }
 
 void MenuText(const char* text, bool wrap = false) {
+    g_marks.Text(text);  // tests: the words drawn (menu_texts)
     float width = ImGui::GetContentRegionAvail().x;
     wrap |= ImGui::CalcTextSize(text).x > width;
     CheckTextWidth(text, width, wrap ? width : 0);
@@ -211,6 +212,7 @@ bool SliderI(const char* id, int* v, int lo, int hi, const char* fmt, ImGuiSlide
     std::snprintf(value, sizeof(value), fmt, *v);
     bool fits = ImGui::CalcTextSize(value).x <= ImGui::CalcItemWidth();
     if (fits) CheckTextWidth(value, ImGui::CalcItemWidth());
+    if (fits) g_marks.Text(value);
     bool changed = ImGui::SliderInt(id, v, lo, hi, fits ? fmt : "", flags);
     Mark(id);
     Track();
@@ -231,6 +233,7 @@ bool Choice(const char* label, T& value, const std::vector<T>& values, const std
     bool changed = false;
     const char* preview = ComboPreview(names[cur].c_str());
     bool open = ImGui::BeginCombo(label, preview);
+    if (preview) g_marks.Text(preview);
     Mark(label);
     Track();
     if (open) {
@@ -240,6 +243,7 @@ bool Choice(const char* label, T& value, const std::vector<T>& values, const std
                 changed = true;
             }
             g_marks.Mark(std::string(label + 2) + "." + names[i]);
+            g_marks.Text(names[i]);
             if (i == cur) ImGui::SetItemDefaultFocus();
         }
         ImGui::EndCombo();
@@ -273,6 +277,7 @@ bool BeginRows(const char* id) {
 bool Section(const char* title, const char* id) {
     ImGui::Spacing();
     ImGui::SeparatorText(title);
+    g_marks.Text(title);
     return BeginRows(id);
 }
 
@@ -667,9 +672,10 @@ void GameTab(bool& save) {
     Row("Lament of Innocence save", "As the PS2 game with a Lament of Innocence save on the memory card: a Moai "
                                     "at the far end of the room behind the first courtyard, beside the potion.");
     save |= Check("##lament", &g_lament_save);
-    Row("Evo Crystals", "Each Evo Crystal an Innocent Devil takes counts this many times toward its evolution, for the "
-                        "late forms that want 70 to 100 crystals of a kind. Off: one, as in the game.");
-    save |= Choice<uint32_t>("##evo", g_evo_crystals, {1, 2, 4, 8}, {"Off", "2x", "4x", "8x"});
+    Row("Evo Crystal Multiplier", "Each Evo Crystal an Innocent Devil takes counts this many times toward its "
+                                  "evolution, for the late forms that want 70 to 100 crystals of a kind. 1x: one, as "
+                                  "in the game.");
+    save |= Choice<uint32_t>("##evo", g_evo_crystals, {1, 2, 4, 8}, {"1x", "2x", "4x", "8x"});
     ImGui::EndTable();
 }
 
@@ -788,6 +794,7 @@ void ToolsTab(bool&) {
         uint32_t saved = gpu::g_captures_saved.load();
         bool pressed = ImGui::Button("Capture this frame");
         Mark("capture");
+        g_marks.Text("Capture this frame");
         Track();
         if (pressed) {
             asked = true;
@@ -1164,6 +1171,7 @@ void MenuUi(double fps) {
                     auto flags = want == i ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
                     bool visible = tab_style([&] { return ImGui::BeginTabItem(pages[i].name, nullptr, flags); });
                     if (g_marks.On()) g_marks.Mark(std::string("tab.") + pages[i].name);
+                    g_marks.Text(pages[i].name);
                     if (visible) {
                         page = i;
                         pages[i].draw(save);
@@ -1206,6 +1214,7 @@ void MenuUi(double fps) {
         ImGui::Separator();
         bool reset = ImGui::Button("Reset to defaults");
         g_marks.Mark("Reset to defaults");
+        g_marks.Text("Reset to defaults");
         if (reset) {
             Defaults();
             save = true;
@@ -1216,6 +1225,7 @@ void MenuUi(double fps) {
         ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - close_w);
         if (ImGui::Button(close.c_str())) open = false;
         g_marks.Mark("Close");
+        g_marks.Text(close);
         if (save) app::Save();
     }
     ImGui::End();

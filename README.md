@@ -71,7 +71,8 @@ On top of Pazzi7054's port:
 - **Anisotropic filtering without a pack** - it sharpens the game's own textures too.
 - **PS2 button layout** - the PS2's button icons and shoulder buttons, as an option.
 - **Lament of Innocence bonus** - the Moai the PS2 game gave for a Lament of Innocence save, as an option.
-- **Evo Crystals** - each crystal an Innocent Devil takes counts 2, 4 or 8 times toward its evolution, as an option.
+- **Evo Crystal Multiplier** - each crystal an Innocent Devil takes counts 2, 4 or 8 times toward its evolution, as an
+  option.
 - **Field of view, draw distance and fog** - a wider view, the world drawn farther and its fog pushed out or gone,
   with the painted skies kept as the game shows them. By Calm-Consideration41.
 - **HUD at the screen's corners** - in widescreen the health bar and the rest of the HUD sit in the corners of the
@@ -650,8 +651,8 @@ background first); the size pictures load at applies from the next start.
 - **Lament of Innocence Save** - As the PS2 game did when it found a Lament of Innocence save on the memory card:
   a Moai to pick up at the far end of the room behind the first courtyard, beside the potion, for completing the
   item list (the launcher's or the in-game menu's Game page; `lament_save = true`).
-- **Evo Crystals** - Each Evo Crystal an Innocent Devil takes counts 2, 4 or 8 times toward its evolution (off by
-  default: once, as in the game; the launcher's or the in-game menu's Game page; `evo_crystals = 8`). A devil evolves
+- **Evo Crystal Multiplier** - Each Evo Crystal an Innocent Devil takes counts 2, 4 or 8 times toward its evolution
+  (1x by default: once, as in the game; the launcher's or the in-game menu's Game page; `evo_crystals = 8`). A devil evolves
   once it has enough crystals of one kind (40 to 100, by its form; the kind is the weapon Hector fought with), so the
   late forms come much sooner: at 8x a devil 8 short of its evolution takes it with the next crystal. Only the count
   changes: the evolutions and what the devils learn are the game's.

@@ -944,27 +944,27 @@ inline constexpr Row kRows[] = {
       "derrière la première cour, à côté de la potion, pour la liste des objets.",
       "Wie auf der PS2 mit einem Spielstand von Lament of Innocence auf der Memory Card: ein Moai am Ende des Raums "
       "hinter dem ersten Hof, neben dem Trank, für die Gegenstandsliste."}},
-    {{"Evo Crystals",
-      "Cristais Evo",
-      "Cristales de evolución",
-      "Cristalli Evo",
-      "Кристаллы эволюции",
-      "Cristaux Évo",
-      "Evo-Kristalle"}},
+    {{"Evo Crystal Multiplier",
+      "Multiplicador de Cristais Evo",
+      "Multiplicador de cristales de evolución",
+      "Moltiplicatore dei Cristalli Evo",
+      "Множитель кристаллов эволюции",
+      "Multiplicateur de Cristaux Évo",
+      "Evo-Kristall-Multiplikator"}},
     {{"Each Evo Crystal an Innocent Devil takes counts this many times toward its evolution, for the late forms that "
-      "want 70 to 100 crystals of a kind. Off: one, as in the game.",
+      "want 70 to 100 crystals of a kind. 1x: one, as in the game.",
       "Cada Cristal Evo que um Innocent Devil pega conta esta quantidade de vezes para a evolução dele, para as formas "
-      "finais que pedem de 70 a 100 cristais de um tipo. Desl.: um, como no jogo.",
+      "finais que pedem de 70 a 100 cristais de um tipo. 1x: um, como no jogo.",
       "Cada cristal de evolución que toma un Innocent Devil cuenta este número de veces para su evolución, para las "
-      "últimas formas, que piden de 70 a 100 cristales de un tipo. No: uno, como en el juego.",
+      "últimas formas, que piden de 70 a 100 cristales de un tipo. 1x: uno, como en el juego.",
       "Ogni Cristallo Evo raccolto da un Innocent Devil conta questo numero di volte per la sua evoluzione, per le "
-      "ultime forme, che chiedono da 70 a 100 cristalli di un tipo. No: uno, come nel gioco.",
+      "ultime forme, che chiedono da 70 a 100 cristalli di un tipo. 1x: uno, come nel gioco.",
       "Каждый кристалл эволюции, который берёт Innocent Devil, засчитывается столько раз для его эволюции: для "
-      "поздних форм, которым нужно от 70 до 100 кристаллов одного вида. Выкл: один, как в игре.",
+      "поздних форм, которым нужно от 70 до 100 кристаллов одного вида. 1x: один, как в игре.",
       "Chaque Cristal Évo qu'un Innocent Devil prend compte autant de fois pour son évolution, pour les dernières "
-      "formes, qui demandent de 70 à 100 cristaux d'un type. Non : un, comme dans le jeu.",
+      "formes, qui demandent de 70 à 100 cristaux d'un type. 1x : un, comme dans le jeu.",
       "Jeder Evo-Kristall, den ein Innocent Devil aufnimmt, zählt so oft für seine Entwicklung, für die späten "
-      "Formen, die 70 bis 100 Kristalle einer Art brauchen. Aus: einer, wie im Spiel."}},
+      "Formen, die 70 bis 100 Kristalle einer Art brauchen. 1x: einer, wie im Spiel."}},
     {{"Settings menu key",
       "Tecla do menu de configurações",
       "Tecla del menú de ajustes",

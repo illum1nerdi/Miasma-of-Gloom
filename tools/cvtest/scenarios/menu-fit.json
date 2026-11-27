@@ -13,7 +13,7 @@
     {"click": "tab.View", "press": "0f:wait:10f", "shot": "view", "stop_on_fail": false,
      "expect": ["'fov' in menu_controls", "menu_text_overflow == 0"]},
     {"click": "tab.Game", "press": "0f:wait:10f", "shot": "game", "stop_on_fail": false,
-     "expect": ["'translation' in menu_controls", "menu_text_overflow == 0"]},
+     "expect": ["'translation' in menu_controls", "'Evo Crystal Multiplier' in menu_texts", "'1x' in menu_texts", "'Evo Crystals' not in menu_texts", "menu_text_overflow == 0"]},
     {"click": "tab.Controls", "press": "0f:wait:10f", "shot": "controls", "stop_on_fail": false,
      "expect": ["'newcam' in menu_controls", "menu_text_overflow == 0"]},
     {"click": "tab.Tools", "press": "0f:wait:10f", "shot": "tools", "stop_on_fail": false,
