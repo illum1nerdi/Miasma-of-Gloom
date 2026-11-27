@@ -1,0 +1,49 @@
+{
+  "name": "title-combo-pause",
+  "note": "Back to the title with the pause on focus loss on, as a player has it (playtest 2026-11-26: Enter + Backspace froze the game, then it closed). The relaunched game's window is made hidden and shown at its second frame (the SDK's handover); the pause held the hidden window's game at its first pad read, as a hidden window is never the one in front, so it never drew, the old window closed after 15 s and the new process stayed, invisible. CV_TEST_FOCUS=shown has the pause act in this driven game, the window counted in front while it is shown (a player's takes the focus when shown; a test's never does): the relaunched game must reach its title and show its window.",
+  "settings": {
+    "pause_on_focus_loss": true,
+    "title_combo": true
+  },
+  "env": {
+    "CV_TEST_FOCUS": "shown"
+  },
+  "steps": [
+    {
+      "until": "ui.screen == 'title' and ui.title.live == 1",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the title's menu up and taking input, the pause on focus loss acting",
+      "shot": "title",
+      "judge": false,
+      "expect": [
+        "found(runlog, 'tests: the pause on focus loss acts')"
+      ]
+    },
+    {
+      "press": "0f:back+start:90f,0f:wait:30f",
+      "note": "Back and Start held over a second: the game started again",
+      "expect": [
+        "found(log, 'title: Back and Start held')"
+      ]
+    },
+    {
+      "until": "ui.screen == 'title' and ui.title.live == 1",
+      "timeout": 60,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the relaunched game past its hidden first frames, its window shown, at its title taking input",
+      "shot": "relaunched-title",
+      "judge": false,
+      "expect": [
+        "found(runlog, 'Relaunched')",
+        "not found(runlog, 'pause: the window is not in front')",
+        "not screen.flat"
+      ]
+    }
+  ],
+  "watchdog": 240
+}

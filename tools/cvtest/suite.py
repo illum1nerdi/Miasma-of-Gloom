@@ -279,7 +279,7 @@ AREAS_BY_SCENARIO = {
     "translation-nodub": ("translation", "audio", "movies"), "translation-eu": ("translation", "language"),
     "translation-name": ("translation", "text-pc"), "translation-map": ("translation", "map"),
     "status-labels-ptbr": ("translation", "text-pc", "hud"), "status-names-es": ("text-pc", "language"),
-    "dullahan": ("combat",), "title-combo": ("input-pad", "boot"), "playtime": ("saves", "text-pc", "speed"),
+    "dullahan": ("combat",), "title-combo": ("input-pad", "boot"), "title-combo-pause": ("input-pad", "boot"), "playtime": ("saves", "text-pc", "speed"),
     "menu-scroll": ("settings-menu",), "menu-fit": ("settings-menu",), "ao": ("shadows", "render-aa-upscale"),
     "taa": ("render-aa-upscale",), "wide-1610": ("widescreen", "hud"), "movies-hd": ("movies",),
     "movie-brightness": ("movies",), "subtitles": ("subtitles", "movies"), "volume": ("audio", "settings-menu"),
@@ -959,6 +959,9 @@ def tests():
         # 1.9.1: Back + Start (Select + Start) held a second, the setting on: the game started again at its title
         scenario("title-combo"),
         scenario("title-combo", *eu, "--set", "game_language=1", test="title-combo-eu", needs=["eu"]),
+        # 1.15 (playtest 2026-11-26): and with the pause on focus loss on, as a player has it: the relaunched game's
+        # window, hidden until its second frame, held by the pause (CV_TEST_FOCUS=shown has it act in a driven game)
+        scenario("title-combo-pause"),
         # 1.9.2: the play time by the PC's clock (any speed, any frame rate), up to 999:59:59, its hours drawn whole
         scenario("playtime"),
         scenario("playtime", "--release", "eu", test="playtime-eu"),

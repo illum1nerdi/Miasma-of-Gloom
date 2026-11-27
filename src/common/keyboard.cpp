@@ -213,6 +213,21 @@ bool Focused() {
     return a == b;
 }
 
+// tests (CV_TEST_FOCUS=shown, in a game a test drives: TestsInit): the pause on focus loss acts in that game too, its
+// window counted in front while it is shown, as a player's window takes the focus when it is shown (XBE_BACKGROUND
+// keeps a test's from ever having it). Only the pause asks this: the keys and the mouse go by the real focus
+bool g_test_focus_shown = false;
+
+// the game window in front, for the pause on focus loss (KeyboardPad)
+bool PauseFocused() {
+    if (!g_test_focus_shown) return Focused();
+#ifdef _WIN32
+    return g_hwnd && IsWindowVisible(g_hwnd);
+#else
+    return g_hwnd && IsWindow(g_hwnd);  // Linux's window is shown as it is made (no handover)
+#endif
+}
+
 // a stick under 1/32 of its throw from centre is at rest: 4 of the PS2's 128, a quarter of the game's own dead zone
 void Rest(int16_t& x, int16_t& y) {
     constexpr float kRest = 1024;
@@ -647,9 +662,10 @@ void LiveWait() {
 // The tests' one gate, decided once, at the game's start (TestsInit, from GameInit, asks first: before the game runs).
 // Testing(): a test drives this game, CV_PAD_LIVE naming a folder that is there then (tools/cvtest makes it before it
 // starts the game). Only then do the tests' switches act: CV_TEST_EVO_ONE_PICKUP and CV_TEST_SKIP_DULLAHAN_GLOW
-// (game/hooks.cpp), CV_TEST_BOT_NO_ATTACK (bot.cpp), CV_TEST_RUMBLE_MUTE and CV_RUMBLE_TRACE (here), CV_TEXT_PIN,
-// CV_TEXT_TRACE (translation.cpp) and the live entries that write the game's memory (poke, devil, textfill, memcopy,
-// playtime, set=test_rumble_mute): a player's game started from a shell that still has one of them set plays as ever.
+// (game/hooks.cpp), CV_TEST_BOT_NO_ATTACK (bot.cpp), CV_TEST_RUMBLE_MUTE, CV_TEST_FOCUS and CV_RUMBLE_TRACE (here),
+// CV_TEXT_PIN, CV_TEXT_TRACE (translation.cpp) and the live entries that write the game's memory (poke, devil,
+// textfill, memcopy, playtime, set=test_rumble_mute): a player's game started from a shell that still has one of them
+// set plays as ever.
 // Observed(): Testing(), or the state recorded (CV_TELEMETRY names a file): only then do the read-only observations
 // run (the Dullahan's glow, game/hooks.cpp; a movie's uploads, movies.cpp; the PC messages as read, pc_text.cpp),
 // otherwise each is a branch on this cached flag. A CV_PAD_LIVE whose folder is not there leaves the gate off; the
@@ -690,6 +706,10 @@ void TestsInit() {
         int room = at.empty() ? 5 * 256 + 12 : MuteRoom(at);
         if (room == -2) LOGE("tests: CV_TEST_RUMBLE_MUTE_ROOM=%s is not <map>.<room> or any: nothing muted", at.c_str());
         else g_test_rumble_mute.store(MuteWord(motor, room), std::memory_order_relaxed);
+    }
+    if (TestSwitch("CV_TEST_FOCUS") == "shown") {
+        g_test_focus_shown = true;
+        LOGR("tests: the pause on focus loss acts, the window in front while it is shown (CV_TEST_FOCUS)");
     }
 }
 
@@ -1081,12 +1101,21 @@ void KeyboardPad(int port, input::Pad& p) {
     }
     if (port != 0) return;
     // pause on focus loss: the game stops at its pad read until the window is in front again; not in scripted runs,
-    // which go on behind other windows
-    if (g_pause_on_focus_loss && Script().empty() && !LiveOn() && !Focused()) {
+    // which go on behind other windows (but for a test of the pause itself: CV_TEST_FOCUS). Nor while the game started
+    // again (TitleCombo) is handed over (the SDK's app::HandingOver): its window is made hidden and shown at its
+    // second frame, so it is never in front before, and the pause held it there for good, the old window closing after
+    // 15 s and this process left running unseen (playtest 2026-11-26, 1.9.1 on). Once shown it takes the focus as the
+    // old one gives it; on a system that keeps the focus elsewhere it waits at its title as any game behind another
+    // window does, until clicked
+    bool driven = !Script().empty() || LiveOn();
+    if (g_pause_on_focus_loss && (!driven || g_test_focus_shown) && !app::HandingOver() && !PauseFocused()) {
         RumbleFrame(port, true);  // the motors run until set again: they stop with the game
         // and the sound: the mixer goes on by itself, so a looped sound (the courtyard's fountain) played on
         audio::g_paused = true;
-        while (!Focused() && !g_closing && IsWindow(g_hwnd)) Sleep(50);
+        LOGR("pause: the window is not in front, the game waits for it");
+        auto from = Clock::now();
+        while (!PauseFocused() && !g_closing && IsWindow(g_hwnd)) Sleep(50);
+        LOGR("pause: in front again after %.1f s", double(MsSince(from)) / 1000.0);
         audio::g_paused = false;
     }
     if (LiveOn()) LiveWait();
