@@ -41,6 +41,13 @@ public:
         std::snprintf(rect, sizeof(rect), "[%d, %d, %d, %d]", int(a.x), int(a.y), int(b.x), int(b.y));
         frame_ += (frame_.empty() ? "" : ", ") + Quoted(name) + ": " + rect;
     }
+    // a place that is no control (the in-game menu's window), in the window's pixels
+    void Rect(const std::string& name, ImVec2 a, ImVec2 b) {
+        if (file_.empty()) return;
+        char rect[96];
+        std::snprintf(rect, sizeof(rect), "[%d, %d, %d, %d]", int(a.x), int(a.y), int(b.x), int(b.y));
+        frame_ += (frame_.empty() ? "" : ", ") + Quoted(name) + ": " + rect;
+    }
     // words drawn this frame, once each
     void Text(const std::string& text) {
         if (file_.empty() || text.empty() || !said_.insert(text).second) return;

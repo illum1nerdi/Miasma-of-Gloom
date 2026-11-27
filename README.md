@@ -398,7 +398,10 @@ changed in the launcher (Game tab), for keyboards where F10 needs Fn or is taken
 applies at once and is saved to `castlevania.toml`. Its pages are the launcher's (Display, Graphics, View, Game,
 Controls, Tools), each in the launcher's sections: since 1.15 Display has the screen, widescreen and HDR; View the
 camera and distance, the camera (its inversions and the New camera) and the mouse, then the movies; Controls the
-controller, movement and the keyboard. While the menu is open the game gets no input but a controller's
+controller, movement and the keyboard. The menu stands at the screen's right; drag its title bar with the mouse to
+move it anywhere within the game's picture (it cannot be dropped partly outside it, and a smaller window or another
+display mode keeps it inside). It stays where it was dropped until the game is closed, or until **Reset to defaults**
+puts it back. While the menu is open the game gets no input but a controller's
 right stick, which turns the camera, to look at what a setting changes; Escape, the menu key or L3 + R3 closes it. A
 controller runs it all: the d-pad (or left stick) moves and A chooses, LB and RB turn its pages, B or Start closes it,
 and the buttons held as it closes do not reach the game. By Calm-Consideration41.

@@ -100,6 +100,9 @@ class FakeGame:
     def menu_texts(self):
         return []
 
+    def menu_places(self):
+        return {name: [0, 0, 1, 1] for name in self.controls}
+
     def menu_control(self, name, timeout=0):
         return [0, 0, 1, 1] if name in self.controls else None
 

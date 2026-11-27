@@ -37,6 +37,8 @@
 //   0:unplug, 0:plug                  the virtual controller unplugged, plugged in again
 //   0:click=<control>                 the settings menu's control of that name clicked (CV_MENU_STATE, menu.cpp)
 //   0:menuscroll                      the settings menu's page scrolled to its end (telemetry menu_scroll)
+//   0:menudrag=<dx>/<dy>              the settings menu dragged by its title bar that far, in the window's pixels, as
+//                                     a mouse drags it (menu.cpp MenuDrag)
 // With XBE_VIRTUAL_PAD=1 the presses go to the SDK's virtual controller (core/input.cpp), which the game reads through
 // SDL as it reads a real one: SDL's mapping, the PS2 layout and the stick response take them, a frame later, and the
 // rumble the game sends reaches it (telemetry "vpad"). XBE_VIRTUAL_PAD=2 adds its twin, one controller seen twice
@@ -138,6 +140,7 @@ bool TurnPlayCamera(float heading, float pitch); // telemetry.cpp: the play came
 void CopyGuest(uint32_t to, uint32_t from, uint32_t bytes);
 void MenuClick(const std::string& name);         // menu.cpp
 void MenuScrollEnd();                            // menu.cpp
+void MenuDrag(float dx, float dy);               // menu.cpp
 struct BotGoal {                                 // bot.cpp
     bool fight;
     float x, z, radius;
@@ -287,6 +290,8 @@ struct Step {
     int plug = -1;                      // unplug 0, plug 1: the virtual controller
     std::string click;                  // click=<control>: the settings menu's
     bool menu_scroll = false;           // menuscroll: the settings menu's page scrolled to its end
+    bool menu_drag = false;             // menudrag=<dx>/<dy>: the settings menu dragged by its title bar
+    float drag_x = 0, drag_y = 0;
     float mouse_x = 0, mouse_y = 0;     // mouse=<x>/<y>: the mouse moved so many counts each frame it is held
     float wheel = 0;                    // wheel=<notches>: its wheel turned so many notches each frame it is held
     BotGoal bot{};
@@ -375,6 +380,8 @@ std::vector<Step> ParseScript(std::string text) {
             }
             else if (b == "capture") s.capture = true;
             else if (b == "menuscroll") s.menu_scroll = true;
+            else if (b.rfind("menudrag=", 0) == 0)
+                s.menu_drag = std::sscanf(b.c_str() + 9, "%f/%f", &s.drag_x, &s.drag_y) == 2;
             else if (b.rfind("click=", 0) == 0) s.click = b.substr(6);
             else if (b == "unplug") s.plug = 0;
             else if (b == "plug") s.plug = 1;
@@ -638,6 +645,7 @@ void LiveWait() {
                 if (s.plug >= 0) input::VirtualPlug(s.plug == 1);
                 if (!s.click.empty()) MenuClick(s.click);
                 if (s.menu_scroll) MenuScrollEnd();
+                if (s.menu_drag) MenuDrag(s.drag_x, s.drag_y);
                 if (!s.set.empty()) ApplySetting(s.set);
                 if (s.goal) goals.push_back(s.bot);
                 guard = (std::max)(guard, s.guard);

@@ -2,7 +2,8 @@
 //
 // Every change applies at once and is saved to the settings file. While the menu is open the game gets no input:
 // the keyboard and controller drive the menu instead. It stands at the screen's right, so the picture beside it shows
-// each change as it is made; the setting in focus says what it does at its foot.
+// each change as it is made; the setting in focus says what it does at its foot. Its title bar drags it anywhere
+// within the game's picture (MenuPlace).
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -104,6 +105,20 @@ float g_menu_scroll = 0;                // the page's scroll as last drawn (Menu
 Marks g_marks("CV_MENU_STATE");
 // the control just drawn, by its id
 void Mark(const char* id) { g_marks.Mark(id + (id[0] == '#' && id[1] == '#' ? 2 : 0)); }
+
+// where the menu stands (MenuPlace): at the screen's right until dragged, then where it was dropped, as a share of the
+// room the picture leaves around it across and down (0 the left or top edge, 1 the right or bottom), so a window made
+// smaller or another display mode keeps it inside and in the same part of the picture. For this run: the next start
+// has it at the right again, as does Reset to defaults
+bool g_menu_dragged = false;
+ImVec2 g_menu_share{1, 0.5f};
+// tests (MenuDrag): a drag of the title bar played as mouse input over the menu's next frames
+struct Drag {
+    std::atomic<bool> asked{false};
+    float dx = 0, dy = 0;  // set before asked
+    int frame = -1;        // its frame, -1 none
+    ImVec2 from;
+} g_drag;
 
 // tests (MenuClick): a control to activate by its name, at the menu's next frame (Marks::Click)
 std::mutex g_click_m;
@@ -863,6 +878,7 @@ void Defaults() {
     g_volume = g_music_volume = g_effects_volume = 100;
     g_rt_quality = 3;
     g_translation_dub = true;  // the translation itself kept, a language as the game's
+    g_menu_dragged = false;   // the menu at the screen's right again
     app::ApplyDisplay();
 }
 
@@ -955,12 +971,68 @@ void Style(float scale) {
     st.ScaleAllSizes(scale);
 }
 
+// tests (MenuDrag): the drag asked for played as a mouse would: to the title bar's middle, pressed, moved there in
+// eight steps a frame apart, let go; ImGui moves the menu as it does for the mouse's own
+void PlayDrag(ImGuiWindow* w) {
+    ImGuiIO& io = ImGui::GetIO();
+    if (g_drag.frame < 0) {
+        if (!g_drag.asked || !w || !g_open) return;
+        g_drag.from = {w->Pos.x + w->Size.x * 0.5f, w->Pos.y + w->TitleBarHeight * 0.5f};
+        g_drag.frame = 0;
+    }
+    constexpr int kSteps = 8;
+    int f = g_drag.frame++;
+    if (f == 0) {
+        io.AddMousePosEvent(g_drag.from.x, g_drag.from.y);
+    } else if (f == 1) {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    } else if (f < 2 + kSteps) {
+        float t = float(f - 1) / kSteps;
+        io.AddMousePosEvent(g_drag.from.x + g_drag.dx * t, g_drag.from.y + g_drag.dy * t);
+    } else {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        g_drag.frame = -1;
+        g_drag.asked = false;
+    }
+}
+
 }  // namespace
 
 bool MenuOpen() { return g_open; }
+
+namespace {
+
+// the menu's title, its window's id after ### the same in every language
+constexpr const char* kMenuTitle = "Castlevania: Curse of Darkness - Settings###settings";
+
+// where the menu's top left stands this frame, its size given: at the screen's right, centred down, until its title
+// bar is dragged (ImGui moves it, by the mouse, before the menu is drawn); then wherever it was dropped, kept wholly
+// inside the picture, which a smaller window or another display mode moves it back into
+ImVec2 MenuPlace(ImVec2 size, float margin, const char* title) {
+    ImGuiIO& io = ImGui::GetIO();
+    ImVec2 room{std::max(0.0f, io.DisplaySize.x - size.x), std::max(0.0f, io.DisplaySize.y - size.y)};
+    ImGuiWindow* w = ImGui::FindWindowByName(title);
+    if (w && ImGui::GetCurrentContext()->MovingWindow == w) {
+        g_menu_dragged = true;
+        g_menu_share = {room.x > 0 ? std::clamp(w->Pos.x / room.x, 0.0f, 1.0f) : 0.0f,
+                        room.y > 0 ? std::clamp(w->Pos.y / room.y, 0.0f, 1.0f) : 0.0f};
+    }
+    PlayDrag(w);
+    if (!g_menu_dragged) return {std::max(0.0f, io.DisplaySize.x - margin - size.x), room.y * 0.5f};
+    return {std::round(g_menu_share.x * room.x), std::round(g_menu_share.y * room.y)};
+}
+
+}  // namespace
 // tests: the page shown scrolled to its end at the menu's next frame (keyboard.cpp's live entry menuscroll), and how
 // far down it is (telemetry's menu_scroll)
 void MenuScrollEnd() { g_scroll_end = true; }
+// keyboard.cpp's live entry menudrag=<dx>/<dy>: the menu's title bar dragged that far (PlayDrag)
+void MenuDrag(float dx, float dy) {
+    if (g_drag.asked) return;
+    g_drag.dx = dx;
+    g_drag.dy = dy;
+    g_drag.asked = true;
+}
 float MenuScroll() { return g_menu_scroll; }
 unsigned MenuTextOverflow() { return g_menu_text_overflow.load(std::memory_order_relaxed); }
 void MenuToggle() { g_open = !g_open; }
@@ -978,6 +1050,7 @@ void MenuWindow() {
     float scale = std::max(1.0f, app::Desktop().height / 1080.0f);
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
+    io.ConfigWindowsMoveFromTitleBarOnly = true;  // the menu moves by its title bar, its rows and lists keep the mouse
     if (!io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 20.0f * scale)) {
         ImFontConfig cfg;
         cfg.SizePixels = 13.0f * scale;
@@ -1109,10 +1182,11 @@ void MenuUi(double fps) {
         return;
     }
 
-    // at the screen's right, nearly its height: the game's picture stays in view beside it
+    // at the screen's right, nearly its height: the game's picture stays in view beside it; dragged elsewhere, wholly
+    // inside the picture (MenuPlace)
     float margin = io.DisplaySize.y * 0.03f;
     ImVec2 size{std::min(io.DisplaySize.y * 0.8f, io.DisplaySize.x * 0.45f), io.DisplaySize.y - 2 * margin};
-    ImGui::SetNextWindowPos({io.DisplaySize.x - margin, io.DisplaySize.y * 0.5f}, ImGuiCond_Always, {1.0f, 0.5f});
+    ImGui::SetNextWindowPos(MenuPlace(size, margin, kMenuTitle), ImGuiCond_Always);
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     // the menu takes the focus as it opens (keys and pads drive it). Taking it every frame put the D-pad's and arrow
     // keys' place back to the window itself each frame, so they moved through nothing and A chose nothing
@@ -1121,9 +1195,13 @@ void MenuUi(double fps) {
     bool open = true;
     g_focus_help.clear();
     g_text_overflow = 0;
-    if (ImGui::Begin("Castlevania: Curse of Darkness - Settings", &open,
-                     ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                         ImGuiWindowFlags_NoSavedSettings)) {
+    if (ImGui::Begin(kMenuTitle, &open,
+                     ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        // tests: where the menu stands, in the window's pixels (menu_places.menu)
+        if (g_marks.On()) {
+            ImVec2 at = ImGui::GetWindowPos(), wh = ImGui::GetWindowSize();
+            g_marks.Rect("menu", at, {at.x + wh.x, at.y + wh.y});
+        }
         // the menu keeps the keyboard and controller: focused when it has lost the focus, not each frame, which put
         // the D-pad's and arrow keys' place back to the window itself every frame (its pages are a child window), so
         // they moved nothing; nor while a drop-down's list is open, which focusing the menu would close

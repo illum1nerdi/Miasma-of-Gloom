@@ -280,7 +280,7 @@ AREAS_BY_SCENARIO = {
     "translation-name": ("translation", "text-pc"), "translation-map": ("translation", "map"),
     "status-labels-ptbr": ("translation", "text-pc", "hud"), "status-names-es": ("text-pc", "language"),
     "dullahan": ("combat",), "title-combo": ("input-pad", "boot"), "title-combo-pause": ("input-pad", "boot"), "playtime": ("saves", "text-pc", "speed"),
-    "menu-scroll": ("settings-menu",), "menu-fit": ("settings-menu",), "ao": ("shadows", "render-aa-upscale"),
+    "menu-scroll": ("settings-menu",), "menu-fit": ("settings-menu",), "menu-drag": ("settings-menu",), "ao": ("shadows", "render-aa-upscale"),
     "taa": ("render-aa-upscale",), "wide-1610": ("widescreen", "hud"), "movies-hd": ("movies",),
     "movie-brightness": ("movies",), "subtitles": ("subtitles", "movies"), "volume": ("audio", "settings-menu"),
     "surface": ("texpack",), "aa": ("render-aa-upscale",), "aa-dlss": ("render-aa-upscale",),
@@ -972,6 +972,8 @@ def tests():
         # 1.9.1: a page of the launcher (launcher_test.py) and of the settings menu opens at its top
         scenario("menu-scroll"),
         scenario("menu-fit"),
+        # 1.15 (playtest 2026-11-26): the menu dragged by its title bar, kept inside the picture
+        scenario("menu-drag"),
         # 1.8.0: ambient occlusion with no anti-aliasing, the renderer's own TAA, 16:10 at the Steam Deck's size, an HD
         # movie pack, a texture pack's material maps; anti-aliasing, upscaling and frame generation with AMD's and
         # NVIDIA's files (Windows)

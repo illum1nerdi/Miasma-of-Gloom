@@ -171,7 +171,8 @@ lines a regular expression matches and total(lines, pattern) the sum of its firs
 (total(runlog, r"(\d+) shaders compiled")), saved the settings file as the game left it (saved.display_mode),
 window the game window's size (window.w, window.h), menu_controls the names of the settings menu's controls as it
 last drew them (a drop-down's choices while it is open: "aniso.4x" in menu_controls), menu_texts the words it drew
-then (rows, sections, choices, notes, help, in the language it speaks: "Fog" in menu_texts) and release "usa" or "eu". With
+then (rows, sections, choices, notes, help, in the language it speaks: "Fog" in menu_texts), menu_places each
+control's rectangle in the window's pixels and the menu's own as "menu" (x0, y0, x1, y1), and release "usa" or "eu". With
 "shader_cache", cache.before is its folder's compiled shaders' files (their keys' names) as the game found them and
 cache.now as they are at the check (len(cache.now) - len(cache.before) == total(runlog, r"(\d+) shaders compiled")).
 cache.unchanged checks that every original shader still has the same SHA-256. A
@@ -927,6 +928,12 @@ class View:
     def __getattr__(self, k):
         return view(self._d.get(k))
 
+    def __contains__(self, k):  # a key's presence and its value by name too: 'menu' in menu_places, menu_places['menu']
+        return k in self._d
+
+    def __getitem__(self, k):
+        return view(self._d[k])
+
     def __repr__(self):
         return json.dumps(self._d)
 
@@ -1173,6 +1180,12 @@ class Game:
             return list(json.loads(self.menu_state.read_text(encoding="utf-8")).get("texts", []))
         except (OSError, ValueError):
             return []
+
+    def menu_places(self):
+        try:
+            return dict(json.loads(self.menu_state.read_text(encoding="utf-8"))["controls"])
+        except (OSError, ValueError, KeyError):
+            return {}
 
     def menu_control(self, name, timeout=3.0):
         end = time.time() + timeout
@@ -1976,7 +1989,7 @@ def play_steps(game, scenario, settings, shots, run, results):
                 state, seconds, err = game.play(step["press"])
                 now = {"log": [], "runlog": runlog, "saved": saved_settings(game.folder), "window": None,
                        "release": scenario.get("release") or "usa", "menu_controls": game.menu_controls(),
-                       "menu_texts": game.menu_texts()}
+                       "menu_texts": game.menu_texts(), "menu_places": game.menu_places()}
                 if err or all(holds(e, state, prev, {}, {}, settings, screens, now)[0] for e in state_checks):
                     break
                 r["warnings"].append(f"clicked again: {', '.join(clicks)}")
@@ -2118,7 +2131,7 @@ def play_steps(game, scenario, settings, shots, run, results):
             extra = {"log": lines, "runlog": runlog + lines, "guest_bytes": guest_bytes, "saved": saved_settings(game.folder),
                      "window": {"w": img[0], "h": img[1]} if game.alive() and img else None,
                      "release": scenario.get("release") or "usa", "menu_controls": game.menu_controls(),
-                       "menu_texts": game.menu_texts()}
+                       "menu_texts": game.menu_texts(), "menu_places": game.menu_places()}
             if step.get("shot"):  # its screen, its step's own figures as .step (shots["a"].step.fps), the state after it;
                 # in shots before its own expects, so a check over every shot so far sees this one too
                 screens[step["shot"]] = dict(screen, step=info, state=state)
