@@ -1,10 +1,21 @@
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>  // keys.h's VK_ names
+
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 
 #include <toml++/toml.hpp>
 
 #include "app/app.h"
 #include "common/release.h"
 #include "common/settings_version.h"
+#include "common/keys.h"
 #include "core/input.h"
 #include "core/log.h"
 
@@ -12,6 +23,7 @@ void KeyboardWindow(void* hwnd);              // keyboard.cpp
 void KeyboardPad(int port, input::Pad& pad);  // keyboard.cpp
 void KeyboardRumble(int port, uint16_t& left, uint16_t& right);  // keyboard.cpp
 void KeysLoad(const std::string& setting, const std::string& value);  // keyboard.cpp: a keyboard key (common/keys.h)
+uint32_t KeysOf(int input);                   // keyboard.cpp: an input's two keys, first | second << 16
 bool MenuMessage(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);  // menu.cpp
 void MenuUi(double fps);                      // menu.cpp
 void MenuLanguage(const std::string& code);   // menu.cpp: the menu's words in the launcher's language
@@ -93,14 +105,41 @@ void SettingsLoad(const void* table) {
     app::Save();  // through SettingsSave, the version with it
 }
 
-// a newer release's number kept, so going back to this one does not have it migrate the file again
+// a newer release's number kept, so going back to this one does not have it migrate the file again; the keyboard's
+// keys as the launcher writes them (the settings menu changes them too): one at its defaults not in the file
 void SettingsSave(void* table) {
-    static_cast<toml::table*>(table)->insert_or_assign(
-        "settings_version", int64_t(std::max(g_settings_version, cv::kSettingsVersion)));
-    static_cast<toml::table*>(table)->insert_or_assign("translation", g_translation);
+    toml::table& t = *static_cast<toml::table*>(table);
+    t.insert_or_assign("settings_version", int64_t(std::max(g_settings_version, cv::kSettingsVersion)));
+    t.insert_or_assign("translation", g_translation);
+    for (int i = 0; i < cv::kKeyInputCount; i++) {
+        uint32_t k = KeysOf(i), first = k & 0xFFFF, second = k >> 16;
+        std::string key = std::string("key_") + cv::kKeyInputs[i].name;
+        if (first == cv::kKeyInputs[i].keys[0] && second == cv::kKeyInputs[i].keys[1]) t.erase(key);
+        else t.insert_or_assign(key, toml::array{int64_t(first), int64_t(second)});
+    }
 }
 
 }  // namespace
+
+// the keyboard's keys in the settings file after the settings menu changed them, as the launcher writes them: the
+// SDK's Save writes its settings over the file's and keeps every other key the file has, so a key put back to its
+// defaults (Default keys, a slot cleared to them) would stay in it; here the key_ lines are set and taken out alone
+void KeysSaveFile() {
+    std::filesystem::path file = app::ExeDir() / app::kGame.settings;
+    toml::table t;
+    try {
+        t = toml::parse_file(file.string());
+    } catch (...) {
+        return;
+    }
+    for (int i = 0; i < cv::kKeyInputCount; i++) {
+        uint32_t k = KeysOf(i), first = k & 0xFFFF, second = k >> 16;
+        std::string key = std::string("key_") + cv::kKeyInputs[i].name;
+        if (first == cv::kKeyInputs[i].keys[0] && second == cv::kKeyInputs[i].keys[1]) t.erase(key);
+        else t.insert_or_assign(key, toml::array{int64_t(first), int64_t(second)});
+    }
+    std::ofstream(file) << t << "\n";
+}
 
 // what the runtime asks of the game; strings must be set, hooks may stay null
 const app::GameInfo app::kGame = {

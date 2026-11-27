@@ -39,6 +39,8 @@ using words::T;
 
 uint32_t KeysOf(int input);  // keyboard.cpp: the keyboard's keys of an input (keys.h), first | second << 16
 bool KeyBound(uint32_t vk);  // keyboard.cpp: a key some input has
+void KeysLoad(const std::string& setting, const std::string& value);  // keyboard.cpp: an input's keys set, at once
+void KeysSaveFile();         // game_info.cpp: the keys' lines of the settings file, defaults taken out
 
 // game settings beside the runtime's, in the settings file (game_info.cpp lists them)
 bool g_fps_counter = false;
@@ -126,6 +128,24 @@ struct Drag {
     ImVec2 from;
 } g_drag;
 
+// The keyboard's keys changed here as on the launcher's Controls page (keys.h): a key's slot chosen (a click, A or
+// Enter) waits for the next key pressed (KeyCapture), which it takes; Escape stops the wait, the menu's own key is not
+// taken, a key some other input had leaves it, a mouse button is taken by clicking it on the slot that waits, a click
+// elsewhere stops the wait; a right-click (or a controller's X while it waits) clears a slot. A key taken applies at
+// once (keyboard.cpp KeysLoad) and is saved as the launcher saves it (key_<name>, game_info.cpp). While a key is
+// waited for, and while the key just taken is still held, the keyboard does not move through the menu, and the game,
+// under the menu, gets no input at all (keyboard.cpp)
+struct KeyWait {
+    int input = -1, slot = 0;  // the slot waiting, input -1 none
+    bool armed = false;        // every key and button let go since the wait began: the next one pressed is taken
+    bool down[256] = {};       // as last looked at
+    uint32_t held = 0;         // the key just taken, until it is let go
+    ImVec2 a, b;               // the waiting slot's rectangle, for a mouse button clicked on it
+    std::string note;          // why a key was not taken
+} g_wait;
+std::atomic<uint32_t> g_test_key{0};  // tests (MenuKey): a key "pressed" for the slot that waits
+bool g_keys_changed = false;          // since the settings were last saved: the file's key_ lines to write
+
 // tests (MenuClick): a control to activate by its name, at the menu's next frame (Marks::Click)
 std::mutex g_click_m;
 std::string g_click;
@@ -133,6 +153,8 @@ int g_click_wait = -1;  // frames waited for the control, -1 none to click
 app::FrameGenState g_fg_seen;  // frame generation's last state while it was generating (the menu pauses it)
 
 std::string KeyName(uint32_t vk);  // the key as the keyboard labels it
+std::string KeyText(uint32_t vk);  // and empty for a key with no name
+void SetInputKeys(int input, uint32_t first, uint32_t second);  // an input's keys, at once (KeyCapture)
 std::string KeysText(int input);   // an input's keys so (keys.h), "K / Space"
 
 struct Res {
@@ -819,28 +841,80 @@ void ControlsTab(bool& save) {
     g_marks.Text(T("KEYBOARD"));
     MenuText(T("Xbox, PlayStation and Switch controllers play as player 1, with rumble. The keyboard plays alongside."),
              true);
-    MenuText(T("The launcher's Controls page changes these keys."), true);
+    MenuText(T("Click a key, then press the one to use instead. Escape cancels, a right-click clears it, and a key given "
+               "to one action leaves the one that had it. The buttons are named by what the game's own controller "
+               "settings (in its Options) have them do at first: change those there, and each key keeps its button."),
+             true);
+    MenuText(T("With a controller: A on a key waits for the key to press, X clears it, B stops the wait."), true);
     MenuText(T("For a mouse button, click it on the key that waits. The mouse's buttons press only with Mouse camera "
                "on."),
              true);
+    if (!g_wait.note.empty()) Note(g_wait.note.c_str(), {1.0f, 0.65f, 0.25f, 1});
     ImGui::Spacing();
-    if (ImGui::BeginTable("keys", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
-        auto row = [](const std::string& keys, const char* what) {
-            ImGui::TableNextRow();
+    if (ImGui::BeginTable("keys", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
+        ImGui::TableSetupColumn("input", ImGuiTableColumnFlags_WidthStretch, 0.46f);
+        ImGui::TableSetupColumn("first", ImGuiTableColumnFlags_WidthStretch, 0.27f);
+        ImGui::TableSetupColumn("second", ImGuiTableColumnFlags_WidthStretch, 0.27f);
+        // one of an input's two keys: its name, "-" for none, the words of the wait while it waits
+        auto slot = [&](int input, int which, uint32_t vk) {
             ImGui::TableNextColumn();
-            MenuText(keys.c_str());
-            ImGui::TableNextColumn();
-            MenuText(what);
+            bool waiting = g_wait.input == input && g_wait.slot == which;
+            std::string name = waiting ? T("Press a key") : vk ? KeyText(vk) : "-";
+            if (!waiting && vk && name.empty()) name = "Key " + std::to_string(vk);
+            std::string id = std::string("key.") + cv::kKeyInputs[input].name + "." + std::to_string(which);
+            if (waiting) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+            // on its press, not its release: a mouse button pressed on the slot that waits is the one to take, its
+            // release no new wait
+            bool clicked = ImGui::ButtonEx((name + "###" + id).c_str(), {-FLT_MIN, 0}, ImGuiButtonFlags_PressedOnClick);
+            if (waiting) ImGui::PopStyleColor();
+            g_marks.Mark(id);
+            g_marks.Text(name);
+            if (waiting) {
+                g_wait.a = ImGui::GetItemRectMin();
+                g_wait.b = ImGui::GetItemRectMax();
+            }
+            if (clicked && !waiting && g_wait.held == 0) {
+                g_wait.input = input;
+                g_wait.slot = which;
+                g_wait.armed = false;
+                g_wait.note.clear();
+            }
+            if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !waiting && vk) {
+                uint32_t k = KeysOf(input);
+                SetInputKeys(input, which == 0 ? 0 : k & 0xFFFF, which == 1 ? 0 : k >> 16);
+                save = true;
+            }
         };
-        row(KeyName(g_menu_key) + "  |  L3 + R3", T("Settings menu"));
         for (const auto& column : cv::kKeyColumns)
             for (cv::KeyInput i : column) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                MenuText(i == cv::kKeyBack && g_button_layout == 1 ? "Select" : T(kKeyLabels[i]), true);
                 std::string k = KeysText(i);
-                row(k.empty() ? "-" : k, i == cv::kKeyBack && g_button_layout == 1 ? "Select" : T(kKeyLabels[i]));
                 g_marks.Mark("key." + std::string(cv::kKeyInputs[i].name) + "=" + k);  // tests: the keys shown
+                uint32_t keys = KeysOf(i);
+                slot(i, 0, keys & 0xFFFF);
+                slot(i, 1, keys >> 16);
             }
+        // the menu's own key, the launcher's Game page's
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        MenuText(T("Settings menu"), true);
+        ImGui::TableNextColumn();
+        MenuText(KeyName(g_menu_key).c_str());
+        ImGui::TableNextColumn();
+        MenuText("L3 + R3");
         ImGui::EndTable();
     }
+    std::string defaults = std::string(T("Default keys")) + "###defaultkeys";
+    if (ImGui::Button(defaults.c_str())) {
+        for (int i = 0; i < cv::kKeyInputCount; i++)
+            SetInputKeys(i, cv::kKeyInputs[i].keys[0], cv::kKeyInputs[i].keys[1]);
+        g_wait.input = -1;
+        save = true;
+    }
+    g_marks.Mark("Default keys");
+    g_marks.Text(T("Default keys"));
 }
 
 // for looking into how a screen is drawn: a capture of the frame behind the menu
@@ -914,6 +988,9 @@ void Defaults() {
     g_rt_quality = 3;
     g_translation_dub = true;  // the translation itself kept, a language as the game's
     g_menu_dragged = false;   // the menu at the screen's right again
+    // the keyboard's keys their defaults, as the launcher's Reset to defaults puts them
+    for (int i = 0; i < cv::kKeyInputCount; i++) SetInputKeys(i, cv::kKeyInputs[i].keys[0], cv::kKeyInputs[i].keys[1]);
+    g_wait.input = -1;
     app::ApplyDisplay();
 }
 
@@ -967,12 +1044,92 @@ bool Down(uint32_t vk) { return (GetAsyncKeyState(int(vk)) & 0x8000) != 0; }
 void PollKeys() {
     static bool menu_was = false, escape_was = false;
     bool fg = Foreground();
+    // a key waited for, or the one just taken still held: the menu's key and Escape are the wait's (KeyCapture)
+    bool waiting = g_wait.input >= 0 || g_wait.held;
     bool menu = fg && Down(g_menu_key ? g_menu_key : VK_F10);
-    if (menu && !menu_was) g_open = !g_open;
+    if (menu && !menu_was && !waiting) g_open = !g_open;
     menu_was = menu;
     bool escape = fg && Down(VK_ESCAPE);
-    if (escape && !escape_was) g_open = false;
+    if (escape && !escape_was && !waiting) g_open = false;
     escape_was = escape;
+}
+
+// an input's keys set, its two slots (keys.h), applied at once
+void SetInputKeys(int input, uint32_t first, uint32_t second) {
+    g_keys_changed = true;
+    KeysLoad(std::string("key_") + cv::kKeyInputs[input].name, std::to_string(first) + "/" + std::to_string(second));
+}
+
+// the key taken for the slot that waits: off every other slot that had it, then on that one; true: saved
+bool TakeKey(uint32_t vk) {
+    for (int i = 0; i < cv::kKeyInputCount; i++) {
+        uint32_t k = KeysOf(i), first = k & 0xFFFF, second = k >> 16;
+        if (i == g_wait.input) continue;
+        if (first == vk || second == vk) SetInputKeys(i, first == vk ? 0 : first, second == vk ? 0 : second);
+    }
+    uint32_t k = KeysOf(g_wait.input), first = k & 0xFFFF, second = k >> 16;
+    if (g_wait.slot == 0) first = vk;
+    else second = vk;
+    if (g_wait.slot == 0 && second == vk) second = 0;
+    if (g_wait.slot == 1 && first == vk) first = 0;
+    SetInputKeys(g_wait.input, first, second);
+    LOGR("menu: %s's key %d taken: %u", cv::kKeyInputs[g_wait.input].name, g_wait.slot + 1, vk);
+    g_wait.input = -1;
+    g_wait.held = vk;
+    g_wait.note.clear();
+    return true;
+}
+
+// the slot that waits, each frame (render thread): the next key or mouse button pressed down; true when a key was
+// taken (the settings to save). Keys read as the game reads them (GetAsyncKeyState, the SDK's on Linux: SDL's keys by
+// the same codes), only while the game window is in front
+bool KeyCapture() {
+    if (g_wait.held && !Down(g_wait.held)) g_wait.held = 0;
+    if (g_wait.input < 0) return false;
+    if (!g_open) {
+        g_wait.input = -1;
+        return false;
+    }
+    uint32_t vk = g_test_key.exchange(0);
+    if (!vk && Foreground()) {
+        bool any = false, alt_gr = false;
+        for (uint32_t k = 1; k < 255; k++) {
+            bool d = Down(k);
+            if (d && !g_wait.down[k] && g_wait.armed && cv::KeyBindable(k) && (!vk || k == VK_RMENU)) vk = k;
+            alt_gr |= d && !g_wait.down[k] && k == VK_RMENU;
+            any |= d && k != VK_SHIFT && k != VK_CONTROL && k != VK_MENU;
+            g_wait.down[k] = d;
+        }
+        // Escape, not bindable itself, still stops the wait
+        if (g_wait.armed && Down(VK_ESCAPE) && !vk) vk = VK_ESCAPE;
+        if (!g_wait.armed) {
+            g_wait.armed = !any;  // the key or click that chose the slot let go first
+            return false;
+        }
+        if (alt_gr) vk = VK_RMENU;  // AltGr: Windows presses the left Ctrl with it
+    }
+    if (!vk) return false;
+    if (vk == VK_ESCAPE) {
+        g_wait.input = -1;
+        g_wait.held = VK_ESCAPE;
+        g_wait.note.clear();
+        return false;
+    }
+    if (cv::MouseButton(vk)) {
+        ImVec2 m = ImGui::GetIO().MousePos;
+        bool on = m.x >= g_wait.a.x && m.x < g_wait.b.x && m.y >= g_wait.a.y && m.y < g_wait.b.y;
+        if (!on) {  // a click elsewhere stops the wait
+            g_wait.input = -1;
+            return false;
+        }
+        return TakeKey(vk);
+    }
+    if (vk == g_menu_key || vk == VK_F10) {
+        g_wait.note = F("{} opens the settings menu: choose another key.", {KeyName(vk)});
+        return false;
+    }
+    if (!cv::KeyBindable(vk)) return false;
+    return TakeKey(vk);
 }
 
 void Style(float scale) {
@@ -1070,6 +1227,9 @@ ImVec2 MenuPlace(ImVec2 size, float margin, const char* title) {
 // tests: the page shown scrolled to its end at the menu's next frame (keyboard.cpp's live entry menuscroll), and how
 // far down it is (telemetry's menu_scroll)
 void MenuScrollEnd() { g_scroll_end = true; }
+// keyboard.cpp's live entry menukey=<vk>: that key pressed for the slot that waits, as KeyCapture reads one (on Windows
+// the keyboard's state is a real key's alone)
+void MenuKey(uint32_t vk) { g_test_key = vk; }
 // keyboard.cpp's live entry menudrag=<dx>/<dy>: the menu's title bar dragged that far (PlayDrag)
 void MenuDrag(float dx, float dy) {
     if (g_drag.asked) return;
@@ -1255,14 +1415,32 @@ void MenuUi(double fps) {
     static bool shown = false;  // the menu drawn the frame before
     if (!g_open) {
         busy_was = shown = false;
+        g_wait.input = -1;  // a key waited for: the wait is over with the menu
         g_marks.Write(0);
         return;
+    }
+    bool keys_saved = KeyCapture();
+    if (g_wait.input >= 0 && (start_hit || b_hit)) {  // a controller's B or Start: the wait is over, the menu stays
+        g_wait.input = -1;
+        start_hit = b_hit = false;
+    }
+    if (g_wait.input >= 0 && (pad.analog[2] > 0x40)) {  // X: the slot that waits cleared
+        uint32_t k = KeysOf(g_wait.input);
+        SetInputKeys(g_wait.input, g_wait.slot == 0 ? 0 : k & 0xFFFF, g_wait.slot == 1 ? 0 : k >> 16);
+        g_wait.input = -1;
+        keys_saved = true;
     }
     if (start_hit || (b_hit && !busy_was)) {
         g_open = shown = false;
         g_marks.Write(0);
+        if (keys_saved) app::Save();
+        if (std::exchange(g_keys_changed, false)) KeysSaveFile();
         return;
     }
+    // the keyboard is the wait's while a key is waited for and while the one taken is held (Space, Enter and the
+    // arrows would press the slot again or move off it)
+    if (g_wait.input >= 0 || g_wait.held) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+    else io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
     // at the screen's right, nearly its height: the game's picture stays in view beside it; dragged elsewhere, wholly
     // inside the picture (MenuPlace)
@@ -1290,7 +1468,7 @@ void MenuUi(double fps) {
         if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
             !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
             ImGui::SetWindowFocus();
-        bool save = false;
+        bool save = keys_saved;
         const ImGuiStyle& st = ImGui::GetStyle();
         const char* controller_hint =
             g_button_layout == 1 ? T("Controller: D-pad move, Cross choose, Circle back, L1 / R1 page, Options close")
@@ -1410,6 +1588,7 @@ void MenuUi(double fps) {
         g_marks.Mark("Close");
         g_marks.Text(close);
         if (save) app::Save();
+        if (save && std::exchange(g_keys_changed, false)) KeysSaveFile();
     }
     ImGui::End();
     busy_was = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) || ImGui::IsAnyItemActive();

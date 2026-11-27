@@ -1,0 +1,57 @@
+{
+  "name": "keys-rebind-play",
+  "after": "newgame.json",
+  "platforms": [
+    "linux"
+  ],
+  "note": "The keys changed in the settings menu, then pressed (Linux only: on Windows the game reads the keyboard's state, which only a real key sets; here the virtual display's keys, as keys-remap): attack's first key clicked in the menu and P pressed for it (KeyCapture reading the keys as the game does, SDL's keys through the SDK's codes); the menu closed, P attacks and J no longer does; the file holds it as the launcher writes it.",
+  "steps": [
+    {
+      "press": "0f:l3+r3:5f,10f:wait:20f",
+      "expect": [
+        "settings_menu"
+      ]
+    },
+    {
+      "click": "tab.Controls",
+      "press": "0f:wait:10f"
+    },
+    {
+      "click": "key.x.0",
+      "press": "0f:wait:20f",
+      "expect": [
+        "'Press a key' in menu_texts"
+      ]
+    },
+    {
+      "keys": "p",
+      "press": "0f:wait:10f",
+      "shot": "taken",
+      "expect": [
+        "saved.key_x == [80, 1]",
+        "'Press a key' not in menu_texts",
+        "found(log, r'menu: x.s key 1 taken: 80')"
+      ]
+    },
+    {
+      "press": "0f:l3+r3:5f,30f:wait:20f",
+      "expect": [
+        "not settings_menu"
+      ]
+    },
+    {
+      "keys": "p",
+      "press": "0f:wait:10f",
+      "expect": [
+        "'x' in pad.held.split('+')"
+      ]
+    },
+    {
+      "keys": "j",
+      "press": "0f:wait:10f",
+      "expect": [
+        "'x' not in pad.held.split('+')"
+      ]
+    }
+  ]
+}

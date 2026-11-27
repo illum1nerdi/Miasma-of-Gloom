@@ -2657,13 +2657,13 @@ inline constexpr Row kRows[] = {
       "Закрыть ({})",
       "Fermer ({})",
       "Schließen ({})"}},
-    {{"The launcher's Controls page changes these keys.",
-      "A página Controles do launcher muda estas teclas.",
-      "La página Controles del launcher cambia estas teclas.",
-      "La pagina Controlli del launcher cambia questi tasti.",
-      "Эти клавиши меняются на странице «Управление» в лаунчере.",
-      "La page Commandes du lanceur change ces touches.",
-      "Die Seite Steuerung des Launchers ändert diese Tasten."}},
+    {{"With a controller: A on a key waits for the key to press, X clears it, B stops the wait.",
+      "Com um controle: A numa tecla espera a tecla a apertar, X limpa ela, B cancela a espera.",
+      "Con un mando: A en una tecla espera la tecla que pulses, X la borra, B cancela la espera.",
+      "Con un controller: A su un tasto attende il tasto da premere, X lo cancella, B annulla l'attesa.",
+      "С геймпадом: A на клавише ждёт нажатия новой клавиши, X очищает её, B отменяет ожидание.",
+      "À la manette : A sur une touche attend la touche à presser, X l'efface, B annule l'attente.",
+      "Mit Controller: A auf einer Taste wartet auf die zu drückende Taste, X leert sie, B bricht das Warten ab."}},
 };
 
 // every row has each language, with as many {} as its English

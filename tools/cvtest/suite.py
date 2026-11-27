@@ -281,7 +281,8 @@ AREAS_BY_SCENARIO = {
     "status-labels-ptbr": ("translation", "text-pc", "hud"), "status-names-es": ("text-pc", "language"),
     "dullahan": ("combat",), "title-combo": ("input-pad", "boot"), "title-combo-pause": ("input-pad", "boot"), "playtime": ("saves", "text-pc", "speed"),
     "menu-scroll": ("settings-menu",), "menu-fit": ("settings-menu",), "menu-drag": ("settings-menu",),
-    "menu-language": ("settings-menu", "language"), "ao": ("shadows", "render-aa-upscale"),
+    "menu-language": ("settings-menu", "language"),
+    "keys-rebind": ("input-keys-mouse", "settings-menu", "settings-file"), "keys-rebind-play": ("input-keys-mouse", "settings-menu"), "ao": ("shadows", "render-aa-upscale"),
     "taa": ("render-aa-upscale",), "wide-1610": ("widescreen", "hud"), "movies-hd": ("movies",),
     "movie-brightness": ("movies",), "subtitles": ("subtitles", "movies"), "volume": ("audio", "settings-menu"),
     "surface": ("texpack",), "aa": ("render-aa-upscale",), "aa-dlss": ("render-aa-upscale",),
@@ -852,6 +853,10 @@ def tests():
         # menu, changed while the game runs, kept when the menu saves; pressed, on Linux (keys-remap, below)
         scenario("keys-menu"),
         scenario("keys-menu", *eu, test="keys-menu-eu", needs=["eu"]),
+        # 1.15 (playtest 2026-11-26): the keys changed in the settings menu itself: taken, the conflict, Escape, the
+        # menu's key refused, X clearing, Default keys; saved as the launcher saves them; pressed, on Linux
+        scenario("keys-rebind"),
+        scenario("keys-rebind-play", platforms=["linux"]),
         # 1.12.0: the mouse turns the camera, as far as it moved, the way it moved (issue 25); 1.14.0: the camera itself,
         # a fast move as fast (issue 10), the play camera found by its callback in each release
         scenario("mouse-camera"),

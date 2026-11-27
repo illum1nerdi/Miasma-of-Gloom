@@ -750,10 +750,13 @@ The keyboard plays as player 1 while the window is in front, alongside a control
 
 \* With Mouse Camera on (see [Mouse](#mouse)).
 
-Every one of them can be changed on the launcher's Controls page, two keys for each: click a key, then press the one
-to use instead, or click the mouse button to use (Escape cancels, a right-click clears a key). A key given to one action leaves the action that had it,
-**Default keys** puts them all back, and **Reset to defaults** does too. The settings menu's key is not taken: it
-stays the menu's. The settings menu's Controls page lists the keys as they are. A key changed is saved in
+Every one of them can be changed on the launcher's Controls page, or while playing on the settings menu's Controls page
+(from 1.15), two keys for each: click a key, then press the one to use instead, or click the mouse button to use
+(Escape cancels, a right-click clears a key; with a controller in the settings menu, A on a key waits for the key, X
+clears it and B stops the wait). A key given to one action leaves the action that had it, **Default keys** puts them
+all back, and **Reset to defaults** does too. The settings menu's key is not taken: it stays the menu's. A key changed
+in the settings menu plays at once, and the game does nothing with the key while it is being chosen. A key changed is
+saved in
 `castlevania.toml` as `key_<name> = [first, second]` (Windows virtual key codes, the same numbers on Linux; 0 for
 none), the ones left at their defaults not written: `key_move_up`, `key_move_down`, `key_move_left`, `key_move_right`,
 `key_camera_up` (and down, left, right), `key_a`, `key_x`, `key_y`, `key_b`, `key_rt`, `key_lt`, `key_white`,
