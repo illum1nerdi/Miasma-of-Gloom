@@ -90,6 +90,25 @@
       ]
     },
     {
+      "click": "key.x.0",
+      "press": "0f:wait:10f",
+      "shot": "controls-waiting",
+      "stop_on_fail": false,
+      "note": "a key's slot waiting: its words in the language whole in the slot (wrapped there), nothing wider than its place; the second slot's mouse button by its name in the language",
+      "expect": [
+        "menu_text_overflow == 0",
+        "{'en': 'Press a key', 'pt-BR': 'Aperte uma tecla', 'es': 'Pulsa una tecla', 'it': 'Premi un tasto', 'ru': 'Нажмите клавишу', 'fr': 'Appuyez sur une touche', 'de': 'Taste drücken'}[(saved.launcher_language or 'en')] in menu_texts",
+        "{'en': 'Left click', 'pt-BR': 'Clique esquerdo', 'es': 'Clic izquierdo', 'it': 'Clic sinistro', 'ru': 'ЛКМ', 'fr': 'Clic gauche', 'de': 'Linksklick'}[(saved.launcher_language or 'en')] in menu_texts"
+      ]
+    },
+    {
+      "press": "0:menukey=27,0f:wait:10f",
+      "note": "Escape: the wait over",
+      "expect": [
+        "menu_text_overflow == 0"
+      ]
+    },
+    {
       "click": "tab.Tools",
       "press": "0f:wait:10f",
       "shot": "tools",

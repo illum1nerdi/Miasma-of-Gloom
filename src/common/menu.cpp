@@ -272,6 +272,45 @@ void Track() {
 
 bool Foreground();  // below
 
+// a key's slot on Controls: a button the slot's width with its words in it, on more lines where one is too narrow (a
+// long language's "Press a key"), and smaller (to 60%) where one word alone is wider; the fit check (tests) measures
+// the words as drawn. Pressed on the click, not the release
+bool SlotButton(const std::string& text, const std::string& id) {
+    const ImGuiStyle& st = ImGui::GetStyle();
+    float w = ImGui::GetContentRegionAvail().x, inner = std::max(1.0f, w - 2 * st.FramePadding.x);
+    ImFont* font = ImGui::GetFont();
+    float fs = ImGui::GetFontSize();
+    // its widest word: ImGui's wrapping would cut one wider than the slot anywhere, so the words are made smaller
+    float word = 0;
+    for (size_t at = 0; at < text.size();) {
+        size_t space = std::min(text.find(' ', at), text.size());
+        word = std::max(word, ImGui::CalcTextSize(text.c_str() + at, text.c_str() + space).x);
+        at = space + 1;
+    }
+    if (word > inner) fs *= std::max(0.6f, inner / word);
+    if (g_marks.On() && word * (fs / ImGui::GetFontSize()) > inner + 0.5f) ++g_text_overflow;
+    ImVec2 size = font->CalcTextSizeA(fs, FLT_MAX, inner, text.c_str());
+    float h = std::max(ImGui::GetFrameHeight(), size.y + 2 * st.FramePadding.y);
+    bool clicked = ImGui::ButtonEx(("###" + id).c_str(), {w, h}, ImGuiButtonFlags_PressedOnClick);
+    ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
+    const char *s = text.c_str(), *end = s + text.size();
+    float y = a.y + (h - size.y) * 0.5f, line = fs * (ImGui::GetTextLineHeight() / ImGui::GetFontSize());
+    dl->PushClipRect(a, b, true);
+    while (s < end) {
+        const char* next = font->CalcWordWrapPositionA(fs / font->FontSize, s, end, inner);
+        if (next <= s) next = end;
+        ImVec2 lw = font->CalcTextSizeA(fs, FLT_MAX, 0, s, next);
+        dl->AddText(font, fs, {std::floor(a.x + (w - lw.x) * 0.5f), std::floor(y)}, color, s, next);
+        y += line;
+        s = next;
+        while (s < end && (*s == ' ' || *s == '\n')) s++;
+    }
+    dl->PopClipRect();
+    return clicked;
+}
+
 bool Check(const char* id, bool* v) {
     bool changed = ImGui::Checkbox(id, v);
     Mark(id);
@@ -894,7 +933,7 @@ void ControlsTab(bool& save) {
             if (waiting) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
             // on its press, not its release: a mouse button pressed on the slot that waits is the one to take, its
             // release no new wait
-            bool clicked = ImGui::ButtonEx((name + "###" + id).c_str(), {-FLT_MIN, 0}, ImGuiButtonFlags_PressedOnClick);
+            bool clicked = SlotButton(name, id);
             if (waiting) ImGui::PopStyleColor();
             g_marks.Mark(id);
             g_marks.Text(name);
