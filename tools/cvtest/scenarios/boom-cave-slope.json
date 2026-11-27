@@ -14,6 +14,8 @@
     {"press": "0f:wait:100f"},
     {"press": "0f:lsd:30f"},
     {"press": "0f:lsd:40f", "shot": "uphill",
-     "expect": ["prev.player.pos[1] - player.pos[1] > 250", "boom.on and not boom.hit", "boom.length > 1000", "abs(boom.length - boom.wanted) < 3"]}
+     "expect": ["prev.player.pos[1] - player.pos[1] > 250", "boom.on and not boom.hit", "boom.length > 1000", "abs(boom.length - boom.wanted) < 3"]},
+    {"press": "0f:wait:90f", "shot": "standing-on-ramp",
+     "expect": ["boom.on and not boom.hit", "boom.length > 1500", "abs(boom.length - boom.wanted) < 3", "abs(player.pos[1] - prev.player.pos[1]) < 60"]}
   ]
 }

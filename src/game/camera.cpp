@@ -208,7 +208,7 @@ struct Segment {
         return Call(ctx, base, CV_ORIGINAL(CV_CAMERA_SPHERE),
                     {at, at + 16, std::bit_cast<uint32_t>(radius), kWalls}) != 0;
     }
-    bool Hit(const Vec& from, const Vec& to, Vec& out) {
+    bool Hit(const Vec& from, const Vec& to, Vec& out, uint32_t mask = kWalls) {
         uint32_t at = (ctx.esp - 176) & ~15u;  // out, from, to: 16 bytes each, w 1
         const float one = 1.0f, zero[4] = {};
         std::memcpy(base + at, zero, 16);
@@ -217,11 +217,23 @@ struct Segment {
         PutVec(base, at + 32, to);
         Put(base, at + 44, one);
         casts++;
-        bool hit = Call(ctx, base, CV_ORIGINAL(CV_SEGMENT), {at, at + 16, at + 32, kWalls}) != 0;
+        bool hit = Call(ctx, base, CV_ORIGINAL(CV_SEGMENT), {at, at + 16, at + 32, mask}) != 0;
         out = GetVec(base, at);
         return hit;
     }
 };
+
+// The camera collision mesh can contain a floor running through the standing
+// player. On ramps only accept the actual floor face, not a nearby wall or lintel.
+bool PlayerFloor(Segment& seg, const Vec& feet, const Vec& head, float near_z, Vec& correction, bool& ramp) {
+    if (head.y >= feet.y || !seg.Hit(feet, head, correction) || correction.y < 2.f) return false;
+    float grade = std::hypot(correction.x, correction.z) / correction.y;
+    ramp = near_z * grade > 2.f;
+    if (!ramp) return true;
+    constexpr uint32_t floor_mask = 0x01000000;
+    Vec floor_hit;
+    return grade <= 0.5f && seg.Hit(feet, head, floor_hit, floor_mask) && Length(floor_hit - correction) < 1.f;
+}
 
 // Test the complete footprint at this candidate distance. The sphere supplies normal
 // clearance even at grazing incidence. The sight lines catch walls between endpoints.
@@ -352,11 +364,9 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
             head.y = std::min(head.y, point.y - 2.f);
     }
     Vec correction;
-    if (head.y < feet.y && seg.Hit(feet, head, correction) && correction.y >= 2.f &&
-        near_z * std::hypot(correction.x, correction.z) <= 2.f * correction.y) {
-        // Treat the plane as level if it rises at most the collision margin
-        // over a near-plane length. Project the correction back onto our cast
-        // to find the intersection even when the face tilts slightly.
+    bool ramp = false;
+    if (PlayerFloor(seg, feet, head, near_z, correction, ramp)) {
+        // Project the correction onto the upright cast to recover the surface height.
         Vec plane = correction * (1.f / correction.y);
         float scale = Length(plane);
         float face_y = head.y + (Length(correction) - 2.f) * scale;
@@ -368,7 +378,18 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
             float plane_at_eye = face_y - plane.x * (goal.x - from.x) - plane.z * (goal.z - from.z);
             float clearance = std::max(lens.eye_radius * scale, Dot(lens.near_center, plane) +
                 std::fabs(Dot(lens.right, plane)) + std::fabs(Dot(lens.up, plane)) + 6.f * scale);
-            goal.y = std::min(goal.y, plane_at_eye - clearance - 2.f * scale);
+            float highest_y = plane_at_eye - clearance - 2.f * scale;
+            if (goal.y > highest_y) {
+                goal.y = highest_y;
+                // Raising the eye over an uphill ramp must not stretch the
+                // spring. Trade horizontal reach for the required height.
+                float dy = goal.y - target.y;
+                if (ramp && std::fabs(dy) < wanted) {
+                    float reach = std::sqrt(wanted * wanted - dy * dy);
+                    goal.x = target.x + std::sin(h) * reach;
+                    goal.z = target.z + std::cos(h) * reach;
+                }
+            }
         }
     }
     Vec span = goal - from;
