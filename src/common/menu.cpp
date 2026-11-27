@@ -143,7 +143,7 @@ struct KeyWait {
                                // new wait (left) nor the slot cleared (right), whichever frame ImGui sees it in
     bool fg = false;           // the game window in front at the last look: a wait ends when it goes behind
     ImVec2 a, b;               // the waiting slot's rectangle, for a mouse button clicked on it
-    std::string note;          // why a key was not taken
+    uint32_t refused = 0;      // a key not taken because it opens the menu: said in the menu's language as drawn
 } g_wait;
 std::atomic<uint32_t> g_test_key{0};  // tests (MenuKey): a key "pressed" for the slot that waits
 // tests (MenuMouse): a mouse button clicked on a control as a player's hand would: the pointer to its middle, the button
@@ -917,7 +917,8 @@ void ControlsTab(bool& save) {
     MenuText(T("For a mouse button, click it on the key that waits. The mouse's buttons press only with Mouse camera "
                "on."),
              true);
-    if (!g_wait.note.empty()) Note(g_wait.note.c_str(), {1.0f, 0.65f, 0.25f, 1});
+    if (g_wait.refused)
+        Note(F("{} opens the settings menu: choose another key.", {KeyName(g_wait.refused)}).c_str(), {1.0f, 0.65f, 0.25f, 1});
     ImGui::Spacing();
     if (ImGui::BeginTable("keys", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
         ImGui::TableSetupColumn("input", ImGuiTableColumnFlags_WidthStretch, 0.46f);
@@ -928,7 +929,7 @@ void ControlsTab(bool& save) {
             ImGui::TableNextColumn();
             bool waiting = g_wait.input == input && g_wait.slot == which;
             std::string name = waiting ? T("Press a key") : vk ? KeyText(vk) : "-";
-            if (!waiting && vk && name.empty()) name = "Key " + std::to_string(vk);
+            if (!waiting && vk && name.empty()) name = F("Key {}", {std::to_string(vk)});
             std::string id = std::string("key.") + cv::kKeyInputs[input].name + "." + std::to_string(which);
             if (waiting) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
             // on its press, not its release: a mouse button pressed on the slot that waits is the one to take, its
@@ -950,7 +951,7 @@ void ControlsTab(bool& save) {
                 g_wait.b = ImGui::GetItemRectMax();
                 g_wait.armed = false;
                 g_wait.fg = Foreground();
-                g_wait.note.clear();
+                g_wait.refused = 0;
             }
             if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !waiting && vk &&
                 g_wait.held == 0 && !took) {
@@ -1071,7 +1072,14 @@ void Defaults() {
 // a key as the keyboard labels it, empty when it has no name; looked up once (the menu draws them each frame). A mouse
 // button by keys.h's name
 std::string KeyText(uint32_t vk) {
-    if (const char* mouse = cv::MouseButtonName(vk)) return mouse;
+    switch (vk) {  // the mouse's buttons (keys.h's MouseButtonName), in the menu's language as drawn, as the launcher's
+        case VK_LBUTTON: return T("Left click");
+        case VK_RBUTTON: return T("Right click");
+        case VK_MBUTTON: return T("Middle click");
+        case VK_XBUTTON1: return T("Mouse 4");
+        case VK_XBUTTON2: return T("Mouse 5");
+        default: break;
+    }
     static std::string names[256];
     static bool asked[256] = {};
     vk &= 0xFF;
@@ -1090,7 +1098,8 @@ std::string KeyText(uint32_t vk) {
 
 std::string KeyName(uint32_t vk) {
     std::string name = KeyText(vk);
-    return name.empty() ? "F10" : name;
+    if (name.empty()) return vk && vk != VK_F10 ? F("Key {}", {std::to_string(vk)}) : std::string("F10");
+    return name;
 }
 
 std::string KeysText(int input) {
@@ -1099,7 +1108,7 @@ std::string KeysText(int input) {
     for (uint32_t vk : {k & 0xFFFF, k >> 16}) {
         if (!vk) continue;
         std::string name = KeyText(vk);
-        out += (out.empty() ? "" : " / ") + (name.empty() ? "Key " + std::to_string(vk) : name);
+        out += (out.empty() ? "" : " / ") + (name.empty() ? F("Key {}", {std::to_string(vk)}) : name);
     }
     return out;
 }
@@ -1152,7 +1161,7 @@ bool TakeKey(uint32_t vk) {
     LOGR("menu: %s's key %d taken: %u", cv::kKeyInputs[g_wait.input].name, g_wait.slot + 1, vk);
     g_wait.input = -1;
     g_wait.held = vk;
-    g_wait.note.clear();
+    g_wait.refused = 0;
     if (cv::MouseButton(vk)) g_wait.took_mouse = ImGui::GetFrameCount();
     return true;
 }
@@ -1201,7 +1210,7 @@ bool KeyCapture() {
     if (vk == VK_ESCAPE) {
         g_wait.input = -1;
         g_wait.held = VK_ESCAPE;
-        g_wait.note.clear();
+        g_wait.refused = 0;
         return false;
     }
     if (cv::MouseButton(vk)) {
@@ -1213,8 +1222,8 @@ bool KeyCapture() {
         }
         return TakeKey(vk);
     }
-    if (vk == g_menu_key || vk == VK_F10) {
-        g_wait.note = F("{} opens the settings menu: choose another key.", {KeyName(vk)});
+    if (vk == (g_menu_key ? g_menu_key : uint32_t(VK_F10))) {  // the menu's own key (F10 is free when it has another)
+        g_wait.refused = vk;
         return false;
     }
     if (!cv::KeyBindable(vk)) return false;
@@ -1687,6 +1696,9 @@ void MenuUi(double fps) {
         ImGui::EndChild();
         // what the setting in focus does; another page's is not kept
         static int help_page = -1;
+        static int help_language = -1;  // a language changed by the launcher kept open: the help kept is redrawn in it
+        if (words::Current() != help_language) g_shown_help.clear();
+        help_language = words::Current();
         bool new_help = page != help_page || (!g_focus_help.empty() && g_focus_help != g_shown_help);
         if (page != help_page) g_shown_help.clear();
         help_page = page;

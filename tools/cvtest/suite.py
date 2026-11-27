@@ -860,7 +860,9 @@ def tests():
         # menu's key refused, X clearing, Default keys; saved as the launcher saves them; pressed, on Linux
         scenario("keys-rebind"),
         scenario("keys-rebind-play", platforms=["linux"]),
-        # 1.15 (review of 2026-11-27): the capture's edges: a right-click taken once, the wait ended with the page; on Linux, the menu closed with the key just taken held, F10 opens it
+        # 1.15 (review of 2026-11-27): the capture's edges: a right-click taken once, the wait ended with the page,
+        # the mouse's buttons and a nameless key in the menu's language, F10 free with the menu on F1, the refusal
+        # redrawn in a language changed live; on Linux, the menu closed with the key just taken held, F10 opens it
         scenario("keys-capture"),
         scenario("keys-capture-held", platforms=["linux"]),
         # 1.15 (review of 2026-11-27): the settings file written as one checked step: only what the game changed,
