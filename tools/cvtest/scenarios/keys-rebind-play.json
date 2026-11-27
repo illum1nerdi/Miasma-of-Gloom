@@ -1,6 +1,7 @@
 {
   "name": "keys-rebind-play",
   "after": "newgame.json",
+  "settings": {"launcher_language": "en"},
   "platforms": [
     "linux"
   ],

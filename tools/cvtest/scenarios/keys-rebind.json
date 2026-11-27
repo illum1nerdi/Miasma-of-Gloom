@@ -1,6 +1,7 @@
 {
   "name": "keys-rebind",
   "after": "newgame.json",
+  "settings": {"launcher_language": "en"},
   "env": {"XBE_VIRTUAL_PAD": "1"},
   "note": "The keyboard's keys changed in the settings menu (1.15, playtest 2026-11-26; src/common/menu.cpp KeyCapture), as on the launcher's Controls page: a key's slot clicked waits for the next key (the live entry menukey=<vk> stands for the key pressed: on Windows the keyboard's state is a real key's alone), which it takes at once (logged, listed, saved as the launcher saves it: key_<name> = [first, second]); a key another action had leaves it (the conflict); Escape stops the wait and changes nothing (cancel); the menu's own key is not taken; a controller's X clears the slot that waits; Default keys puts them all back, none left in the file. keys-rebind-play (Linux) then presses the keys.",
   "steps": [

@@ -2,8 +2,8 @@
   "name": "menu-fit",
   "after": "newgame.json",
   "env": {"XBE_VIRTUAL_PAD": "1"},
-  "settings": {"width": 960, "height": 540},
-  "note": "Every F10 settings page at 960x540. The menu counts text that exceeds its horizontal space, including rows below the fold. Long help and pages can scroll.",
+  "settings": {"width": 960, "height": 540, "launcher_language": "en"},
+  "note": "Every F10 settings page at 960x540. The menu counts text that exceeds its horizontal space, including rows below the fold. Long help and pages can scroll. In English (launcher_language, which the menu speaks): its words are checked, so a shared game in another language is refused, not played.",
   "steps": [
     {"press": "0:set=button_layout=1,0f:l3+r3:5f,10f:wait:20f", "expect": ["settings_menu"]},
     {"click": "tab.Display", "press": "0f:wait:10f", "shot": "display", "stop_on_fail": false,
