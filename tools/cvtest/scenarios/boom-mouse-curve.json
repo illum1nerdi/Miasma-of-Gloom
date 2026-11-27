@@ -1,0 +1,15 @@
+{
+  "name": "boom-mouse-curve",
+  "after": "newgame.json",
+  "steps": [
+    {"press": "0:set=new_camera=1,0:set=mouse_camera=1,0:set=mouse_smoothing=50,0f:wait:120f"},
+    {"press": "0f:mouse=300/0:1f,1f:wait:5f", "note": "A 36-degree impulse, 75 ms exponential response at 50%.",
+     "expect": ["boom.on", "5 < boom.mouse_ms < 320", "abs((((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) - 36 * (1 - 2.718281828 ** (-boom.mouse_ms / 75))) < 0.35"]},
+    {"press": "0:set=new_camera=1,0:set=mouse_camera=1,0:set=mouse_smoothing=75,0f:wait:120f"},
+    {"press": "0f:mouse=300/0:1f,1f:wait:5f", "note": "A 36-degree impulse, 125 ms exponential response at 75%.",
+     "expect": ["boom.on", "5 < boom.mouse_ms < 320", "abs((((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) - 36 * (1 - 2.718281828 ** (-boom.mouse_ms / 125))) < 0.35"]},
+    {"press": "0:set=new_camera=1,0:set=mouse_camera=1,0:set=mouse_smoothing=100,0f:wait:120f"},
+    {"press": "0f:mouse=300/0:1f,1f:wait:5f", "note": "A 36-degree impulse, 200 ms exponential response at 100%.",
+     "expect": ["boom.on", "5 < boom.mouse_ms < 320", "abs((((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) - 36 * (1 - 2.718281828 ** (-boom.mouse_ms / 200))) < 0.35"]}
+  ]
+}

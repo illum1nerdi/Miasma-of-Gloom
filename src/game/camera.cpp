@@ -41,7 +41,7 @@ bool PlayerPose(float pos[3], float& yaw);  // telemetry.cpp: Hector's position 
 std::atomic<bool> g_test_boom_fade{true}, g_test_weapon_fade{true};
 std::atomic<uint32_t> g_mouse_input_frame{0};
 bool g_new_camera = false;        // opt in to the experimental play camera
-uint32_t g_mouse_smoothing = 0;   // the mouse's turn eased over this many 1.5 ms (0 none, 50 75 ms, 100 150 ms)
+uint32_t g_mouse_smoothing = 0;   // mouse easing (0 raw, 50 = 75 ms, 100 = 200 ms)
 
 int RoomId();
 bool PauseMenuUp();
@@ -155,6 +155,7 @@ struct Boom {
     float lag_h = 0, lag_p = 0;            // the angles shown behind them: the stick's, the follow's, the recentring's
     float mouse_h = 0, mouse_p = 0;        // and the mouse's
     std::chrono::steady_clock::time_point clock{};
+    float mouse_elapsed = 0;  // integrated wall time since the last mouse impulse
     float mouse_turn = 0, mouse_rise = 0;  // the mouse's turn given the camera since the hook (BoomMouse)
 } g_boom;
 
@@ -163,6 +164,7 @@ struct Report {
     bool on = false, hit = false, fade = false;
     float wanted = 0, length = 0, heading = 0, pitch = 0, want_heading = 0, want_pitch = 0;
     Vec anchor, eye;
+    float mouse_ms = 0;
     uint32_t frames = 0, hits = 0, snaps = 0, casts = 0;
     uint32_t input_view = 0, view = 0, input_frame = 0, placed_frame = 0;
     uint32_t frame_casts = 0;
@@ -291,7 +293,11 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     // the angles: what the game wants (its pitch held within its bounds, as its update holds it), and those shown
     float rise_before = std::clamp(pitch - mouse_rise, least, most), rise_now = std::clamp(pitch, least, most);
     float stick_keep = tick ? std::exp(-kFrame / kStickTime) : 1.f;
-    float mouse_time = b.smoothing * 0.0015f;
+    // Preserve the original slope through 50%. Add up to 50 ms gradually
+    // above it, with no step in response or slope at the midpoint.
+    float upper = std::max(0.f, (float(b.smoothing) - 50.f) / 50.f);
+    float mouse_time = b.smoothing * 0.0015f + 0.05f * upper * upper;
+    b.mouse_elapsed = std::min(1.f, (mouse_turn || mouse_rise ? 0.f : b.mouse_elapsed) + dt);
     float mouse_keep = mouse_time > 0 ? std::exp(-dt / mouse_time) : 0.0f;
     if (snap) {
         b.lag_h = b.lag_p = b.mouse_h = b.mouse_p = 0;
@@ -439,6 +445,7 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
 
     r.wanted = wanted;
     r.length = Length(eye - target);
+    r.mouse_ms = 1000 * b.mouse_elapsed;
     r.heading = h;
     r.pitch = p;
     r.want_heading = heading;
@@ -464,14 +471,14 @@ std::string BoomJson() {
         std::lock_guard lock(g_report_m);
         r = g_report;
     }
-    char b[768];
+    char b[832];
     std::snprintf(b, sizeof(b),
                   "{\"on\":%s,\"hit\":%s,\"wanted\":%.1f,\"length\":%.1f,\"heading\":%.4f,\"pitch\":%.4f,"
                   "\"want_heading\":%.4f,\"want_pitch\":%.4f,\"anchor\":[%.1f,%.1f,%.1f],\"eye\":[%.1f,%.1f,%.1f],"
-                  "\"frames\":%u,\"hits\":%u,\"snaps\":%u,\"casts\":%u,\"fade\":%s,\"at\":%u,\"tested\":%.1f,\"frame_casts\":%u,\"view\":%u,\"input_view\":%u,\"input_frame\":%u,\"placed_frame\":%u,\"query_us\":%.1f}",
+                  "\"frames\":%u,\"hits\":%u,\"snaps\":%u,\"casts\":%u,\"fade\":%s,\"at\":%u,\"tested\":%.1f,\"frame_casts\":%u,\"view\":%u,\"input_view\":%u,\"input_frame\":%u,\"placed_frame\":%u,\"query_us\":%.1f,\"mouse_ms\":%.2f}",
                   r.on ? "true" : "false", r.hit ? "true" : "false", r.wanted, r.length, r.heading, r.pitch,
                   r.want_heading, r.want_pitch, r.anchor.x, r.anchor.y, r.anchor.z, r.eye.x, r.eye.y, r.eye.z,
-                  r.frames, r.hits, r.snaps, r.casts, r.fade ? "true" : "false", r.frame, r.tested, r.frame_casts, r.view, r.input_view, r.input_frame, r.placed_frame, r.query_us);
+                  r.frames, r.hits, r.snaps, r.casts, r.fade ? "true" : "false", r.frame, r.tested, r.frame_casts, r.view, r.input_view, r.input_frame, r.placed_frame, r.query_us, r.mouse_ms);
     return b;
 }
 
