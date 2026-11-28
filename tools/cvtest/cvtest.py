@@ -175,7 +175,10 @@ screen of an earlier step with that shot (shots["a"].edges.floor < screen.edges.
 shots["a"].step.fps, the game state after it as shots["a"].state.frame), log the game's log lines
 of the step (any("Rumble" in l for l in log)) and runlog those of the run so far, found(lines, pattern) the
 lines a regular expression matches and total(lines, pattern) the sum of its first group's numbers over them
-(total(runlog, r"(\d+) shaders compiled")), saved the settings file as the game left it (saved.display_mode),
+(total(runlog, r"(\d+) shaders compiled")), timed the step's lines with the game's seconds ([[seconds, text]]) and
+when(timed, pattern) the seconds of the first that matches (None for none), return_state and armed_state (with
+CV_TEST_TITLE_STATE=1, keyboard.cpp) the game state as Back + Start's return was accepted and as its hold reached a
+second, saved the settings file as the game left it (saved.display_mode),
 window the game window's size (window.w, window.h), settings_text the settings file's text as it is, menu_controls the names of the settings menu's controls as it
 last drew them (a drop-down's choices while it is open: "aniso.4x" in menu_controls), menu_texts the words it drew
 then (rows, sections, choices, notes, help, in the language it speaks: "Fog" in menu_texts), menu_places each
@@ -993,7 +996,8 @@ def value(expr, state, prev, screen, step, settings=None, shots=None, extra=None
                  shots={k: View(v) for k, v in (shots or {}).items()}, abs=abs, min=min, max=max, round=round, len=len,
                  any=any, all=all, int=int, float=float, str=str, zip=zip, sorted=sorted, median=median)
     names.update({k: view(v) for k, v in (extra or {}).items()})
-    names.update(found=lambda lines, pattern: [l for l in lines if re.search(pattern, l)],
+    names.update(when=lambda timed, pattern: next((t for t, l in timed if re.search(pattern, l)), None),
+                 found=lambda lines, pattern: [l for l in lines if re.search(pattern, l)],
                  total=lambda lines, pattern: sum(float(m.group(1)) for m in (re.search(pattern, l) for l in lines) if m))
     # the names as globals: a generator's own scope sees those, not the locals
     return eval(expr, dict(names, __builtins__={}))
@@ -2217,9 +2221,15 @@ def play_steps(game, scenario, settings, shots, run, results):
                      "window": {"w": img[0], "h": img[1]} if game.alive() and img else None,
                      "release": scenario.get("release") or "usa", "menu_controls": game.menu_controls(),
                        "menu_texts": game.menu_texts(), "menu_places": game.menu_places()}
-            if any("return_state" in expr for expr in step.get("expect", [])):
-                snapshot = game.live / "title-return.json"
-                extra["return_state"] = json.loads(snapshot.read_text(encoding="utf-8")) if snapshot.exists() else None
+            # Back + Start's snapshots (CV_TEST_TITLE_STATE=1, keyboard.cpp): the state as the guest accepted the
+            # return (or the restart began) and as the hold reached its one second
+            for name, file in (("return_state", "title-return.json"), ("armed_state", "title-armed.json")):
+                if any(name in expr for expr in step.get("expect", [])):
+                    snapshot = game.live / file
+                    extra[name] = json.loads(snapshot.read_text(encoding="utf-8")) if snapshot.exists() else None
+            # the step's log lines with the game's seconds: [[seconds, text], ...] (when(timed, pattern))
+            extra["timed"] = [[float(m.group(1)), m.group(2)] for m in (re.match(r"^\[\s*([\d.]+)\]\s(.*)$", l)
+                                                                        for l in log) if m]
             if any("same_window" in expr for expr in step.get("expect", [])):
                 extra["same_window"] = (original_window == (game.proc.pid, game.hwnd) and
                                         ((LINUX and WAYLAND) or game.hwnd in windows(game.proc.pid)))

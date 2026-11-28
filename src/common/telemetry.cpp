@@ -27,7 +27,8 @@
 // widescreen's moves of the lock-on marker and the HUD and the sky's fogged draws (widescreen.cpp); "texpack", the HD
 // texture pack on, indexed, and the textures that asked it and got a picture (texpack.cpp); "aa", "fg" and "hdr", the
 // renderer's anti-aliasing, frame generation and HDR as they run; "settings_menu"; "vpad", the virtual controller
-// (XBE_VIRTUAL_PAD).
+// (XBE_VIRTUAL_PAD); "title_hold", Back + Start's hold (keyboard.cpp TitleHoldJson); "devil_out", the Innocent Devil
+// summoned (its ID, 0 none, and its hearts).
 //
 // CV_TELEMETRY=<file.jsonl> appends the state every CV_TELEMETRY_EVERY frames (30 by default) while the game reads
 // the pad, with "pad": the buttons held as the game got them; a button pressed or let go also writes the state right
@@ -208,6 +209,7 @@ struct EnemyInfo {  // game/enemies.cpp
 std::vector<EnemyInfo> Enemies();
 std::string BotJson();   // bot.cpp
 std::string WideJson();  // widescreen.cpp
+std::string TitleHoldJson();  // keyboard.cpp: Back + Start's hold (tests)
 std::string ViewJson();  // game/view.cpp
 std::string BoomJson();  // game/camera.cpp
 std::string TexturePackJson();  // texpack.cpp
@@ -570,6 +572,8 @@ std::string GameStateJson() {
     std::string wide = WideJson();
     if (!wide.empty()) out += ",\"wide\":" + wide;
     out += ",\"pad\":" + PadJson();
+    // Back + Start's hold as the pad last saw it and the last one claimed (keyboard.cpp TitleHoldJson)
+    out += ",\"title_hold\":" + TitleHoldJson();
     // the game window's size in pixels, as drawn into (fullscreen and borderless: the display's)
     app::Mode px = app::WindowPixels();
     out += ",\"window_size\":[" + std::to_string(px.width) + "," + std::to_string(px.height) + "]";
@@ -644,6 +648,20 @@ std::string GameStateJson() {
         }
     }
     out += "]}";
+    // the Innocent Devil out (summoned): its ID in the u32 before the gold, 0 none (found here, 2026-11-28: the
+    // summoned one's ID in the five fixtures with devils (by the HUD's devil bar), 0 in the three without; zeroed, the
+    // next room loads with no devil and no bar, set again, with both: the game summons by it at each room's load),
+    // and the hearts of the record with that ID (the HUD bar's number)
+    if (uint32_t id = 0; Read(cv::kGold - 4, id)) {
+        int32_t hearts = -1;
+        uint32_t count = 0;
+        if (id && Read(cv::kGold + 4, count) && count <= 60)
+            for (uint32_t i = 1; i < count && hearts < 0; i++) {
+                uint32_t at = cv::kAttributes - 4 + i * 0x238, rid = 0;
+                if (Read(at + 8, rid) && rid == id) Read(at + 0x1C, hearts);
+            }
+        out += ",\"devil_out\":{\"id\":" + std::to_string(id) + ",\"hearts\":" + std::to_string(hearts) + "}";
+    }
     // the Dullahan's sword glow (game/hooks.cpp): glows drawn in its room, the frame of the latest, the effects made
     // there, those CV_TEST_SKIP_DULLAHAN_GLOW kept from being drawn, and the attacks whose first glow was drawn
     {

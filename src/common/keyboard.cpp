@@ -43,6 +43,9 @@
 //                                     Windows' keyboard state is a real key's alone)
 //   0:menumouse=<control>/<button>    a mouse button (left, right, middle) clicked on the settings menu's control,
 //                                     as ImGui and the menu's own reading of the keys both see it (menu.cpp MenuMouse)
+//   0:blur=<after>/<for>              with CV_TEST_FOCUS=shown: from <after> ms after the command's start, for <for>
+//                                     ms, the window counted as not in front (PauseFocused): the pause on focus loss
+//                                     holds the game at its pad read meanwhile, as a player's switching away does
 // With XBE_VIRTUAL_PAD=1 the presses go to the SDK's virtual controller (core/input.cpp), which the game reads through
 // SDL as it reads a real one: SDL's mapping, the PS2 layout and the stick response take them, a frame later, and the
 // rumble the game sends reaches it (telemetry "vpad"). XBE_VIRTUAL_PAD=2 adds its twin, one controller seen twice
@@ -229,10 +232,19 @@ bool Focused() {
 // window counted in front while it is shown, as a player's window takes the focus when it is shown (XBE_BACKGROUND
 // keeps a test's from ever having it). Only the pause asks this: the keys and the mouse go by the real focus
 bool g_test_focus_shown = false;
+// and the live entry blur=<after>/<for>: from <after> ms after its command's start, for <for> ms, the window counted
+// as not in front (a player switching away and back), steady clock ms; only with CV_TEST_FOCUS=shown
+std::atomic<int64_t> g_test_blur_from{0}, g_test_blur_to{0};
+
+int64_t SteadyMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 // the game window in front, for the pause on focus loss (KeyboardPad)
 bool PauseFocused() {
     if (!g_test_focus_shown) return Focused();
+    if (int64_t now = SteadyMs(); now >= g_test_blur_from.load() && now < g_test_blur_to.load()) return false;
 #ifdef _WIN32
     return g_hwnd && IsWindowVisible(g_hwnd);
 #else
@@ -302,6 +314,7 @@ struct Step {
     bool menu_drag = false;             // menudrag=<dx>/<dy>: the settings menu dragged by its title bar
     uint32_t menu_key = 0;              // menukey=<vk>: a key for the settings menu's key that waits
     std::string menu_mouse;             // menumouse=<control>/<button>: a mouse click on the settings menu's control
+    int64_t blur_after = -1, blur_for = 0;  // blur=<after>/<for>: the window not in front for a while (tests)
     int mouse_button = 0;
     float drag_x = 0, drag_y = 0;
     float mouse_x = 0, mouse_y = 0;     // mouse=<x>/<y>: the mouse moved so many counts each frame it is held
@@ -406,6 +419,13 @@ std::vector<Step> ParseScript(std::string text) {
                     LOGE("live: %s is not menumouse=<control>/left|right|middle", b.c_str());
             }
             else if (b.rfind("click=", 0) == 0) s.click = b.substr(6);
+            else if (b.rfind("blur=", 0) == 0) {
+                long long after = 0, span = 0;
+                if (std::sscanf(b.c_str() + 5, "%lld/%lld", &after, &span) == 2 && after >= 0 && span > 0)
+                    s.blur_after = after, s.blur_for = span;
+                else
+                    LOGE("live: %s is not blur=<after ms>/<for ms>", b.c_str());
+            }
             else if (b == "unplug") s.plug = 0;
             else if (b == "plug") s.plug = 1;
             else if (b.rfind("guard=", 0) == 0) s.guard = float(std::atof(b.c_str() + 6));
@@ -664,6 +684,16 @@ void LiveWait() {
                     if (s.fill >= 0) TextFill(uint32_t(s.fill), uint32_t(s.fill_name));
                     for (size_t i = 0; i + 2 < s.copies.size(); i += 3) CopyGuest(s.copies[i], s.copies[i + 1], s.copies[i + 2]);
                     if (s.play_time >= 0) SetPlayTime(uint32_t(s.play_time));
+                }
+                if (s.blur_after >= 0 && !g_test_focus_shown) {
+                    LOGE("live: blur refused: the pause on focus loss acts in a test's game only with CV_TEST_FOCUS=shown");
+                } else if (s.blur_after >= 0) {  // tests: the window away from the front a while (PauseFocused)
+                    int64_t from = SteadyMs() + s.blur_after;
+                    g_test_blur_to = 0;
+                    g_test_blur_from = from;
+                    g_test_blur_to = from + s.blur_for;
+                    LOGR("live: the window counted as not in front from %lld ms for %lld ms (blur)",
+                         (long long)s.blur_after, (long long)s.blur_for);
                 }
                 if (s.capture) gpu::g_capture = true, g_wide_trace_frame = true;  // as the F10 menu's capture
                 if (s.plug >= 0) input::VirtualPlug(s.plug == 1);
@@ -948,11 +978,25 @@ bool TitleButtonsDown() {
 }
 }  // namespace
 
+// tests (telemetry "title_hold", TitleHoldJson): how long the hold that was last claimed had lasted at its last pad sample
+std::atomic<int64_t> g_title_claimed_ms{-1};
+
 bool ReturnToTitleHeld(int milliseconds, bool claim) {
     int64_t since = g_title_since.load();
-    return since >= 0 && g_title_sample.load() - since >= milliseconds &&
-           g_title_combo && !MenuOpen() && TitleButtonsDown() &&
-           (!claim || g_title_since.compare_exchange_strong(since, kConsumed));
+    int64_t held = g_title_sample.load() - since;
+    bool ok = since >= 0 && held >= milliseconds &&
+              g_title_combo && !MenuOpen() && TitleButtonsDown() &&
+              (!claim || g_title_since.compare_exchange_strong(since, kConsumed));
+    if (ok && claim) g_title_claimed_ms = held;
+    return ok;
+}
+
+// telemetry.cpp ("title_hold"): the hold as the pad last saw it: "held_ms" its length so far (-1 none, -2 claimed or
+// begun where it does nothing, until both buttons are up), "claimed_ms" the length of the last one claimed (-1 none)
+std::string TitleHoldJson() {
+    int64_t since = g_title_since.load();
+    int64_t held = since >= 0 ? g_title_sample.load() - since : since;
+    return "{\"held_ms\":" + std::to_string(held) + ",\"claimed_ms\":" + std::to_string(g_title_claimed_ms.load()) + "}";
 }
 
 // A pad read may run on a second guest thread. Hold the card owner's lock
@@ -978,6 +1022,7 @@ bool TitleReturnInPlay(const uint8_t* base) {
 }
 
 void RecordTitleReturn();
+void RecordTitleArmed(int64_t since);
 
 void TitleCombo(input::Pad& p, bool menu_input) {
     auto buttons = p.buttons & (kStart | kBack);
@@ -1003,6 +1048,7 @@ void TitleCombo(input::Pad& p, bool menu_input) {
         g_title_since.compare_exchange_strong(since, now);
         return;
     }
+    if (since >= 0 && now - since >= 1000) RecordTitleArmed(since);
     if (!ReturnToTitleHeld(2500, false)) return;
     std::unique_lock card_lock(g_card_job_mutex, std::try_to_lock);
     if (!card_lock || !TitleReturnInPlay(mem::Base()) || !ReturnToTitleHeld(2500, true)) return;
@@ -1111,6 +1157,15 @@ static void MouseWheel(input::Pad& p, float notches, bool on) {
 }
 
 static std::atomic<bool> g_clear_mouse{false};
+
+// tests (CV_TEST_TITLE_STATE=1): the game state at the first pad sample of a hold that has lasted a second, once a
+// hold, beside the acceptance's (title-door: the room still loading then)
+void RecordTitleArmed(int64_t since) {
+    static const bool on = TestSwitch("CV_TEST_TITLE_STATE") == "1" && LiveOn();
+    static std::atomic<int64_t> armed{-1};
+    if (!on || armed.exchange(since) == since) return;
+    std::ofstream(LiveState().dir / "title-armed.json") << GameStateJson() << "\n";
+}
 
 void RecordTitleReturn() {
     if (TestSwitch("CV_TEST_TITLE_STATE") == "1" && LiveOn())

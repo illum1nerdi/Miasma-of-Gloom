@@ -90,6 +90,23 @@
       ]
     },
     {
+      "click": "title",
+      "press": "0f:wait:10f",
+      "shot": "title-help",
+      "stop_on_fail": false,
+      "note": "Back + Start's row: its description in the language, as words.h has it (1.15: no more \"without the logos\", which a movie's or story scene's restart does not keep; runner_check words holds these to words.h), its keys filled in, whole and fitting. The click turns the setting on; the next turns it off again",
+      "expect": [
+        "settings_menu",
+        "menu_text_overflow == 0",
+        "any(t.startswith(p[0]) and t.endswith(p[1]) for p in [{\"en\": [\"Hold both for a second (\", \" on the keyboard) to return to the title screen. Unsaved progress is lost.\"], \"pt-BR\": [\"Segure os dois por um segundo (\", \" no teclado) para voltar à tela de título. O progresso não salvo será perdido.\"], \"es\": [\"Mantén ambos pulsados un segundo (\", \" en el teclado) para volver a la pantalla de título. Se pierde el progreso que no hayas guardado.\"], \"it\": [\"Tieni premuti entrambi per un secondo (\", \" sulla tastiera) per tornare alla schermata del titolo. I progressi non salvati andranno persi.\"], \"ru\": [\"Удерживайте обе кнопки секунду (\", \" на клавиатуре), чтобы вернуться на титульный экран. Несохранённый прогресс будет потерян.\"], \"fr\": [\"Maintenez les deux boutons une seconde (\", \" au clavier) pour revenir à l'écran titre. Toute progression non sauvegardée sera perdue.\"], \"de\": [\"Halte beide Tasten eine Sekunde lang gedrückt (\", \" auf der Tastatur), um zum Titelbild zurückzukehren. Ungespeicherter Fortschritt geht verloren.\"]}[saved.launcher_language or 'en']] for t in menu_texts)"
+      ]
+    },
+    {
+      "click": "title",
+      "press": "0f:wait:10f",
+      "note": "the setting off again"
+    },
+    {
       "click": "key.x.0",
       "press": "0f:wait:10f",
       "shot": "controls-waiting",

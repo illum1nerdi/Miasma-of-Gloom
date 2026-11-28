@@ -39,6 +39,11 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
               play every week never rotated out, a focused run's four languages only for a language-specific file
   sound       suite.py on Linux: a sound server's socket that comes late is waited for, one that never comes (or the
               dummy driver) is said and fails the tests about sound, unplayed
+  title-state Back + Start's snapshots and the log's times: return_state and armed_state read from the live folder
+              (None when the game wrote none: the expect fails), timed has the step's lines with their seconds and
+              when() the first match's (a return that came too soon after the focus did fails)
+  words       menu-language's Back + Start description in the seven languages is words.h's row (a change of one
+              without the other)
 
 --cvtest checks another copy of the runner (an older one, to see the gaps it had). Each case prints ok or GAP; the
 exit code is 1 if any is a gap. The kill case waits the 8 s cvtest gives a game to close.
@@ -736,13 +741,51 @@ def case_cache_list(cv, folder):
     return None
 
 
+def case_title_state(cv, folder):
+    expects = ["armed_state is not None and armed_state.loading",
+               "return_state is not None and not return_state.loading and return_state.frame > armed_state.frame",
+               "when(timed, 'title: Back and Start held') - when(timed, 'pause: in front again') >= 0.9"]
+    for name, armed, back, ok_wanted in (("good", True, 4.4, True), ("no-armed", False, 4.4, False),
+                                         ("soon", True, 3.5, False)):
+        game = LoggingGame(folder / name, [STATE], pictures=picture(120),
+                           lines=["[    3.400] pause: in front again after 3.0 s",
+                                  f"[{back:9.3f}] title: Back and Start held, returning to the title at frame 9"])
+        if armed:
+            (game.live / "title-armed.json").write_text(json.dumps(dict(STATE, frame=90, loading=True)))
+        (game.live / "title-return.json").write_text(json.dumps(dict(STATE, frame=120, loading=False)))
+        ok, rows = steps(cv, game, {"steps": [{"press": "0f:wait:10f", "expect": expects}]}, folder / name)
+        if ok != ok_wanted:
+            return f"{name}: the snapshots and timed log {'passed' if ok else 'failed'}: {rows[-1]['errors']}"
+    return None
+
+
+def case_words(cv, folder):
+    import re
+    words = (HERE.parents[1] / "src" / "common" / "words.h").read_text(encoding="utf-8")
+    at = words.index('{{"Hold both for a second (')
+    row = re.findall(r'"((?:[^"\\]|\\.)*)"', words[at:words.index("}},", at)])
+    scenario = json.loads((HERE / "scenarios" / "menu-language.json").read_text(encoding="utf-8"))
+    step = next((s for s in scenario["steps"] if s.get("shot") == "title-help"), None)
+    if step is None:
+        return "menu-language has no step reading Back + Start's description"
+    pairs = json.loads(re.search(r"for p in \[(\{.*\})\[saved", step["expect"][-1]).group(1))
+    codes = ["en", "pt-BR", "es", "it", "ru", "fr", "de"]
+    if list(pairs) != codes or len(row) != 7:
+        return f"languages {list(pairs)} against words.h's {len(row)} strings"
+    for code, text in zip(codes, row):
+        head, tail = pairs[code]
+        if not (text.startswith(head) and text.endswith(tail) and text.count("{}") == 2):
+            return f"{code}: menu-language expects {head!r}...{tail!r}, words.h has {text!r}"
+    return None
+
+
 CASES = [("capture", case_capture), ("state", case_state), ("sweep", case_sweep), ("last-shot", case_last_shot),
          ("retries", case_retries), ("kill", case_kill), ("exited", case_exited), ("discs-exit", case_discs_exit),
          ("find", case_find), ("ask-shot", case_ask_shot),
          ("bars", case_bars), ("column", case_column), ("samples", case_samples), ("until", case_until),
          ("late", case_late), ("watchdog", case_watchdog), ("areas", case_areas),
          ("check", case_check), ("sound", case_sound), ("rotation", case_rotation),
-         ("cache-list", case_cache_list)]
+         ("cache-list", case_cache_list), ("title-state", case_title_state), ("words", case_words)]
 
 
 def main():
