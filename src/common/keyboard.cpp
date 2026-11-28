@@ -929,7 +929,10 @@ int64_t TitleMilliseconds() {
 // Some guest loops suspend their pad reader. Re-sample the actual buttons at
 // the guard rather than delivering the last poll when the loop eventually exits.
 bool TitleButtonsDown() {
-    input::Pad pad = input::Raw(0);
+    // every port's controller: the game takes the buttons of all four together, and the one in use is not always
+    // the first (another device before it)
+    input::Pad pad;
+    for (int port = 0; port < 4; port++) pad.buttons |= input::Raw(port).buttons;
     if (Focused()) {
         if (KeyDown(cv::kKeyStart)) pad.buttons |= kStart;
         if (KeyDown(cv::kKeyBack)) pad.buttons |= kBack;
