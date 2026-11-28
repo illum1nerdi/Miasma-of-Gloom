@@ -127,6 +127,22 @@
       "camera_wall": true
     },
     {
+      "until": "room == 12 and player.active and not modal and not cutscene and not enemies",
+      "note": "Clear the two knights and dismiss any level-up box before measuring the native camera.",
+      "timeout": 90,
+      "poll_by": [
+        [
+          "modal",
+          "0:a,24f:wait"
+        ],
+        [
+          "enemies",
+          "0:heal,0:fight=15000:60000"
+        ]
+      ],
+      "poll": "24f:wait"
+    },
+    {
       "press": "0:set=new_camera=0,0:walk=-23000/-1200/60:3000,0:heal",
       "note": "the game's own camera, by the door again",
       "expect": [
@@ -140,8 +156,16 @@
     },
     {
       "press": "0:walk=-22000/-640/40:5000,0:heal",
-      "shot": "native-at-wall",
       "note": "to the wall as before"
+    },
+    {
+      "press": "0f:rsl:30f,30f:wait:5f",
+      "note": "Take up the remaining turn to the wall before scoring the two stick pushes.",
+      "shot": "native-at-wall",
+      "expect": [
+        "not modal and not cutscene and not enemies and not boom.on",
+        "abs(player.pos[0] + 22000) < 75 and abs(player.pos[2] + 640) < 65"
+      ]
     },
     {
       "press": "0:heal,0f:rsl:30f,30f:wait:5f",
