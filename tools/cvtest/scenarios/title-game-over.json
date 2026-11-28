@@ -16,7 +16,8 @@
       "press": "0:back+start:1750,1800:wait:80",
       "expect": [
         "same_window",
-        "not found(runlog,'Relaunched')"
+        "not found(runlog,'Relaunched')",
+        "not found(log, 'title: Back and Start held')"
       ]
     },
     {

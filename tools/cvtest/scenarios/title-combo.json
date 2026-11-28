@@ -3,7 +3,8 @@
   "after": "title-new.json",
   "clean_exit": true,
   "env": {
-    "XBE_VIRTUAL_PAD": "1"
+    "XBE_VIRTUAL_PAD": "1",
+    "CV_TEST_TITLE_STATE": "1"
   },
   "note": "Back and Start together are hidden while the option is enabled. Return to an interactive title in the same game, then load and walk.",
   "steps": [
@@ -80,7 +81,10 @@
       "press": "0:back+start:1400,1600:wait:100",
       "note": "A full hold returns through the reset guard.",
       "expect": [
-        "found(log, 'title: Back and Start held, returning to the title')"
+        "found(log, 'title: Back and Start held, returning to the title')",
+        "return_state is not None",
+        "1000 <= return_state.title_hold.claimed_ms < 1400",
+        "return_state.player.active and not return_state.menu"
       ]
     },
     {
@@ -95,7 +99,8 @@
       "expect": [
         "same_window",
         "not found(runlog, 'Relaunched')",
-        "not screen.flat"
+        "not screen.flat",
+        "len(found(runlog, '^tests: a test drives this game')) == 1"
       ]
     },
     {

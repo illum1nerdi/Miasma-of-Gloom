@@ -5,7 +5,8 @@
     "save:user19eu"
   ],
   "env": {
-    "CV_TEST_EVO_ONE_PICKUP": "1"
+    "CV_TEST_EVO_ONE_PICKUP": "1",
+    "CV_TEST_TITLE_STATE": "1"
   },
   "telemetry": 30,
   "note": "Issue 18: the summoned devil in DJBLOPA's user19eu save is kind 38 with 6 crystals of the first kind. Set its first count to 62 in memory, then fight the skeletons of 5.3 until the devil takes one crystal. With evo_crystals at 1, 2 or 4, the pickup leaves 63, 64 or 66 crystals and kind 38. With 8 it reaches 70, evolves to kind 40, resets the counts and returns to play after the scene. CV_TEST_EVO_ONE_PICKUP lets only the first crystal add (later ones add 0, counted as evo.refused): skeletons often leave more crystals near the one taken.",
@@ -18,7 +19,10 @@
     {
       "press": "0:back+start:2000,2100:wait:100",
       "expect": [
-        "found(log,'title: Back and Start held, returning')"
+        "found(log,'title: Back and Start held, returning')",
+        "return_state is not None",
+        "1000 <= return_state.title_hold.claimed_ms < 1400",
+        "return_state.player.active and not return_state.menu"
       ]
     },
     {

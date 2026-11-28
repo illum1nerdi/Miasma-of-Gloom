@@ -32,7 +32,8 @@
       "expect": [
         "menu",
         "same_window",
-        "not found(runlog,'Relaunched')"
+        "not found(runlog,'Relaunched')",
+        "not found(log, 'title: Back and Start held')"
       ]
     },
     {

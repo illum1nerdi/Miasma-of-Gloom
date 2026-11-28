@@ -55,7 +55,8 @@
         "same_window",
         "not found(runlog,'Relaunched')",
         "ui.screen == 'saving'",
-        "int.from_bytes(guest_bytes(0xBC5A54), 'little') != 0"
+        "int.from_bytes(guest_bytes(0xBC5A54), 'little') != 0",
+        "not found(log, 'title: Back and Start held')"
       ],
       "note": "Release while the overwrite is still reserved, past the relaunch deadline."
     },

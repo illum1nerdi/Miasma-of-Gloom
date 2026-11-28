@@ -5,13 +5,17 @@
     "title_combo": true
   },
   "env": {
-    "CV_TEXT_PIN": "73"
+    "CV_TEXT_PIN": "73",
+    "CV_TEST_TITLE_STATE": "1"
   },
   "steps": [
     {
       "press": "0:back+start:2000,2100:wait:100",
       "expect": [
-        "found(log,'title: Back and Start held, returning')"
+        "found(log,'title: Back and Start held, returning')",
+        "return_state is not None",
+        "1000 <= return_state.title_hold.claimed_ms < 1400",
+        "return_state.player.active and not return_state.menu"
       ]
     },
     {
@@ -25,7 +29,8 @@
       "judge": false,
       "expect": [
         "same_window",
-        "not found(runlog,'Relaunched')"
+        "not found(runlog,'Relaunched')",
+        "len(found(runlog, '^tests: a test drives this game')) == 1"
       ]
     },
     {

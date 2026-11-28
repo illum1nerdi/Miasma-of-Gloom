@@ -6,7 +6,10 @@
   "clean_exit": true,
   "steps": [
     {
-      "press": "0:back+start:3200,3400:wait:100"
+      "press": "0:back+start:3200,3400:wait:100",
+      "expect": [
+        "not found(log, 'title: Back and Start held')"
+      ]
     },
     {
       "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 0",
@@ -29,7 +32,8 @@
       "expect": [
         "same_window",
         "not found(runlog,'Relaunched')",
-        "movies.name == 'st17_00n'"
+        "movies.name == 'st17_00n'",
+        "not found(log, 'title: Back and Start held')"
       ]
     },
     {
@@ -62,7 +66,8 @@
       "expect": [
         "same_window",
         "not found(runlog,'Relaunched')",
-        "ui.screen == 'name'"
+        "ui.screen == 'name'",
+        "not found(log, 'title: Back and Start held')"
       ]
     }
   ]

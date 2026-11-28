@@ -50,7 +50,8 @@
       "expect": [
         "ui.screen == 'name_confirm' and ui.yes_no == 0",
         "same_window",
-        "not found(runlog,'Relaunched')"
+        "not found(runlog,'Relaunched')",
+        "not found(log, 'title: Back and Start held')"
       ]
     },
     {

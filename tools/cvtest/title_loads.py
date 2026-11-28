@@ -23,7 +23,9 @@ def go_back():
 def enter_title():
     page = steps("title-continue")[0].copy()
     page["until"] += " and ui.title.since >= 1"
-    page["expect"] = ["same_window", "not found(runlog, 'Relaunched')"]
+    # one start of the game in the whole log: a restart's log has two whatever the platform, window or verbosity
+    page["expect"] = ["same_window", "not found(runlog, 'Relaunched')",
+                      "len(found(runlog, '^tests: a test drives this game')) == 1"]
     return page
 
 

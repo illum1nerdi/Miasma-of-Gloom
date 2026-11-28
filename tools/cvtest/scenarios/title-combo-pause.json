@@ -23,7 +23,8 @@
       "expect": [
         "same_window",
         "not found(runlog,'Relaunched')",
-        "movies.name == 'st00_00'"
+        "movies.name == 'st00_00'",
+        "not found(log, 'title: Back and Start held')"
       ]
     },
     {

@@ -10,7 +10,7 @@
       "timeout": 45,
       "shot": "summoned",
       "expect": [
-        "len(evo.devils) > 0"
+        "devil_out.id > 0 and devil_out.hearts > 0"
       ]
     },
     {
@@ -18,7 +18,10 @@
       "expect": [
         "found(log,'title: Back and Start held, returning')",
         "abs(return_state.player.pos[1] - shots['summoned'].state.player.pos[1]) > 10",
-        "return_state.player.active and len(return_state.evo.devils) == 2"
+        "return_state.player.active",
+        "return_state is not None",
+        "1000 <= return_state.title_hold.claimed_ms < 1400",
+        "return_state.devil_out.id > 0 and return_state.devil_out.hearts > 0"
       ]
     },
     {
@@ -32,7 +35,8 @@
       "judge": false,
       "expect": [
         "same_window",
-        "not found(runlog,'Relaunched')"
+        "not found(runlog,'Relaunched')",
+        "len(found(runlog, '^tests: a test drives this game')) == 1"
       ]
     },
     {
@@ -43,7 +47,7 @@
       "timeout": 45,
       "shot": "summoned",
       "expect": [
-        "len(evo.devils) > 0"
+        "devil_out.id > 0 and devil_out.hearts > 0"
       ]
     },
     {
@@ -60,5 +64,6 @@
   "telemetry": 1,
   "env": {
     "CV_TEST_TITLE_STATE": "1"
-  }
+  },
+  "note": "The Innocent Devil out (summoned, telemetry devil_out: the game's own word for it, its ID and the hearts its HUD bar shows) when the save loads and at the moment the guest accepts the return, not only Devils owned (evo.devils: a save with Devils and none out has those too)."
 }

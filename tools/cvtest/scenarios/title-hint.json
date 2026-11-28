@@ -39,7 +39,10 @@
     {
       "press": "0:back+start:1700,1800:wait:120",
       "expect": [
-        "found(log,'title: Back and Start held, returning')"
+        "found(log,'title: Back and Start held, returning')",
+        "return_state is not None",
+        "1000 <= return_state.title_hold.claimed_ms < 1400",
+        "return_state.modal and return_state.room == 2"
       ]
     },
     {
@@ -54,7 +57,8 @@
       "expect": [
         "same_window",
         "not found(runlog, 'Relaunched')",
-        "not screen.flat"
+        "not screen.flat",
+        "len(found(runlog, '^tests: a test drives this game')) == 1"
       ]
     },
     {
@@ -89,5 +93,8 @@
       ]
     }
   ],
-  "after": "title-new.json"
+  "after": "title-new.json",
+  "env": {
+    "CV_TEST_TITLE_STATE": "1"
+  }
 }

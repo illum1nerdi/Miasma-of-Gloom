@@ -20,7 +20,8 @@
       "expect": [
         "same_window",
         "not found(runlog,'Relaunched')",
-        "cutscene and not movies.name"
+        "cutscene and not movies.name",
+        "not found(log, 'title: Back and Start held')"
       ],
       "note": "A low frame rate keeps the short in-engine part of the tombstone sequence on screen through the fallback deadline."
     },

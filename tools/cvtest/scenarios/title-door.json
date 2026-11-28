@@ -8,13 +8,23 @@
   "clean_exit": true,
   "steps": [
     {
-      "press": "0:back+start:2200,0:warp=6.1,2300:wait:50",
+      "press": "0:back+start:2400,0:warp=6.1,2450:wait:50",
+      "note": "the hold and the warp to 6.1 start together",
       "expect": [
-        "found(log,'title: Back and Start held, returning')"
+        "found(log,'title: Back and Start held, returning to the title')",
+        "not found(log,'the game started again')",
+        "armed_state is not None and armed_state.loading and armed_state.title_hold.held_ms >= 1000",
+        "return_state is not None and not return_state.loading and return_state.player.active",
+        "(return_state.map, return_state.room) == (6, 1) and return_state.frame > armed_state.frame",
+        "1000 <= return_state.title_hold.claimed_ms < 2400"
       ]
     },
     {
       "include": "returned-load.json"
     }
-  ]
+  ],
+  "env": {
+    "CV_TEST_TITLE_STATE": "1"
+  },
+  "note": "A room change under the hold, at 30 fps so it outlasts the hold's first second: the hold reaches a second while the room is still loading (the state the pad thread saw then, armed_state), and the game takes the return only after the new room has loaded (return_state), with both buttons still down (the claimed hold shorter than the 2.4 s held, under the 2.5 s restart deadline). A room change done before the hold's second is an ordinary room's return and fails here."
 }

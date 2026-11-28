@@ -1,0 +1,38 @@
+{
+  "name": "title-focus-gap",
+  "after": "load-save.json",
+  "note": "A hold across a stretch nobody watched (review finding 1, fixed in 695b353): with the pause on focus loss on, both buttons held under a second, the window then away from the front for 3 s (the live entry blur, CV_TEST_FOCUS=shown: the game waits at its pad read), both let go and pressed again while it is away, just before it comes back. Nothing may happen as it comes back: the hold starts over there and the return comes a full second later, the claimed hold about a second long. Through f0eb6c4 the time away counted, and the game started again at once.",
+  "settings": {
+    "title_combo": true,
+    "pause_on_focus_loss": true
+  },
+  "env": {
+    "CV_TEST_FOCUS": "shown",
+    "CV_TEST_TITLE_STATE": "1"
+  },
+  "clean_exit": true,
+  "watchdog": 300,
+  "steps": [
+    {
+      "press": "0f:wait:10f",
+      "expect": [
+        "found(runlog, 'tests: the pause on focus loss acts')",
+        "player.active and not menu"
+      ]
+    },
+    {
+      "press": "0:back+start:500,0:blur=400/3000,2900:back+start:2600,5600:wait:100",
+      "note": "held 0.5 s, away from 0.4 s to 3.4 s (let go at 0.5 s, pressed again at 2.9 s, unseen), held on to 5.5 s",
+      "expect": [
+        "found(log, 'pause: the window is not in front') and found(log, 'pause: in front again')",
+        "found(log, 'title: Back and Start held, returning to the title')",
+        "not found(log, 'the game started again')",
+        "when(timed, 'title: Back and Start held') - when(timed, 'pause: in front again') >= 0.9",
+        "return_state is not None and 1000 <= return_state.title_hold.claimed_ms < 1500"
+      ]
+    },
+    {
+      "include": "returned-load.json"
+    }
+  ]
+}

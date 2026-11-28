@@ -13,7 +13,8 @@
       "expect": [
         "same_window",
         "not menu",
-        "not found(runlog,'Relaunched')"
+        "not found(runlog,'Relaunched')",
+        "len(found(runlog, '^tests: a test drives this game')) == 1"
       ]
     },
     {

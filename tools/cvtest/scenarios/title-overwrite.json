@@ -46,7 +46,8 @@
       "expect": [
         "same_window",
         "ui.kind == 5 and ui.box == 1 and ui.yes_no == 1",
-        "not found(runlog,'Relaunched')"
+        "not found(runlog,'Relaunched')",
+        "not found(log, 'title: Back and Start held')"
       ]
     },
     {

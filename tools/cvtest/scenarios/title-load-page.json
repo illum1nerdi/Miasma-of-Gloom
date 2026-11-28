@@ -34,7 +34,8 @@
       "expect": [
         "same_window",
         "not found(runlog,'Relaunched')",
-        "ui.screen == 'load_slots'"
+        "ui.screen == 'load_slots'",
+        "not found(log, 'title: Back and Start held')"
       ]
     },
     {

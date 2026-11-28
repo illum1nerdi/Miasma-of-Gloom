@@ -30,12 +30,18 @@
     {
       "press": "0:back+start:2000,2100:wait:100",
       "expect": [
-        "found(log,'title: Back and Start held, returning')"
+        "found(log,'title: Back and Start held, returning')",
+        "return_state is not None",
+        "1000 <= return_state.title_hold.claimed_ms < 1400",
+        "return_state.modal and (return_state.map, return_state.room) == (5, 27)"
       ]
     },
     {
       "include": "returned-load.json"
     }
   ],
-  "dump": "0xBC5A54:4,0xBC5B38:4"
+  "dump": "0xBC5A54:4,0xBC5B38:4",
+  "env": {
+    "CV_TEST_TITLE_STATE": "1"
+  }
 }

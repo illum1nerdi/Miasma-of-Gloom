@@ -26,7 +26,7 @@
   (the sessions `usa` and `eu`), a save of the USA release loaded in the European one, the Brazilian Portuguese
   translation playing, the fixes of the last releases that bit twice (the lock-on marker, the pause menu's last
   column, the Spanish status names, the European release's Dullahan callback), the localized cells where one
-  language broke alone (Spanish), and the packages as a player installs them (install, update, launcher, discs).
+  language broke alone (Spanish), Back + Start's return to the title once (`title-combo`), and the packages as a player installs them (install, update, launcher, discs).
   **Weekly**: everything, one night a week. `suite.py --tier release` plays the release tier and what changed since
   the last release (as `--changed` would; `--since <commit>` another base, with no record); passed with nothing
   skipped on a commit without changes it records `out\test\suite-<platform>-release.json` (the commits, the
@@ -109,8 +109,8 @@
   the next run with that name (a test starts cold otherwise). `saveroom.json` stands ten seconds in the Abandoned
   Castle's save room, the costliest room the ray tracing has met (its hundreds of glow sprites), and `saveflick.json`
   shoots it six times two frames apart for its flicker; `flesh.json` takes the Garibaldi Temple's flesh room and
-  two beside it, which the bounce rays find no light in; `f10room.json` opens the settings menu while playing and
-  goes on to the next rooms. The save room
+  two beside it, which the bounce rays find no light in; `f10room.json` opens the settings menu while playing
+  and goes on to the next rooms. The save room
   in motion: `savemove.json` (Hector walks each way), `savepan.json` (the camera panned left and right on the right
   stick, eight shots two frames apart each way), `saveslow.json` (panned at a sixth of the stick) and `saveslow1.json`
   (the same, the shots one frame apart); `cmp\noise\savecells.py`, `savesame.py` (two runs of the same path at the

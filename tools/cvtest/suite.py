@@ -241,6 +241,9 @@ AREAS = ("boot", "saves", "camera", "lockon", "widescreen", "hud", "map", "view"
          "input-pad", "input-keys-mouse", "settings-menu", "settings-file", "render-aa-upscale", "render-rt",
          "shadows", "shader-cache", "adapters", "display", "launcher", "install-update", "discs", "runner")
 AREAS_BY_SCENARIO = {
+    # the return to the title's rows (title-*): saves only where saving or loading is what the test is about (the core
+    # case's Load, a write held, the load page, the save point, the fixtures compared, a new game's save, the save
+    # slots' words); elsewhere the Load after a return is the same Load as theirs and the row is input-pad's and boot's
     "newgame": ("boot", "movies", "audio"), "newgame-timed": ("boot", "movies", "audio"), "warp": ("boot",),
     "rooms": ("boot", "view"),
     "bot": ("combat",), "route": ("boot", "combat"), "first-save": ("saves", "combat"),
@@ -280,39 +283,40 @@ AREAS_BY_SCENARIO = {
     "translation-nodub": ("translation", "audio", "movies"), "translation-eu": ("translation", "language"),
     "translation-name": ("translation", "text-pc"), "translation-map": ("translation", "map"),
     "status-labels-ptbr": ("translation", "text-pc", "hud"), "status-names-es": ("text-pc", "language"),
-    "title-localized": ("boot", "input-pad", "saves"),
-    "title-pause-devil": ("boot", "input-pad", "saves"),
-    "title-pause-devil-list": ("boot", "input-pad", "saves"),
-    "title-pause-devil-abilities": ("boot", "input-pad", "saves"),
-    "title-pause-confirm": ("boot", "input-pad", "saves"),
-    "title-assets": ("boot", "input-pad", "saves", "movies", "widescreen", "texpack", "lockon"),
-    "title-subtitles": ("boot", "input-pad", "saves", "subtitles"),
-    "title-evo": ("boot", "input-pad", "saves", "devils"),
-    "title-shop": ("boot", "input-pad", "saves"),
-    "title-hint": ("boot", "input-pad", "saves"),
-    "title-jump": ("boot", "input-pad", "saves"),
-    "title-attack": ("boot", "input-pad", "saves"),
-    "title-running": ("boot", "input-pad", "saves"),
-    "title-difficulty": ("boot", "input-pad"),
-    "title-attract": ("boot", "input-pad", "saves"),
+    "title-localized": ("boot", "input-pad", "saves", "language", "text-pc"),
+    "title-pause-devil": ("boot", "input-pad", "devils"),
+    "title-pause-devil-list": ("boot", "input-pad", "devils"),
+    "title-pause-devil-abilities": ("boot", "input-pad", "devils"),
+    "title-pause-confirm": ("boot", "input-pad"),
+    "title-assets": ("boot", "input-pad", "movies", "widescreen", "texpack", "lockon"),
+    "title-subtitles": ("boot", "input-pad", "subtitles", "movies", "language"),
+    "title-evo": ("boot", "input-pad", "devils"),
+    "title-shop": ("boot", "input-pad"),
+    "title-hint": ("boot", "input-pad"),
+    "title-jump": ("boot", "input-pad", "devils"),
+    "title-attack": ("boot", "input-pad", "devils", "combat"),
+    "title-running": ("boot", "input-pad", "devils"),
+    "title-difficulty": ("boot", "input-pad", "names-codes"),
+    "title-attract": ("boot", "input-pad", "movies"),
     "title-load-page": ("boot", "input-pad", "saves"),
-    "title-game-over": ("boot", "input-pad", "saves"),
-    "title-story": ("boot", "input-pad", "saves"),
-    "title-idle": ("boot", "input-pad", "saves"),
+    "title-game-over": ("boot", "input-pad"),
+    "title-story": ("boot", "input-pad"),
+    "title-idle": ("boot", "input-pad", "saves", "movies", "audio"),
     "title-write": ("boot", "input-pad", "saves"),
     "title-overwrite": ("boot", "input-pad", "saves"),
-    "title-map": ("boot", "input-pad", "saves"),
-    "title-boss": ("boot", "input-pad", "saves"),
-    "title-door": ("boot", "input-pad", "saves"),
+    "title-map": ("boot", "input-pad", "map"),
+    "title-boss": ("boot", "input-pad", "combat"),
+    "title-door": ("boot", "input-pad"),
     "title-statue": ("boot", "input-pad", "saves"),
-    "title-speed": ("boot", "input-pad", "saves"),
-    "title-pause-root": ("boot", "input-pad", "saves"),
-    "title-pause-item": ("boot", "input-pad", "saves"),
-    "title-pause-excluded": ("boot", "input-pad", "saves"),
-    "title-pause-equip": ("boot", "input-pad", "saves"),
-    "title-pause-skill": ("boot", "input-pad", "saves"),
-    "title-pause-options": ("boot", "input-pad", "saves"),
-    "dullahan": ("combat",), "title-combo": ("input-pad", "boot", "saves"), "title-combo-pause": ("input-pad", "boot"), "playtime": ("saves", "text-pc", "speed"),
+    "title-speed": ("boot", "input-pad", "speed", "camera"),
+    "title-pause-root": ("boot", "input-pad"),
+    "title-pause-item": ("boot", "input-pad"),
+    "title-pause-excluded": ("boot", "input-pad"),
+    "title-pause-equip": ("boot", "input-pad"),
+    "title-pause-skill": ("boot", "input-pad"),
+    "title-pause-options": ("boot", "input-pad"),
+    "title-focus-gap": ("boot", "input-pad"),
+    "dullahan": ("combat",), "title-combo": ("input-pad", "boot", "saves", "settings-menu"), "title-combo-pause": ("input-pad", "boot", "movies"), "playtime": ("saves", "text-pc", "speed"),
     "menu-scroll": ("settings-menu",), "menu-fit": ("settings-menu",), "menu-drag": ("settings-menu",),
     "menu-language": ("settings-menu", "language"),
     "keys-rebind": ("input-keys-mouse", "settings-menu", "settings-file"), "keys-rebind-play": ("input-keys-mouse", "settings-menu"), "ao": ("shadows", "render-aa-upscale"),
@@ -331,7 +335,7 @@ AREAS_BY_SCENARIO = {
 }
 # rows that are no scenario: the runner's own checks, the packages' tests (and "gpu", the cards' listing failed)
 AREAS_BY_ROW = {
-    "title-loads": ("boot", "input-pad", "saves"), "title-endurance": ("boot", "input-pad", "saves"),
+    "title-loads": ("boot", "input-pad", "saves"), "title-endurance": ("boot", "input-pad"),
     "runner": ("runner",), "install-usa": ("install-update", "discs"), "install-eu": ("install-update", "discs"),
     "install-eu-folder": ("install-update", "discs"), "install-eu-de": ("install-update", "discs", "language"),
     "install-ptbr": ("install-update", "translation"), "launcher-ptbr": ("launcher", "translation"), "launcher-keep": ("launcher", "settings-file"),
@@ -396,14 +400,15 @@ SMOKE = ("runner", "newgame", "newgame-eu")
 # feature once (SESSIONS usa and eu), a save made by one release loaded in the other, the Brazilian Portuguese
 # translation playing; the fixes of the last releases that bit twice (the lock-on marker, the pause menu's last column,
 # the Spanish status names, the European release's Dullahan callback) and the localized cells where one language broke
-# alone (Spanish: the lock-on marker's HUD sheet, the subtitles); the packages as a player installs them. Everything
-# else is weekly (TESTING.md, Tiers)
+# alone (Spanish: the lock-on marker's HUD sheet, the subtitles); Back + Start's return to the title once (title-combo,
+# its core case); the packages as a player installs them. Everything else is weekly (TESTING.md, Tiers)
 RELEASE_ROWS = (
     "texpack", "fps", "stick", "widescreen", "shadow", "warp", "rooms", "speed", "menu",  # SESSIONS usa
     "widescreen-eu", "rooms-eu",  # SESSIONS eu
     "wide-1610", "lockon",  # SESSIONS wide, without the Executioner's widescreen
     "save-usa", "load-save-eu", "translation", "lockon-ptbr", "lockon-eu-es", "pause-bars", "status-names-es",
     "subtitles", "dullahan-eu",
+    "title-combo",  # 1.15: Back + Start back to the title in the same game, then Continue and Load (the core case)
     "install-usa", "install-eu", "update", "launcher", "discs")
 
 
@@ -1027,6 +1032,9 @@ def tests():
         # 1.15 (playtest 2026-11-26): and with the pause on focus loss on, as a player has it: the relaunched game's
         # window, hidden until its second frame, held by the pause (CV_TEST_FOCUS=shown has it act in a driven game)
         scenario("title-combo-pause"),
+        # 1.15 (review of the return, finding 1): a hold across the pause on focus loss starts over when the window is
+        # back, the buttons let go and pressed again unseen meanwhile (the live entry blur)
+        scenario("title-focus-gap"),
         {"name": "title-loads", "cmd": [str(HERE / "title_loads.py"), "loads", str(dev_build())],
          "needs": ["save:first-save", "eu", "translation"], "env": folder_env("translation", "CV_MODS")},
         {"name": "title-endurance", "cmd": [str(HERE / "title_loads.py"), "endurance", str(dev_build())],
