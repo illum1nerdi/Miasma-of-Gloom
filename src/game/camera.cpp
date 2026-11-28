@@ -259,15 +259,17 @@ struct Lens {
     }
 };
 
+enum class FloorContact { Flat, Ramp, PreviousRamp };
+
 bool ClearFloor(Segment& seg, const Vec& from, Vec& goal, const Vec& point, const Vec& plane, Lens& lens, const Vec& target,
-                float wanted, float heading, float feet_y, bool sloping) {
+                float wanted, float heading, float feet_y, FloorContact contact) {
     float scale = Length(plane);
     float plane_at_eye = point.y - plane.x * (goal.x - point.x) - plane.z * (goal.z - point.z);
     float clearance = std::max(lens.eye_radius * scale, Dot(lens.near_center, plane) +
         std::fabs(Dot(lens.right, plane)) + std::fabs(Dot(lens.up, plane)) + 6.f * scale);
     float highest_y = plane_at_eye - clearance - 2.f * scale;
     if (goal.y <= highest_y) return false;
-    if (!sloping) {
+    if (contact == FloorContact::Flat) {
         goal.y = highest_y;
         return false;
     }
@@ -281,6 +283,9 @@ bool ClearFloor(Segment& seg, const Vec& from, Vec& goal, const Vec& point, cons
         float dy = std::clamp(y - target.y, -wanted, wanted);
         float reach = std::sqrt(std::max(0.f, wanted * wanted - dy * dy));
         Vec radius{std::sin(heading) * reach, dy, std::cos(heading) * reach};
+        // Once Hector is on the landing the stairs can still support the eye.
+        // Keep the spring radius as he turns out over their open side.
+        if (contact == FloorContact::PreviousRamp) return target + radius;
         Vec back = radius * (1.f / wanted);
         // The closest point to the requested eye on this floor-clear direction.
         // A grazing contact costs almost no length. Lowering the requested eye
@@ -439,7 +444,8 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
             lens.Clear(seg, above, above)) {
             from = above;
             Vec point{from.x, face_y, from.z};
-            floor_hit = ClearFloor(seg, from, goal, point, plane, lens, target, wanted, h, feet.y, ramp);
+            floor_hit = ClearFloor(seg, from, goal, point, plane, lens, target, wanted, h, feet.y,
+                                   ramp ? FloorContact::Ramp : FloorContact::Flat);
             if (ramp) {
                 b.ramp_point = point;
                 b.ramp_normal = plane;
@@ -453,7 +459,8 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
         if (std::hypot(foot.x, foot.z) > wanted) {
             b.ramp_normal = {};
         } else if (foot.x * eye.x + foot.z * eye.z < 0.f) {
-            floor_hit |= ClearFloor(seg, from, goal, b.ramp_point, b.ramp_normal, lens, target, wanted, h, feet.y, true);
+            floor_hit |= ClearFloor(seg, from, goal, b.ramp_point, b.ramp_normal, lens, target, wanted, h, feet.y,
+                                    FloorContact::PreviousRamp);
         }
     }
     // ClearFloor can pitch the lens down from the uphill eye to the target.
