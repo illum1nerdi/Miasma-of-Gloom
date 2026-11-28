@@ -929,10 +929,8 @@ int64_t TitleMilliseconds() {
 // Some guest loops suspend their pad reader. Re-sample the actual buttons at
 // the guard rather than delivering the last poll when the loop eventually exits.
 bool TitleButtonsDown() {
-    // every port's controller: the game takes the buttons of all four together, and the one in use is not always
-    // the first (another device before it)
-    input::Pad pad;
-    for (int port = 0; port < 4; port++) pad.buttons |= input::Raw(port).buttons;
+    // the first port's controller, the one whose hold TitleCombo times (KeyboardPad goes no further for the others)
+    input::Pad pad = input::Raw(0);
     if (Focused()) {
         if (KeyDown(cv::kKeyStart)) pad.buttons |= kStart;
         if (KeyDown(cv::kKeyBack)) pad.buttons |= kBack;
@@ -995,8 +993,16 @@ void TitleCombo(input::Pad& p, bool menu_input) {
     }
     int64_t since = kReleased;
     auto now = TitleMilliseconds();
-    g_title_sample = now;
+    // the pad is read every frame, and by the SDK's own poll four times a second: a longer gap is a stretch nobody
+    // watched (the pause on focus loss, a stall), in which the buttons may have been let go and pressed again, so
+    // the hold starts over from this sample rather than count the gap
+    constexpr int64_t kUnwatched = 600;
+    int64_t before = g_title_sample.exchange(now);
     if (g_title_since.compare_exchange_strong(since, now)) return;
+    if (since >= 0 && now - before > kUnwatched) {
+        g_title_since.compare_exchange_strong(since, now);
+        return;
+    }
     if (!ReturnToTitleHeld(2500, false)) return;
     std::unique_lock card_lock(g_card_job_mutex, std::try_to_lock);
     if (!card_lock || !TitleReturnInPlay(mem::Base()) || !ReturnToTitleHeld(2500, true)) return;

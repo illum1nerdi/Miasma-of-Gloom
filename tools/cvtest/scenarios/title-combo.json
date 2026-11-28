@@ -80,7 +80,7 @@
       "press": "0:back+start:1400,1600:wait:100",
       "note": "A full hold returns through the reset guard.",
       "expect": [
-        "found(log, 'title: Back and Start held')"
+        "found(log, 'title: Back and Start held, returning to the title')"
       ]
     },
     {

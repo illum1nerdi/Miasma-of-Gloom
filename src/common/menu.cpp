@@ -897,8 +897,8 @@ void ControlsTab(bool& save) {
                   "again. A sign at the screen's top right shows it is on.", {keys(cv::kKeySpeedUp)});
         Row(T("Speed-up"), speed.c_str());
         save |= Choice<uint32_t>("##speedup", g_speed_up, {0, 2, 4}, {Name("Off"), Raw("2x"), Raw("4x")});
-        title = F("Hold both for a second ({} and {} on the keyboard) to return to the title screen without the logos. "
-                  "Unsaved progress is lost.", {keys(cv::kKeyStart), keys(cv::kKeyBack)});
+        title = F("Hold both for a second ({} and {} on the keyboard) to return to the title screen. Unsaved "
+                  "progress is lost.", {keys(cv::kKeyStart), keys(cv::kKeyBack)});
         Row(g_button_layout == 1 ? T("Select + Start: back to the title") : T("Back + Start: back to the title"),
             title.c_str());
         save |= Check("##title", &g_title_combo);
