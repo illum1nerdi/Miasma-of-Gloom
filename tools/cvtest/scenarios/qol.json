@@ -1,7 +1,8 @@
 {
   "name": "qol",
   "after": "newgame.json",
-  "note": "The HUD at the screen edges, the camera stick with and without inversion, the field of view and the far view (fog and draw distance 4x) on the drawbridge (5.0), then a fight in 5.12 for EXP gained and the game's rumble requests on both motors since the knights shot (CV_RUMBLE_TRACE=all). Then the rampart of 5.7 with fog and draw distance 4x: its sky's painted cards (a moon and strips past the room's far plane) drawn wrapped as the PS2 draws them, so no card's edge shows: no straight seam in it (screen.seams); and 9.12's sky of painted clouds, its fine detail there (screen.edges) where a clamped picture smeared it into streaks. Checked by the telemetry: wide (the HUD's move), camera.angles (the turn, unwrapped) and view (the field of view, far plane and fog as the game set them and as drawn).",
+  "needs": ["textures"],
+  "note": "The HUD at the screen edges, the camera stick with and without inversion, the field of view and the far view (fog and draw distance 4x) on the drawbridge (5.0), then a fight in 5.12 for EXP gained and the game's rumble requests on both motors since the knights shot (CV_RUMBLE_TRACE=all). Then the rampart of 5.7 with fog and draw distance 4x: its sky's painted cards (a moon and strips past the room's far plane) drawn wrapped as the PS2 draws them, so no card's edge shows: no straight seam in it (screen.seams); and 9.12's sky of painted clouds, its fine detail there (screen.edges) where a clamped picture smeared it into streaks. Checked by the telemetry: wide (the HUD's move), camera.angles (the turn, unwrapped) and view (the field of view, far plane and fog as the game set them and as drawn). Needs the HD texture pack: 9.12's sky is measured against the pack's clouds (> 0.38; the game's own pictures, drawn right, measure 0.32 there).",
   "env": {"CV_RUMBLE_TRACE": "all"},
   "settings": {"width": 1600, "height": 900},
   "steps": [

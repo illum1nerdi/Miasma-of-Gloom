@@ -752,11 +752,12 @@ def tests():
         scenario("sky-lid", "--set", "fov=150", test="sky-lid-fov"),
         scenario("sky-lid", *eu, test="sky-lid-eu"),
         scenario("sky-lid", *eu, "--set", "fov=150", test="sky-lid-eu-fov", needs=["eu"]),
-        scenario("qol"),
-        scenario("qol", *eu, "--set", "game_language=1", test="qol-eu", needs=["eu"]),
+        # (9.12's sky is measured against the HD pack's clouds: without the pack, drawn right, 0.32 against > 0.38)
+        scenario("qol", needs=["textures"]),
+        scenario("qol", *eu, "--set", "game_language=1", test="qol-eu", needs=["eu", "textures"]),
         scenario("qol", "--set", "translation=PTBR-PS2", test="qol-ptbr",
-                 needs=["translation"], env=folder_env("translation", "CV_MODS")),
-        *(scenario("qol", *eu, "--set", f"game_language={language}", test=f"qol-eu-{code}", needs=["eu"])
+                 needs=["translation", "textures"], env=folder_env("translation", "CV_MODS")),
+        *(scenario("qol", *eu, "--set", f"game_language={language}", test=f"qol-eu-{code}", needs=["eu", "textures"])
           for code, language in (("de", 3), ("fr", 4), ("es", 5), ("it", 6))),
         scenario("lockon", quick=True),
         scenario("lockon", "--set", "new_camera=true", test="lockon-new"),

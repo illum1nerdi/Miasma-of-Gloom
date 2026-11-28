@@ -10,7 +10,8 @@ usage: python -I tools/cvtest/runner_check.py [--cvtest <cvtest.py>]
   sweep       a sweep with no rooms: the run fails (its row failed, the run did not)
   last-shot   the step's own shot is among shots in its expects (they saw the earlier ones only: a check over every
               try missed the last)
-  retries     a click played again is counted (only warned of)
+  retries     a click played again is counted (only warned of); one whose expect reads the step's log is not played
+              again for it (the replay's check sees no log: it was clicked three times)
   kill        a game that does not close is killed: a failure in a test about closing ("clean_exit"), a warning
               in the report's end row elsewhere (said nowhere)
   exited      a game that had already ended with code 42 when it is closed: a failure in a test about closing (it
@@ -110,6 +111,18 @@ class FakeGame:
         return None
 
 
+class LoggingGame(FakeGame):
+    """a stand-in whose first command logs lines, with the game's seconds"""
+
+    def __init__(self, folder, states, pictures=None, lines=()):
+        super().__init__(folder, states, pictures)
+        self.lines = list(lines)
+
+    def new_log_lines(self):
+        lines, self.lines = self.lines, []
+        return lines
+
+
 STATE = {"frame": 100, "map": 5, "room": 1, "player": {"active": True, "hp": 100}}
 
 
@@ -188,6 +201,16 @@ def case_retries(cv, folder):
         return f"the click's second try did not pass: {rows[-1]['errors']}"
     if rows[-1].get("retries") != 1:
         return "a click played again was not counted (only warned of: " + "; ".join(rows[-1]["warnings"]) + ")"
+    # a click whose expect reads the step's log (which the replay's check has not) is played once, not three times
+    game = LoggingGame(folder / "log", [dict(STATE, frame=103, settings_menu=True)], pictures=picture(120),
+                       lines=["[    1.000] live: fps_counter = true"])
+    game.controls = ["fps_counter"]
+    ok, logged = steps(cv, game, {"steps": [{"click": "fps_counter", "press": "0f:wait:4f",
+                                             "expect": ["settings_menu", "found(log, 'fps_counter = true')"]}]},
+                       folder / "log")
+    if not ok or logged[-1].get("retries"):
+        return (f"a click whose expect reads the log was played again {logged[-1].get('retries')} times"
+                f" ({logged[-1]['errors'] or 'passed'})")
     if not hasattr(cv, "tally") or "1 click retry" not in cv.tally(rows):
         return "the run's line does not count the click played again"
     return None

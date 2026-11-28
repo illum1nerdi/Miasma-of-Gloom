@@ -109,8 +109,8 @@
   the next run with that name (a test starts cold otherwise). `saveroom.json` stands ten seconds in the Abandoned
   Castle's save room, the costliest room the ray tracing has met (its hundreds of glow sprites), and `saveflick.json`
   shoots it six times two frames apart for its flicker; `flesh.json` takes the Garibaldi Temple's flesh room and
-  two beside it, which the bounce rays find no light in; `f10room.json` and `qualityswap.json` open the settings
-  menu while playing (the latter changes the ray tracing quality in it) and go on to the next rooms. The save room
+  two beside it, which the bounce rays find no light in; `f10room.json` opens the settings menu while playing and
+  goes on to the next rooms. The save room
   in motion: `savemove.json` (Hector walks each way), `savepan.json` (the camera panned left and right on the right
   stick, eight shots two frames apart each way), `saveslow.json` (panned at a sixth of the stick) and `saveslow1.json`
   (the same, the shots one frame apart); `cmp\noise\savecells.py`, `savesame.py` (two runs of the same path at the

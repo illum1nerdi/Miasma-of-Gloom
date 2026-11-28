@@ -2051,8 +2051,12 @@ def play_steps(game, scenario, settings, shots, run, results):
             lock = SettingsLock(game.folder) if step.get("settings_lock") else None
             clicks = step.get("click", [])
             clicks = [clicks] if isinstance(clicks, str) else clicks
-            # the checks a click step is played again for: those on the game state, the settings and the menu
-            state_checks = [e for e in step.get("expect", []) if not re.search(r"\b(screen|shots|window)\b", e)]
+            # the checks a click step is played again for: those on the game state, the settings and the menu; not
+            # those on what the replay's check cannot see (the screen, the step's own log lines and their times, its
+            # figures, guest memory, Back + Start's snapshots): its "log" is empty, so one reading it never held there
+            # and the click was played three times (a toggle turned on, off and on again)
+            state_checks = [e for e in step.get("expect", []) if not re.search(
+                r"\b(screen|shots|window|log|timed|step|guest_bytes|return_state|armed_state)\b", e)]
             for attempt in range(3 if clicks else 1):
                 click_errors = []
                 for n, control in enumerate(clicks):
