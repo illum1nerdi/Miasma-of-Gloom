@@ -25,7 +25,7 @@
       "expect": [
         "found(log,'title: Back and Start held, returning')",
         "return_state is not None",
-        "1000 <= return_state.title_hold.claimed_ms < 2000",
+        "1000 <= return_state.title_hold.claimed_ms < 1600",
         "not return_state.menu"
       ]
     },
