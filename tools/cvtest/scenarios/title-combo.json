@@ -5,7 +5,7 @@
   "env": {
     "XBE_VIRTUAL_PAD": "1"
   },
-  "note": "Back to the title (keyboard.cpp TitleCombo, the SDK's kernel::Relaunch), by a controller as SDL reads one: with the setting off, Back and Start held do what the game does with them (its pause menu, closed again); on, held half a second nothing happens and the game gets neither button (no pause menu); held over a second, the game starts again (the same log goes on, cvtest follows the new process and its window) and reaches its title; Continue then loads the new game's save, so the game plays on after it.",
+  "note": "Back and Start together are hidden while the option is enabled. Return to an interactive title in the same game, then load and walk.",
   "steps": [
     {
       "until": "player.active and camera.special == False and not cutscene and not loading and not menu",
@@ -50,8 +50,8 @@
       "note": "its pause menu or map closed"
     },
     {
-      "press": "0:set=title_combo=true,0f:wait:10f,10f:back+start:30f,40f:wait:30f",
-      "note": "on, held half a second: nothing, and the game got neither button",
+      "press": "0:set=title_combo=true,200:back+start:900,1300:wait:3000",
+      "note": "Release after 0.9 seconds. The room stays playable beyond the fallback deadline.",
       "expect": [
         "player.active",
         "not menu",
@@ -60,11 +60,27 @@
       ]
     },
     {
-      "press": "0f:back+start:90f,0f:wait:30f",
-      "note": "held over a second: the game started again",
+      "press": "0f:l3+r3:5f,10f:wait:20f",
       "expect": [
-        "found(log, 'title: Back and Start held')",
-        "not player.active"
+        "settings_menu"
+      ]
+    },
+    {
+      "press": "0:back+start:3000,3100:wait:200",
+      "note": "Start closes the host menu. A hold begun there stays consumed through the close.",
+      "expect": [
+        "not settings_menu",
+        "player.active",
+        "not menu",
+        "same_window",
+        "not found(runlog, 'title: Back and Start held')"
+      ]
+    },
+    {
+      "press": "0:back+start:1400,1600:wait:100",
+      "note": "A full hold returns through the reset guard.",
+      "expect": [
+        "found(log, 'title: Back and Start held')"
       ]
     },
     {
@@ -74,45 +90,16 @@
       "stable": 2,
       "why": "ui",
       "note": "the title's menu up and taking input, Continue under the cursor (a save on the disk)",
-      "shot": "relaunched-title",
+      "shot": "returned-title",
       "judge": false,
       "expect": [
-        "not player.active",
-        "not screen.flat",
-        "found(runlog, 'Relaunched')"
+        "same_window",
+        "not found(runlog, 'Relaunched')",
+        "not screen.flat"
       ]
     },
     {
-      "press": "0f:a:4f",
-      "note": "Continue"
-    },
-    {
-      "until": "ui.screen == 'load_slots'",
-      "timeout": 30,
-      "poll": "10f:wait",
-      "stable": 2,
-      "why": "ui",
-      "note": "the hard disk's slot list, read (after \"Loading...\")",
-      "shot": "slots",
-      "judge": false
-    },
-    {
-      "press": "0f:a:4f",
-      "note": "the first slot"
-    },
-    {
-      "until": "ui.screen == 'load_confirm' and ui.yes_no == 0",
-      "timeout": 30,
-      "poll": "10f:wait",
-      "stable": 2,
-      "why": "ui",
-      "note": "\"Is this save data correct?\" with Yes under the cursor",
-      "shot": "confirm",
-      "judge": false
-    },
-    {
-      "press": "0f:a:4f",
-      "note": "Yes: the save loads"
+      "include": "select-title-slot.json"
     },
     {
       "until": "player.active and camera.special == False and not cutscene and not loading and not menu",
@@ -132,6 +119,14 @@
       "expect": [
         "map == 5",
         "name == 'AAA'"
+      ]
+    },
+    {
+      "press": "0f:lsd:40f",
+      "shot": "walk",
+      "expect": [
+        "not screen.flat",
+        "abs(player.pos[2] - prev.player.pos[2]) + abs(player.pos[0] - prev.player.pos[0]) > 100"
       ]
     }
   ],

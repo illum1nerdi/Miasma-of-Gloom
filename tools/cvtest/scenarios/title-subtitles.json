@@ -1,0 +1,83 @@
+{
+  "after": "title-new.json",
+  "settings": {
+    "game_language": 5,
+    "title_combo": true
+  },
+  "steps": [
+    {
+      "until": "player.active and camera.special == False and not cutscene and not loading and not menu",
+      "timeout": 90,
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ],
+      "shot": "gameplay"
+    },
+    {
+      "press": "0:back+start:2000,2100:wait:100",
+      "expect": [
+        "found(log,'title: Back and Start held, returning')"
+      ]
+    },
+    {
+      "include": "returned-continue.json"
+    },
+    {
+      "until": "movies.name == ('st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')) and movies.changed >= 10",
+      "poll": "0f:wait:5f",
+      "timeout": 60,
+      "why": "movies",
+      "note": "the opening's crawl, by its name (the European disc's own in German, French, Spanish and Italian: st00_00d, f, s, i), its frames changing"
+    },
+    {
+      "press": "0f:wait:120f",
+      "note": "its words are the movie's own: the same clip, two seconds of its frames changing, no subtitle draw in them",
+      "expect": [
+        "wide.subs.draws == 0",
+        "movies.serial == prev.movies.serial and movies.name == prev.movies.name",
+        "movies.changed - prev.movies.changed >= 20"
+      ]
+    },
+    {
+      "press": "0f:start:5f,5f:wait:60f",
+      "note": "skipped"
+    },
+    {
+      "until": "movies.name == 'st01_00'",
+      "poll": "0f:wait:10f",
+      "timeout": 40
+    },
+    {
+      "until": "wide.subs.draws > 0",
+      "poll": "0f:wait:5f",
+      "timeout": 60,
+      "note": "its first words"
+    },
+    {
+      "press": "0f:wait:10f",
+      "shot": "fit",
+      "note": "the picture as tall as the screen: the words down by it",
+      "measure": {
+        "low": [
+          0.3,
+          0.915,
+          0.7,
+          0.955
+        ]
+      },
+      "expect": [
+        "wide.subs.draws > 0",
+        "abs(wide.subs.drop - 40) < 0.5",
+        "screen.edges.low > 4"
+      ]
+    }
+  ],
+  "name": "title-subtitles"
+}

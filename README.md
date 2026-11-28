@@ -723,8 +723,8 @@ Supports Xbox, PlayStation and Switch controllers, with hot plugging and rumble.
   menu and the save and load screens show its hours whole (the game kept them to a byte: 999 hours showed as 231).
 - **Back to the title** - With the setting on (off by default; the launcher's or the in-game menu's Controls page;
   `title_combo = true`), hold Back and Start together for a second (Select and Start in the PS2 layout, Backspace and
-  Enter on the keyboard): the game starts again and goes to its title screen, as a console's reset does, and anything
-  not saved is lost. While both are held the game gets neither button, so its pause menu and map do not open first.
+  Enter on the keyboard) to return to the title screen without the logos. Unsaved progress is lost. While both are held,
+  the game gets neither button, so its pause menu and map do not open first.
 
 ### Keyboard
 The keyboard plays as player 1 while the window is in front, alongside a controller. Its keys at first:

@@ -1299,19 +1299,26 @@ class Game:
         """closed as a player closes it; killed (self.killed) when it has not ended 8 s on. self.exit_code: its code,
         that of its end when it had ended before, None when it was killed"""
         self.killed, self.exit_code = False, None
-        if self.alive():
+        if not self.alive():
+            self.exit_code = self.proc.poll()
+            return
+        while True:
+            if not self.hwnd and not (LINUX and WAYLAND):
+                self.hwnd = next((h for h in windows(self.proc.pid) if window_class(h) in ("game", "Castlevania")), None)
             close_window(self.proc, self.hwnd)
             try:
                 self.exit_code = self.proc.wait(8)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.killed = True
-                try:  # reaped
+                try:
                     self.proc.wait(5)
                 except subprocess.TimeoutExpired:
-                    pass
-        else:  # it had ended already (between the last step and the close): its own code, not None
-            self.exit_code = self.proc.poll()
+                    return
+            # A failing assertion can close the old window during handover.
+            # Follow and close the successor before the suite releases the game slot.
+            if not self.alive():
+                return
 
 
 # Jev's defect answers run high (tools/cvtest/bakeoff.py: 20 of 26 clean pictures over 0.5). Alone, a shot is called
@@ -1799,6 +1806,13 @@ def save_route(telemetry, name):
 def load(path):
     """a scenario with the steps of the ones it comes after"""
     scenario = json.loads(Path(path).read_text(encoding="utf-8"))
+    expanded = []
+    for step in scenario["steps"]:
+        if "include" in step:
+            expanded.extend(load(Path(path).parent / step["include"])["steps"])
+        else:
+            expanded.append(step)
+    scenario["steps"] = expanded
     if scenario.get("after"):
         first = load(Path(path).parent / scenario["after"])
         scenario["steps"] = first["steps"] + scenario["steps"]
@@ -1859,7 +1873,7 @@ def end_game(game, results, clean_exit=False):
 
 
 def run(scenario_path, build, keep, judge_model=None, review=None, overrides=None, install=None, env=None, checks=(),
-        release=None):
+        release=None, game_type=Game):
     """install: a player's install to play in (install.py), env its environment, checks its results to report first;
     release "eu": the European release's executable, which finds its own game files in assets (a disc image there)"""
     scenario = load(scenario_path)
@@ -1878,7 +1892,7 @@ def run(scenario_path, build, keep, judge_model=None, review=None, overrides=Non
         return True
     out = REPO / "out" / "test" / f"{'install-' if install else ''}{name}-{time.strftime('%Y%m%d-%H%M%S')}"
     make_fixture(scenario, out / "fixture")
-    game = Game(build, install or out / scenario.get("folder", "game"), scenario, installed=bool(install), env=env)
+    game = game_type(build, install or out / scenario.get("folder", "game"), scenario, installed=bool(install), env=env)
     shots = out / "shots"
     shots.mkdir(parents=True)
     results = list(checks)
@@ -1972,6 +1986,7 @@ def play_steps(game, scenario, settings, shots, run, results):
     state after the last, "runlog" the game's log lines so far (without their times)"""
     trace_offset = 0
     last_trace_view = None
+    original_window = (game.proc.pid, game.hwnd) if hasattr(game, "proc") else None
     places = {}  # sweep: where each room put Hector and the camera
     screens = {}  # each shot's screen, for later steps' shots["<shot>"]
     pictures = {}  # each shot's screenshot, for later steps' differs
@@ -2198,6 +2213,12 @@ def play_steps(game, scenario, settings, shots, run, results):
                      "window": {"w": img[0], "h": img[1]} if game.alive() and img else None,
                      "release": scenario.get("release") or "usa", "menu_controls": game.menu_controls(),
                        "menu_texts": game.menu_texts(), "menu_places": game.menu_places()}
+            if any("return_state" in expr for expr in step.get("expect", [])):
+                snapshot = game.live / "title-return.json"
+                extra["return_state"] = json.loads(snapshot.read_text(encoding="utf-8")) if snapshot.exists() else None
+            if any("same_window" in expr for expr in step.get("expect", [])):
+                extra["same_window"] = (original_window == (game.proc.pid, game.hwnd) and
+                                        ((LINUX and WAYLAND) or game.hwnd in windows(game.proc.pid)))
             if step.get("shot"):  # its screen, its step's own figures as .step (shots["a"].step.fps), the state after it;
                 # in shots before its own expects, so a check over every shot so far sees this one too
                 screens[step["shot"]] = dict(screen, step=info, state=state)
@@ -2205,6 +2226,8 @@ def play_steps(game, scenario, settings, shots, run, results):
                 ok, why = holds(expr, state, prev, screen, info, settings, screens, extra)
                 if not ok:
                     r["errors"].append(f"expect {expr!r} failed" + (f" ({why})" if why else ""))
+            if scenario.get("dump"):
+                r["command"] = game.n
             r.update(state=state, screen=screen, **info)
             if screen.get("flat"):
                 r["warnings"].append(f"screen is one colour (mean {screen['mean']})")

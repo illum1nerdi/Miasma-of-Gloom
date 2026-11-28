@@ -4937,8 +4937,8 @@ private:
         BeginSetting(T("Speed-up"), speed.c_str());
         Segmented<uint32_t>("speedup", settings_.speed_up, {0, 2, 4}, {T("Off"), "2x", "4x"});
         EndSetting();
-        std::string title = F("Hold both for a second ({} and {} on the keyboard): the game starts again at its title "
-                              "screen, as a console's reset does. Anything not saved is lost.",
+        std::string title = F("Hold both for a second ({} and {} on the keyboard) to return to the title screen without the logos. "
+                              "Unsaved progress is lost.",
                               {KeysName(settings_.keys[cv::kKeyStart]), KeysName(settings_.keys[cv::kKeyBack])});
         BeginSetting(settings_.button_layout == 1 ? T("Select + Start: back to the title") : T("Back + Start: back to the title"),
                      title.c_str());

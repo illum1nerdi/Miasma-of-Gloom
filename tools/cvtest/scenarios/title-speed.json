@@ -1,0 +1,58 @@
+{
+  "name": "title-speed",
+  "after": "load-save.json",
+  "settings": {
+    "title_combo": true,
+    "new_camera": true,
+    "sprint": 150,
+    "sprint_stays": true
+  },
+  "clean_exit": true,
+  "steps": [
+    {
+      "press": "0:warp=5.1,25f:wait"
+    },
+    {
+      "until": "map == 5 and room == 1 and player.active and boom.on and not loading and not cutscene",
+      "poll": "5f:wait",
+      "timeout": 45
+    },
+    {
+      "press": "0f:l3:4f,8f:lsd:15f,24f:wait:4f",
+      "expect": [
+        "sprint.active and boom.on"
+      ]
+    },
+    {
+      "press": "0f:r3:4f,10f:wait:10f",
+      "expect": [
+        "speed.times == 2",
+        "sprint.active and boom.on"
+      ]
+    },
+    {
+      "press": "0:back+start:2000,2100:wait:100",
+      "expect": [
+        "found(log,'title: Back and Start held, returning')"
+      ]
+    },
+    {
+      "include": "returned-load.json"
+    },
+    {
+      "press": "0f:wait:15f",
+      "expect": [
+        "speed.times == 1",
+        "shots['title'].state.speed.times == 1",
+        "not shots['title'].state.sprint.active and not shots['title'].state.boom.on",
+        "not sprint.active"
+      ]
+    },
+    {
+      "press": "0f:r3:4f,10f:wait:10f",
+      "expect": [
+        "speed.times == 2"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "name": "title-shop",
+  "settings": {
+    "title_combo": true
+  },
+  "clean_exit": true,
+  "steps": [
+    {
+      "press": "0:warp=13.18,0f:wait:25f",
+      "shot": "warp"
+    },
+    {
+      "until": "map == 13 and room == 18 and player.active and not loading and not cutscene and not modal",
+      "poll": "0f:wait:3f",
+      "timeout": 40,
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "modal",
+          "0:a,30f:wait"
+        ]
+      ],
+      "shot": "entered"
+    },
+    {
+      "press": "0f:lsu:90f",
+      "shot": "counter"
+    },
+    {
+      "press": "0f:b:5f,10f:wait:45f",
+      "shot": "talk",
+      "expect": [
+        "map == 13 and room == 18",
+        "int.from_bytes(guest_bytes(0xA4E2D8)[12:16], 'little') == 8"
+      ]
+    },
+    {
+      "press": "0:back+start:1700,1800:wait:120",
+      "expect": [
+        "found(log,'title: Back and Start held, returning')"
+      ]
+    },
+    {
+      "include": "returned-load.json"
+    }
+  ],
+  "after": "load-save.json",
+  "dump": "0xA4E2D8:32"
+}

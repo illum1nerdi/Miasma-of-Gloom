@@ -1,0 +1,161 @@
+{
+  "name": "title-difficulty",
+  "note": "The hard difficulty is chosen by naming the new game @CRAZY. Hold at its confirmation, then play the hard-mode game.",
+  "steps": [
+    {
+      "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 0",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the title's menu up and taking input, New Game under the cursor (no save on the disk)",
+      "shot": "title",
+      "judge": false
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "New Game"
+    },
+    {
+      "until": "ui.screen == 'name'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the name entry",
+      "shot": "name-screen"
+    },
+    {
+      "press": "0f:right:4f,18f:right:4f,36f:right:4f,54f:right:4f,72f:right:4f,90f:right:4f,108f:down:4f,126f:down:4f,144f:down:4f,162f:down:4f,180f:down:4f,198f:a:4f,216f:left:4f,234f:left:4f,252f:left:4f,270f:left:4f,288f:up:4f,306f:up:4f,324f:up:4f,342f:up:4f,360f:up:4f,378f:a:4f,396f:right:4f,414f:down:4f,432f:a:4f,450f:left:4f,468f:left:4f,486f:left:4f,504f:up:4f,522f:a:4f,540f:right:4f,558f:right:4f,576f:right:4f,594f:right:4f,612f:right:4f,630f:right:4f,648f:right:4f,666f:right:4f,684f:right:4f,702f:right:4f,720f:right:4f,738f:down:4f,756f:a:4f,774f:left:4f,792f:a:4f",
+      "shot": "name-typed",
+      "note": "Type @CRAZY"
+    },
+    {
+      "press": "810f:start:4f,840f:a:4f",
+      "note": "Start moves to the end, then A opens the name question"
+    },
+    {
+      "until": "ui.screen == 'name_confirm' and ui.yes_no == 0",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "\"Is this correct?\" with Yes under the cursor",
+      "shot": "name",
+      "judge": false
+    },
+    {
+      "press": "0:back+start:3000,3050:wait:50",
+      "shot": "crazy-confirm",
+      "expect": [
+        "ui.screen == 'name_confirm' and ui.yes_no == 0",
+        "same_window",
+        "not found(runlog,'Relaunched')"
+      ]
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "Yes"
+    },
+    {
+      "until": "ui.screen == 'create_prompt'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "\"There is no save data... Create new save data?\" (No under the cursor)",
+      "expect": [
+        "ui.yes_no == 1"
+      ]
+    },
+    {
+      "press": "0f:left:4f",
+      "note": "to Yes"
+    },
+    {
+      "until": "ui.screen == 'create_prompt' and ui.yes_no == 0",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "Yes under the cursor"
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "Yes: the save made"
+    },
+    {
+      "until": "ui.screen == 'created'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "\"Created new save data.\" (after \"Creating new save data...\")"
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "its box closed: the slot list"
+    },
+    {
+      "until": "ui.screen == 'save_slots'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the save's slot list (its first slot under the cursor)",
+      "shot": "slots",
+      "judge": false
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "the first slot"
+    },
+    {
+      "until": "ui.screen == 'away' and ui.msg == 'saved'",
+      "timeout": 40,
+      "poll": "10f:wait",
+      "stable": 1,
+      "why": "ui",
+      "note": "the save written (\"Saving...\", then the new game goes on)"
+    },
+    {
+      "until": "player.active and camera.special == False and not cutscene and not loading and not menu",
+      "timeout": 90,
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ],
+      "shot": "after-movies",
+      "expect": [
+        "name == '@CRAZY'",
+        "mode == 1"
+      ]
+    },
+    {
+      "press": "0f:wait:60f",
+      "shot": "stand",
+      "expect": [
+        "mode == 1",
+        "map == 5",
+        "not screen.flat"
+      ]
+    },
+    {
+      "press": "0f:lsu:60f",
+      "shot": "walk-up",
+      "expect": [
+        "player.pos[2] - prev.player.pos[2] > 300"
+      ]
+    }
+  ],
+  "watchdog": 360,
+  "settings": {
+    "title_combo": true
+  }
+}

@@ -280,7 +280,39 @@ AREAS_BY_SCENARIO = {
     "translation-nodub": ("translation", "audio", "movies"), "translation-eu": ("translation", "language"),
     "translation-name": ("translation", "text-pc"), "translation-map": ("translation", "map"),
     "status-labels-ptbr": ("translation", "text-pc", "hud"), "status-names-es": ("text-pc", "language"),
-    "dullahan": ("combat",), "title-combo": ("input-pad", "boot"), "title-combo-pause": ("input-pad", "boot"), "playtime": ("saves", "text-pc", "speed"),
+    "title-localized": ("boot", "input-pad", "saves"),
+    "title-pause-devil": ("boot", "input-pad", "saves"),
+    "title-pause-devil-list": ("boot", "input-pad", "saves"),
+    "title-pause-devil-abilities": ("boot", "input-pad", "saves"),
+    "title-pause-confirm": ("boot", "input-pad", "saves"),
+    "title-assets": ("boot", "input-pad", "saves", "movies", "widescreen", "texpack", "lockon"),
+    "title-subtitles": ("boot", "input-pad", "saves", "subtitles"),
+    "title-evo": ("boot", "input-pad", "saves", "devils"),
+    "title-shop": ("boot", "input-pad", "saves"),
+    "title-hint": ("boot", "input-pad", "saves"),
+    "title-jump": ("boot", "input-pad", "saves"),
+    "title-attack": ("boot", "input-pad", "saves"),
+    "title-running": ("boot", "input-pad", "saves"),
+    "title-difficulty": ("boot", "input-pad"),
+    "title-attract": ("boot", "input-pad", "saves"),
+    "title-load-page": ("boot", "input-pad", "saves"),
+    "title-game-over": ("boot", "input-pad", "saves"),
+    "title-story": ("boot", "input-pad", "saves"),
+    "title-idle": ("boot", "input-pad", "saves"),
+    "title-write": ("boot", "input-pad", "saves"),
+    "title-overwrite": ("boot", "input-pad", "saves"),
+    "title-map": ("boot", "input-pad", "saves"),
+    "title-boss": ("boot", "input-pad", "saves"),
+    "title-door": ("boot", "input-pad", "saves"),
+    "title-statue": ("boot", "input-pad", "saves"),
+    "title-speed": ("boot", "input-pad", "saves"),
+    "title-pause-root": ("boot", "input-pad", "saves"),
+    "title-pause-item": ("boot", "input-pad", "saves"),
+    "title-pause-excluded": ("boot", "input-pad", "saves"),
+    "title-pause-equip": ("boot", "input-pad", "saves"),
+    "title-pause-skill": ("boot", "input-pad", "saves"),
+    "title-pause-options": ("boot", "input-pad", "saves"),
+    "dullahan": ("combat",), "title-combo": ("input-pad", "boot", "saves"), "title-combo-pause": ("input-pad", "boot"), "playtime": ("saves", "text-pc", "speed"),
     "menu-scroll": ("settings-menu",), "menu-fit": ("settings-menu",), "menu-drag": ("settings-menu",),
     "menu-language": ("settings-menu", "language"),
     "keys-rebind": ("input-keys-mouse", "settings-menu", "settings-file"), "keys-rebind-play": ("input-keys-mouse", "settings-menu"), "ao": ("shadows", "render-aa-upscale"),
@@ -299,6 +331,7 @@ AREAS_BY_SCENARIO = {
 }
 # rows that are no scenario: the runner's own checks, the packages' tests (and "gpu", the cards' listing failed)
 AREAS_BY_ROW = {
+    "title-loads": ("boot", "input-pad", "saves"), "title-endurance": ("boot", "input-pad", "saves"),
     "runner": ("runner",), "install-usa": ("install-update", "discs"), "install-eu": ("install-update", "discs"),
     "install-eu-folder": ("install-update", "discs"), "install-eu-de": ("install-update", "discs", "language"),
     "install-ptbr": ("install-update", "translation"), "launcher-ptbr": ("launcher", "translation"), "launcher-keep": ("launcher", "settings-file"),
@@ -341,6 +374,8 @@ PATH_AREAS = {
     "tools/release/": ("install-update",), "tools/linux/": ("install-update", "render-aa-upscale"),
     "tools/xbe_icon.cpp": ("boot", "launcher"), "tools/extract_iso.ps1": ("discs", "install-update"),
     "tools/cvtest/cvtest.py": ("runner",), "tools/cvtest/suite.py": ("runner",), "tools/cvtest/judge.py": ("runner",),
+    "tools/cvtest/title_loads.py": ("boot", "input-pad", "saves"),
+    "tools/cvtest/return_memory.py": ("boot", "input-pad", "saves"),
     "tools/cvtest/runner_check.py": ("runner",), "tools/cvtest/install.py": ("install-update", "discs"),
     "tools/cvtest/launcher_test.py": ("launcher",), "tools/cvtest/launcher_play.py": ("launcher", "translation"),
     "tools/cvtest/launcher_keep.py": ("launcher", "settings-file"),
@@ -378,11 +413,17 @@ def tier_of(test):
 
 def scenario_chain(path):
     """a scenario's file and those it comes after ("after"), itself first: [(stem, its JSON)]"""
-    out, p = [], Path(path)
-    while p and p.is_file() and len(out) < 10:
+    out, pending, seen = [], [Path(path)], set()
+    while pending:
+        p = pending.pop()
+        if p in seen or not p.is_file():
+            continue
+        seen.add(p)
         raw = json.loads(p.read_text(encoding="utf-8"))
         out.append((p.stem, raw))
-        p = p.parent / raw["after"] if raw.get("after") else None
+        pending.extend(p.parent / step["include"] for step in raw.get("steps", []) if "include" in step)
+        if raw.get("after"):
+            pending.append(p.parent / raw["after"])
     return out
 
 
@@ -985,6 +1026,44 @@ def tests():
         # 1.15 (playtest 2026-11-26): and with the pause on focus loss on, as a player has it: the relaunched game's
         # window, hidden until its second frame, held by the pause (CV_TEST_FOCUS=shown has it act in a driven game)
         scenario("title-combo-pause"),
+        {"name": "title-loads", "cmd": [str(HERE / "title_loads.py"), "loads", str(dev_build())],
+         "needs": ["save:first-save", "eu", "translation"], "env": folder_env("translation", "CV_MODS")},
+        {"name": "title-endurance", "cmd": [str(HERE / "title_loads.py"), "endurance", str(dev_build())],
+         "needs": ["save:first-save"]},
+        scenario("title-localized", "--set", "translation=PTBR-PS2", test="title-ptbr",
+                 needs=["translation"], env=folder_env("translation", "CV_MODS")),
+        scenario("title-localized", *eu, "--set", "game_language=3", test="title-eu-de", needs=["eu"]),
+        scenario("title-pause-devil"),
+        scenario("title-pause-devil-list"),
+        scenario("title-pause-devil-abilities"),
+        scenario("title-pause-confirm"),
+        scenario("title-assets", needs=["textures", "movies"], env=folder_env("movies", "CV_MOVIES")),
+        scenario("title-subtitles", *eu, needs=["eu"]),
+        scenario("title-evo", needs=["save:user19eu"]),
+        scenario("title-shop"),
+        scenario("title-hint"),
+        scenario("title-jump"),
+        scenario("title-attack"),
+        scenario("title-running"),
+        scenario("title-attract"),
+        scenario("title-difficulty"),
+        scenario("title-load-page"),
+        scenario("title-game-over"),
+        scenario("title-story"),
+        scenario("title-idle"),
+        scenario("title-write"),
+        scenario("title-overwrite"),
+        scenario("title-map"),
+        scenario("title-boss"),
+        scenario("title-door"),
+        scenario("title-statue"),
+        scenario("title-speed"),
+        scenario("title-pause-root"),
+        scenario("title-pause-item"),
+        scenario("title-pause-equip"),
+        scenario("title-pause-excluded"),
+        scenario("title-pause-skill"),
+        scenario("title-pause-options"),
         # 1.9.2: the play time by the PC's clock (any speed, any frame rate), up to 999:59:59, its hours drawn whole
         scenario("playtime"),
         scenario("playtime", "--release", "eu", test="playtime-eu"),

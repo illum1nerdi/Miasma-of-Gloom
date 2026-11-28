@@ -1,0 +1,39 @@
+{
+  "name": "title-boss",
+  "after": "load-save.json",
+  "settings": {
+    "title_combo": true
+  },
+  "clean_exit": true,
+  "steps": [
+    {
+      "press": "0:warp=9.14,10f:wait:20f",
+      "note": "into the Dullahan's room: its entrance plays"
+    },
+    {
+      "until": "map == 9 and room == 14 and player.active and not loading and not modal and not cutscene",
+      "timeout": 90,
+      "poll": "0:heal,30f:wait",
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ],
+      "shot": "arena"
+    },
+    {
+      "press": "0:back+start:2000,2100:wait:100",
+      "expect": [
+        "found(log,'title: Back and Start held, returning')"
+      ]
+    },
+    {
+      "include": "returned-load.json"
+    }
+  ]
+}

@@ -577,6 +577,14 @@ X86_FUNC(CV_HOOK(CV_CAMERA_REQUEST)) {
     CV_ORIGINAL(CV_CAMERA_REQUEST)(ctx, base);
 }
 
+void ResetBoomCamera() {
+    g_boom = {};
+    g_view_id = g_input_view = 0;
+    g_mouse_input_frame = 0;
+    std::lock_guard lock(g_report_m);
+    g_report = {};
+}
+
 bool BoomOwnsMouse() { return g_boom.allowed && g_boom.placed; }
 
 X86_FUNC(CV_HOOK(CV_CAMERA_MOVE)) {

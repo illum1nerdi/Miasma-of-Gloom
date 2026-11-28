@@ -10,21 +10,25 @@
   },
   "steps": [
     {
-      "until": "ui.screen == 'title' and ui.title.live == 1",
-      "timeout": 120,
-      "poll": "10f:wait",
-      "stable": 2,
-      "why": "ui",
-      "note": "the title's menu up and taking input, the pause on focus loss acting",
-      "shot": "title",
-      "judge": false,
+      "until": "movies.name == 'st00_00'",
+      "timeout": 55,
+      "poll": "3f:wait",
       "expect": [
         "found(runlog, 'tests: the pause on focus loss acts')"
       ]
     },
     {
-      "press": "0f:back+start:90f,0f:wait:30f",
-      "note": "Back and Start held over a second: the game started again",
+      "press": "0:back+start:1800,1900:wait:200",
+      "note": "Release before the movie fallback deadline.",
+      "expect": [
+        "same_window",
+        "not found(runlog,'Relaunched')",
+        "movies.name == 'st00_00'"
+      ]
+    },
+    {
+      "press": "0:back+start:3500,3600:wait:30",
+      "note": "Hold through the 2.5-second movie fallback deadline.",
       "expect": [
         "found(log, 'title: Back and Start held')"
       ]
@@ -45,5 +49,6 @@
       ]
     }
   ],
-  "watchdog": 240
+  "watchdog": 240,
+  "after": "title-new.json"
 }

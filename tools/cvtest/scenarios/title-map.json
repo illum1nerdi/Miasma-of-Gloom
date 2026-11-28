@@ -1,0 +1,27 @@
+{
+  "name": "title-map",
+  "after": "load-save.json",
+  "settings": {
+    "title_combo": true
+  },
+  "clean_exit": true,
+  "steps": [
+    {
+      "press": "0:back,1800:wait",
+      "shot": "map",
+      "judge": false,
+      "expect": [
+        "camera.special and player.active"
+      ]
+    },
+    {
+      "press": "0:back+start:2000,2100:wait:100",
+      "expect": [
+        "found(log,'title: Back and Start held, returning')"
+      ]
+    },
+    {
+      "include": "returned-load.json"
+    }
+  ]
+}

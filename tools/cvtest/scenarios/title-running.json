@@ -1,0 +1,64 @@
+{
+  "name": "title-running",
+  "settings": {
+    "title_combo": true
+  },
+  "clean_exit": true,
+  "steps": [
+    {
+      "until": "player.active and not loading and not modal and not cutscene and name == '@CRAZY'",
+      "timeout": 45,
+      "shot": "summoned",
+      "expect": [
+        "len(evo.devils) > 0"
+      ]
+    },
+    {
+      "press": "0:back+start:1700,850:lsd:500,1800:wait:100",
+      "expect": [
+        "found(log,'title: Back and Start held, returning')",
+        "return_state.player.speed > 1",
+        "return_state.player.active and len(return_state.evo.devils) == 2"
+      ]
+    },
+    {
+      "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 1 and ui.title.since >= 1",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the title's menu up and taking input, Continue under the cursor (a save on the disk)",
+      "shot": "title",
+      "judge": false,
+      "expect": [
+        "same_window",
+        "not found(runlog,'Relaunched')"
+      ]
+    },
+    {
+      "include": "select-title-slot.json"
+    },
+    {
+      "until": "player.active and not loading and not modal and not cutscene and name == '@CRAZY'",
+      "timeout": 45,
+      "shot": "summoned",
+      "expect": [
+        "len(evo.devils) > 0"
+      ]
+    },
+    {
+      "press": "0f:lsd:40f",
+      "shot": "walk",
+      "expect": [
+        "not screen.flat",
+        "abs(player.pos[2] - prev.player.pos[2]) + abs(player.pos[0] - prev.player.pos[0]) > 100"
+      ]
+    }
+  ],
+  "save": "idhud2",
+  "after": "title-continue.json",
+  "telemetry": 1,
+  "env": {
+    "CV_TEST_TITLE_STATE": "1"
+  }
+}

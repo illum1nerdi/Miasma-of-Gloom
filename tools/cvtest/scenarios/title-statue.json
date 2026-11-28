@@ -1,0 +1,41 @@
+{
+  "name": "title-statue",
+  "after": "load-save.json",
+  "settings": {
+    "title_combo": true
+  },
+  "clean_exit": true,
+  "steps": [
+    {
+      "press": "0:walk=-2000/-2570/40,0f:wait:200f"
+    },
+    {
+      "until": "modal or ui.screen == 'save_slots'",
+      "timeout": 12,
+      "poll": "0:b:3f,35f:wait",
+      "stable": 1,
+      "why": "ui",
+      "shot": "prompt",
+      "judge": false
+    },
+    {
+      "press": "0:wait:1300,1500:down,1850:a,2900:wait:100",
+      "shot": "register-question",
+      "expect": [
+        "modal and player.active and not menu",
+        "ui.kind == 5 and ui.box == 1 and ui.yes_no == 0",
+        "int.from_bytes(guest_bytes(0xBC5A54),'little') == 0 and int.from_bytes(guest_bytes(0xBC5B38),'little') == 0"
+      ]
+    },
+    {
+      "press": "0:back+start:2000,2100:wait:100",
+      "expect": [
+        "found(log,'title: Back and Start held, returning')"
+      ]
+    },
+    {
+      "include": "returned-load.json"
+    }
+  ],
+  "dump": "0xBC5A54:4,0xBC5B38:4"
+}

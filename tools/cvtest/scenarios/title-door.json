@@ -1,0 +1,20 @@
+{
+  "name": "title-door",
+  "after": "load-save.json",
+  "settings": {
+    "title_combo": true,
+    "fps_cap": 30
+  },
+  "clean_exit": true,
+  "steps": [
+    {
+      "press": "0:back+start:2200,0:warp=6.1,2300:wait:50",
+      "expect": [
+        "found(log,'title: Back and Start held, returning')"
+      ]
+    },
+    {
+      "include": "returned-load.json"
+    }
+  ]
+}

@@ -45,6 +45,12 @@ void MapRoom(int& map, int& room) {
 
 }  // namespace
 
+void ClearSeenEnemies() {
+    std::lock_guard lock(g_m);
+    g_seen.clear();
+}
+
+
 struct EnemyInfo {
     uint32_t actor;
     uint16_t type;

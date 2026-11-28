@@ -1,0 +1,69 @@
+{
+  "name": "title-attract",
+  "settings": {
+    "title_combo": true
+  },
+  "clean_exit": true,
+  "steps": [
+    {
+      "press": "0:back+start:3200,3400:wait:100"
+    },
+    {
+      "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 0",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the title's menu up and taking input, New Game under the cursor (no save on the disk)",
+      "shot": "title",
+      "judge": false
+    },
+    {
+      "until": "movies.name == 'st17_00n'",
+      "poll": "10f:wait",
+      "timeout": 48,
+      "shot": "attract"
+    },
+    {
+      "press": "0:back+start:3200,3400:wait:100",
+      "expect": [
+        "same_window",
+        "not found(runlog,'Relaunched')",
+        "movies.name == 'st17_00n'"
+      ]
+    },
+    {
+      "press": "0:a,1500:wait"
+    },
+    {
+      "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 0",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the title's menu up and taking input, New Game under the cursor (no save on the disk)",
+      "shot": "title",
+      "judge": false
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "New Game"
+    },
+    {
+      "until": "ui.screen == 'name'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the name entry"
+    },
+    {
+      "press": "0:back+start:3200,3400:wait:100",
+      "expect": [
+        "same_window",
+        "not found(runlog,'Relaunched')",
+        "ui.screen == 'name'"
+      ]
+    }
+  ]
+}

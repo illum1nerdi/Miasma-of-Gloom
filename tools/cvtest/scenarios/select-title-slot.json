@@ -1,0 +1,37 @@
+{
+  "name": "select-title-slot",
+  "steps": [
+    {
+      "press": "0f:a:4f",
+      "note": "Continue"
+    },
+    {
+      "until": "ui.screen == 'load_slots'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the hard disk's slot list, read (after \"Loading...\")",
+      "shot": "slots",
+      "judge": false
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "the first slot"
+    },
+    {
+      "until": "ui.screen == 'load_confirm' and ui.yes_no == 0",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "\"Is this save data correct?\" with Yes under the cursor",
+      "shot": "confirm",
+      "judge": false
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "Yes: the save loads"
+    }
+  ]
+}

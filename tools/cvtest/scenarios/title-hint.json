@@ -1,0 +1,93 @@
+{
+  "name": "title-hint",
+  "settings": {
+    "title_combo": true
+  },
+  "clean_exit": true,
+  "steps": [
+    {
+      "until": "player.active and camera.special == False and not cutscene and not loading and not menu",
+      "timeout": 90,
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ],
+      "shot": "gameplay"
+    },
+    {
+      "press": "0:warp=5.2,20f:wait"
+    },
+    {
+      "until": "room == 2 and player.active and not loading",
+      "timeout": 45
+    },
+    {
+      "press": "0:walk=-17014/-21212/120,0f:wait:430f"
+    },
+    {
+      "until": "modal",
+      "poll": "0f:lsu:25f",
+      "timeout": 12,
+      "shot": "hint"
+    },
+    {
+      "press": "0:back+start:1700,1800:wait:120",
+      "expect": [
+        "found(log,'title: Back and Start held, returning')"
+      ]
+    },
+    {
+      "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 1",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the title's menu up and taking input, Continue under the cursor (a save on the disk)",
+      "shot": "returned-title",
+      "judge": false,
+      "expect": [
+        "same_window",
+        "not found(runlog, 'Relaunched')",
+        "not screen.flat"
+      ]
+    },
+    {
+      "include": "select-title-slot.json"
+    },
+    {
+      "until": "player.active and camera.special == False and not cutscene and not loading and not menu",
+      "timeout": 90,
+      "poll_by": [
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ],
+      "shot": "loaded",
+      "note": "Continue loads the new game's save",
+      "expect": [
+        "map == 5",
+        "name == 'AAA'"
+      ]
+    },
+    {
+      "press": "0f:lsd:40f",
+      "shot": "walk",
+      "expect": [
+        "not screen.flat",
+        "abs(player.pos[2] - prev.player.pos[2]) + abs(player.pos[0] - prev.player.pos[0]) > 100"
+      ]
+    }
+  ],
+  "after": "title-new.json"
+}

@@ -1,0 +1,46 @@
+{
+  "name": "title-pause-skill",
+  "after": "load-save.json",
+  "settings": {
+    "title_combo": true
+  },
+  "clean_exit": true,
+  "steps": [
+    {
+      "press": "0:start,1100:wait",
+      "expect": [
+        "menu"
+      ],
+      "shot": "pause"
+    },
+    {
+      "press": "0:down,220:down,440:down,660:down,980:a,2100:wait",
+      "shot": "skills",
+      "expect": [
+        "guest_bytes(0xB25558)[1 if guest_bytes(0xB25558)[0] == 0 else 2] == 6"
+      ]
+    },
+    {
+      "press": "0:back+start:2000,2100:wait:100",
+      "expect": [
+        "found(log,'title: Back and Start held, returning')"
+      ]
+    },
+    {
+      "include": "returned-load.json"
+    },
+    {
+      "press": "0:start,1000:wait",
+      "expect": [
+        "menu"
+      ]
+    },
+    {
+      "press": "0:start,1000:wait",
+      "expect": [
+        "not menu"
+      ]
+    }
+  ],
+  "dump": "0xB25558:8"
+}

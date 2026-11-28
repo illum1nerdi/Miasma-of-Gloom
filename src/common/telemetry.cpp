@@ -418,9 +418,16 @@ constexpr uint32_t kBox = CV_PICK(0x00C31A84, 0x00C393F4);
 constexpr uint32_t kYesNo = CV_PICK(0x00C756FC, 0x00C7D06C);
 constexpr uint32_t kMessage = CV_PICK(0x00B4CDE0, 0x00B54740);
 constexpr uint32_t kMessageText = CV_PICK(0x00BC5380, 0x00BCCCE0);
-constexpr uint32_t kTitleCursor = CV_PICK(0x00BF4044, 0x00BFB9B4);
-constexpr uint32_t kTitleLive = CV_PICK(0x00BF4048, 0x00BFB9B8);
-constexpr uint32_t kTitleTime = CV_PICK(0x00BF404C, 0x00BFB9BC);
+constexpr uint32_t kTitleRoot = CV_PICK(0xB29260, 0xB30BC4);
+
+// The guest's object-work lookup (0x359600 / EU 0x35B580). The title can
+// allocate its cursor object in a different slot on every visit.
+uint32_t ObjectWork(uint32_t object) {
+    uint32_t flags = 0, work = 0;
+    if (!object || object > UINT32_MAX - 0x134 || !Read(object + 0x130, flags) || !(flags & 0x10)) return 0;
+    if (!(flags & 0x20)) return object;
+    return Read(object + 0x128, work) ? work : 0;
+}
 constexpr uint32_t kTable = CV_PICK(0, 0x3E40);  // the European message table's offset from the USA one's
 struct Named {
     uint32_t usa;
@@ -448,9 +455,17 @@ static std::string UiJson() {
     if (!Read(kKind, kind) || !Read(kBox, box)) return "null";
     Read(kYesNo, yes_no);
     Read(kMessage, msg);
-    Read(kTitleCursor, cursor);
-    Read(kTitleLive, live);
-    Read(kTitleTime, since);
+    uint32_t root = 0, child = 0;
+    if (kind == 0 && Read(kTitleRoot, root)) {
+        uint32_t parent = ObjectWork(root);
+        if (parent && Read(parent + 4, child)) {
+            if (uint32_t work = ObjectWork(child)) {
+                Read(work + 4, cursor);
+                Read(work + 8, live);
+                Read(work + 12, since);
+            }
+        }
+    }
     const char* name = nullptr;
     for (const Named& m : kMessages)
         if (msg && msg == m.usa + kTable) name = m.name;

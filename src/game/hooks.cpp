@@ -281,19 +281,19 @@ X86_FUNC(CV_HOOK(CV_ADD_ATTRIBUTE)) {
 // at a loading screen, behind other windows, its pause menu up: wherever it did not tick) counts as one frame, as the
 // game counted it. The time goes up to 999:59:59 (3,599,999 seconds, 1,079,999,700 in its units: an int32 still),
 // which the pause menu and the save screens draw with their three hour digits.
+static std::chrono::steady_clock::time_point g_play_tick{};
+static int64_t g_play_fraction = 0;
 X86_FUNC(CV_HOOK(CV_PLAY_TIME)) {
     using Clock = std::chrono::steady_clock;
     constexpr int64_t kSecond = 1000000000, kFrame = kSecond / 60, kGap = kSecond / 4;
     constexpr uint32_t kMost = ((999u * 60 + 59) * 60 + 59) * 300;
-    static Clock::time_point last{};
-    static int64_t carry = 0;  // nanoseconds times 300 not yet a whole unit
     Clock::time_point now = Clock::now();
-    int64_t ns = last == Clock::time_point{} ? 0 : std::chrono::duration_cast<std::chrono::nanoseconds>(now - last).count();
-    last = now;
+    int64_t ns = g_play_tick == Clock::time_point{} ? 0 : std::chrono::duration_cast<std::chrono::nanoseconds>(now - g_play_tick).count();
+    g_play_tick = now;
     if (ns <= 0 || ns > kGap) ns = kFrame;
-    carry += ns * 300;
-    uint32_t add = uint32_t(carry / kSecond);
-    carry %= kSecond;
+    g_play_fraction += ns * 300;
+    uint32_t add = uint32_t(g_play_fraction / kSecond);
+    g_play_fraction %= kSecond;
     uint32_t t = 0;
     std::memcpy(&t, base + cv::kGameInfo + 8, 4);
     if (t < kMost) t = std::min<uint32_t>(kMost, t + add);
@@ -453,4 +453,115 @@ X86_FUNC(CV_HOOK(CV_GLOW_DRAW)) {
         LOGR("dullahan glow %u: %08X drawn%s, called from %08X, frame %u", n, effect, start ? " (an attack's first)" : "",
              back, frame);
     }
+}
+
+extern std::recursive_mutex g_card_job_mutex;
+
+// Serialize the card job reservation, callback dispatch and slot release
+// with the fallback's final check on the pad thread.
+#define CV_CARD_RESERVE CV_PICK(00341CF0, 00343900)
+#define CV_CARD_DISPATCH CV_PICK(00341EF0, 00343B00)
+#define CV_CARD_RELEASE CV_PICK(003415D0, 003431E0)
+
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_CARD_RESERVE));
+X86_FUNC(CV_HOOK(CV_CARD_RESERVE)) {
+    std::lock_guard lock(g_card_job_mutex);
+    CV_ORIGINAL(CV_CARD_RESERVE)(ctx, base);
+}
+
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_CARD_DISPATCH));
+X86_FUNC(CV_HOOK(CV_CARD_DISPATCH)) {
+    std::lock_guard lock(g_card_job_mutex);
+    CV_ORIGINAL(CV_CARD_DISPATCH)(ctx, base);
+}
+
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_CARD_RELEASE));
+X86_FUNC(CV_HOOK(CV_CARD_RELEASE)) {
+    std::lock_guard lock(g_card_job_mutex);
+    CV_ORIGINAL(CV_CARD_RELEASE)(ctx, base);
+}
+
+bool ModalUp();
+bool ReturnToTitleHeld(int milliseconds, bool claim);
+bool TitleReturnInPlay(const uint8_t* base);
+void ResetPlayInput();
+void RecordTitleReturn();
+void ResetBoomCamera();
+void CancelWarp();
+void ClearSeenEnemies();
+
+// Only the retail soft-reset guard sees this mask. Its own branch sets
+// 0x4005, fades, runs the registered destructors, and enters the title.
+#define CV_PAD_HELD CV_PICK(00042900, 00042B20)
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_PAD_HELD));
+X86_FUNC(CV_HOOK(CV_PAD_HELD)) {
+    uint32_t caller;
+    std::memcpy(&caller, base + ctx.esp, 4);
+    CV_ORIGINAL(CV_PAD_HELD)(ctx, base);
+    if (caller != CV_PICK(0x57C9B, 0x57E3B) || !ReturnToTitleHeld(1000, false)) return;
+    uint32_t menu, play, scene, player;
+    std::memcpy(&menu, base + cv::kMenu, 4);
+    std::memcpy(&play, base + CV_PICK(0xA4E2E4, 0xA556F4), 4);
+    std::memcpy(&scene, base + cv::kScene, 4);
+    std::memcpy(&player, base + cv::kPlayer, 4);
+    if (menu || !player || (play != 3 && play != 6 && play != 8) || (scene & 0x28000)) return;
+    // The save-point question and field hint share the retail message owner.
+    // Other modal owners keep their usual input until the fallback deadline.
+    if (ModalUp() && (scene & 0x30C90000u) != 0x30C90000u) return;
+    if (!TitleReturnInPlay(base) || !ReturnToTitleHeld(1000, true)) return;
+    float elapsed = 1.5f;
+    std::memcpy(base + CV_PICK(0xAE4BAC, 0xAEBFB8), &elapsed, 4);
+    ctx.eax |= 0x30;
+}
+
+// The pause owner dispatches a page and a step on each side (Player / Devil).
+// Other pages, transitions and nested dialogs retain the timed relaunch fallback.
+bool QualifiedPausePage(const uint8_t* base) {
+    const uint8_t* pages = base + CV_PICK(0xB25558, 0xB2CEB8);
+    unsigned side = pages[0] != 0;
+    if (pages[5]) return false;  // changing page
+    unsigned step = pages[3 + side];
+    switch (pages[1 + side]) {
+        case 1: case 11: return step == 0;                    // Player and Devil status
+        case 3: return step == 2 || step == 5;                // Item list and its confirmation
+        case 4: case 6: case 9: case 12: case 13:
+            return step == 1;  // Equip, Skill, Options, Devil Ability list and chart
+        default: return false;
+    }
+}
+
+// Ask the pause owner to do its usual close and release its tasks first.
+#define CV_PAD_PRESSED CV_PICK(000423F0, 00042600)
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_PAD_PRESSED));
+X86_FUNC(CV_HOOK(CV_PAD_PRESSED)) {
+    uint32_t caller;
+    std::memcpy(&caller, base + ctx.esp, 4);
+    CV_ORIGINAL(CV_PAD_PRESSED)(ctx, base);
+    if (caller == CV_PICK(0x30C4AA, 0x30DCCD) && ReturnToTitleHeld(1000, false) &&
+        TitleReturnInPlay(base) && QualifiedPausePage(base))
+        ctx.eax |= 0x10;
+}
+
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_SET_FLAG));
+X86_FUNC(CV_HOOK(CV_SET_FLAG)) {
+    uint32_t caller;
+    std::memcpy(&caller, base + ctx.esp, 4);
+    CV_ORIGINAL(CV_SET_FLAG)(ctx, base);
+    if (caller != CV_PICK(0x57CD2, 0x57E72)) return;
+    RecordTitleReturn();
+    for (auto& pace : g_paces) pace = {};
+    for (auto& clock : g_clocks) clock = 0;
+    g_walked = false;
+    g_play_tick = {};
+    g_play_fraction = 0;
+    {
+        std::lock_guard lock(g_glow_m);
+        g_glow_new.clear();
+    }
+    ClearSeenEnemies();
+    g_evo_taken = g_evo_added = g_evo_refused = 0;
+    CancelWarp();
+    ResetBoomCamera();
+    ResetPlayInput();
+    LOGR("title: Back and Start held, returning to the title at frame %u", unsigned(d3d::Swaps()));
 }

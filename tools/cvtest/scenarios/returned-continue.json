@@ -1,0 +1,23 @@
+{
+  "name": "returned-continue",
+  "steps": [
+    {
+      "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 1 and ui.title.since >= 1",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the title's menu up and taking input, Continue under the cursor (a save on the disk)",
+      "shot": "title",
+      "judge": false,
+      "expect": [
+        "same_window",
+        "not menu",
+        "not found(runlog,'Relaunched')"
+      ]
+    },
+    {
+      "include": "select-title-slot.json"
+    }
+  ]
+}

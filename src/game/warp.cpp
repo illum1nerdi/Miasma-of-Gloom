@@ -48,6 +48,8 @@ uint32_t Call(X86Context& ctx, uint8_t* base, void (*f)(X86Context&, uint8_t*), 
 
 }  // namespace
 
+void CancelWarp() { g_warp = 0; }
+
 void RequestWarp(int map, int room, int entry) {
     g_warp = 0x80000000u | uint32_t(map & 0xFF) << 16 | uint32_t(room & 0xFF) << 8 | uint32_t(entry & 0xFF);
     LOGR("warp: asked for map %d room %d entry %d", map, room, entry);

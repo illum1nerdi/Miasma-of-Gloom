@@ -1,0 +1,117 @@
+{
+  "after": "load-save.json",
+  "clean_exit": true,
+  "settings": {
+    "title_combo": true
+  },
+  "env": {
+    "CV_TEXT_PIN": "73"
+  },
+  "steps": [
+    {
+      "press": "0:back+start:2000,2100:wait:100",
+      "expect": [
+        "found(log,'title: Back and Start held, returning')"
+      ]
+    },
+    {
+      "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 1 and ui.title.since >= 1",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the title's menu up and taking input, Continue under the cursor (a save on the disk)",
+      "shot": "title",
+      "judge": false,
+      "expect": [
+        "same_window",
+        "not found(runlog,'Relaunched')"
+      ]
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "Continue"
+    },
+    {
+      "until": "ui.screen == 'load_slots'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the hard disk's slot list, read (after \"Loading...\")",
+      "shot": "slots",
+      "judge": false,
+      "expect": [
+        "ui.text.startswith('Ladevorgang') if release == 'eu' else ui.text.startswith('Carregando')"
+      ]
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "the first slot"
+    },
+    {
+      "until": "ui.screen == 'load_confirm' and ui.yes_no == 0",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "\"Is this save data correct?\" with Yes under the cursor",
+      "shot": "confirm",
+      "judge": false
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "Yes: the save loads"
+    },
+    {
+      "until": "player.active and not loading and not menu and not modal and not cutscene",
+      "timeout": 60,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "shot": "loaded",
+      "expect": [
+        "map == 5",
+        "room == 27",
+        "name == 'AAA'",
+        "player.exp > 0",
+        "player.hp > 0"
+      ]
+    },
+    {
+      "press": "0f:lsd:40f",
+      "shot": "walk",
+      "expect": [
+        "not screen.flat",
+        "abs(player.pos[2] - prev.player.pos[2]) + abs(player.pos[0] - prev.player.pos[0]) > 100"
+      ]
+    },
+    {
+      "press": "0:walk=-2000/-2570/40,0f:wait:200f"
+    },
+    {
+      "until": "modal or ui.screen == 'save_slots'",
+      "timeout": 12,
+      "poll": "0:b:3f,35f:wait",
+      "stable": 1,
+      "why": "ui",
+      "shot": "prompt",
+      "judge": false
+    },
+    {
+      "until": "translation.pin.looked > 0",
+      "timeout": 15,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "translation.pin",
+      "shot": "save-menu",
+      "judge": false,
+      "note": "the save point's menu up, its second line text 73 looked up (CV_TEXT_PIN)",
+      "expect": [
+        "translation.pin.id == 73",
+        "translation.pin.text == 'Registrar localização com Bilhete Memorial' if release != 'eu' else translation.pin.source == 'table' and translation.pin.text == translation.pin.table and len(translation.pin.text) > 8"
+      ]
+    }
+  ],
+  "name": "title-localized"
+}

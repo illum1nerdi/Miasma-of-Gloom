@@ -91,6 +91,7 @@
 #include "xdk/d3d8.h"
 
 #include "keys.h"
+#include "release.h"
 
 namespace fs = std::filesystem;
 
@@ -155,6 +156,7 @@ struct BotGoal {                                 // bot.cpp
 void BotStart(const std::vector<BotGoal>& goals, float guard);
 bool BotBusy();
 void BotStop();
+void ClearBotGoals();
 void BotPad(input::Pad& p);
 
 // Hector's sprint speed, in percent of his walk: 0 off, 125, 150, 200 (the settings file's sprint; game/hooks.cpp)
@@ -506,16 +508,17 @@ std::atomic<float> g_test_mouse_x{0}, g_test_mouse_y{0}, g_test_wheel{0};
 int64_t g_test_mouse_frame = -1;
 
 // ms and frames since the script or command started
-void Press(input::Pad& p, const std::vector<Step>& steps, int64_t ms, int64_t frames) {
-    bool mouse_frame = frames != g_test_mouse_frame;
-    g_test_mouse_frame = frames;
+void Press(input::Pad& p, const std::vector<Step>& steps, int64_t ms, int64_t frames, bool buttons_only = false) {
+    bool mouse_frame = !buttons_only && frames != g_test_mouse_frame;
+    if (!buttons_only) g_test_mouse_frame = frames;
     for (const Step& s : steps) {
         int64_t now = s.frames ? frames : ms;
         if (now < s.at || now >= s.until) continue;
+        p.buttons |= s.buttons;
+        if (buttons_only) continue;
         if (s.mouse_x && mouse_frame) g_test_mouse_x.fetch_add(s.mouse_x, std::memory_order_relaxed);
         if (s.mouse_y && mouse_frame) g_test_mouse_y.fetch_add(s.mouse_y, std::memory_order_relaxed);
         if (s.wheel && mouse_frame) g_test_wheel.fetch_add(s.wheel, std::memory_order_relaxed);
-        p.buttons |= s.buttons;
         for (int i = 0; i < 8; i++)
             if (s.analog >> i & 1) p.analog[i] = 0xFF;
         if (s.lx) p.lx = s.lx;
@@ -531,12 +534,12 @@ int64_t MsSince(Clock::time_point t) {
     return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t).count();
 }
 
-void Scripted(input::Pad& p) {
+void Scripted(input::Pad& p, bool buttons_only = false) {
     const auto& steps = Script();
     if (steps.empty()) return;
     static const Clock::time_point start = Clock::now();
     static const uint32_t start_frame = d3d::Swaps();
-    Press(p, steps, MsSince(start), int64_t(d3d::Swaps() - start_frame));
+    Press(p, steps, MsSince(start), int64_t(d3d::Swaps() - start_frame), buttons_only);
 }
 
 // this start is the game started again by itself (the SDK's kernel::Relaunch adds --relaunched)
@@ -833,6 +836,7 @@ std::atomic<bool> g_closing{false};  // the window is closing: a paused game let
 // off, and it stays on through his stops, the settings menu and the rooms in between, so each walk is a sprint: L3's
 // click is then its letting go, with R3 not held at any time while it was down, as the speed-up's click is R3's
 std::atomic<bool> g_sprinting{false};
+static std::atomic<bool> g_reset_sprint_edges{false}, g_reset_speed_edges{false};
 
 // the move stick pushed past the game's own dead zone (16 of the PS2's 128)
 bool Moving(const input::Pad& p) {
@@ -845,6 +849,12 @@ void Sprint(const input::Pad& p, bool menu) {
     static std::atomic<int64_t> idle_since{-1};  // the frame the stick has been at rest since, -1 moving
     bool l3 = (p.buttons & kL3) != 0, r3 = (p.buttons & kR3) != 0;
     bool shift = Focused() && KeyDown(cv::kKeySprint);
+    if (g_reset_sprint_edges.exchange(false)) {
+        l3_was = l3;
+        shift_was = shift;
+        spoiled = l3;
+        idle_since = -1;
+    }
     bool l3_before = l3_was.exchange(l3), shift_clicked = !shift_was.exchange(shift) && shift;
     bool clicked = (!l3_before && l3 && !r3) | shift_clicked;
     // sprint_stays' click: L3 let go, unless R3 was down with it (or the settings menu up) at any time while it was
@@ -886,6 +896,11 @@ void SpeedUp(const input::Pad& p, bool menu) {
     static std::atomic<bool> r3_was{false}, spoiled{false}, tab_was{false};
     bool l3 = (p.buttons & kL3) != 0, r3 = (p.buttons & kR3) != 0;
     bool tab = Focused() && KeyDown(cv::kKeySpeedUp);
+    if (g_reset_speed_edges.exchange(false)) {
+        r3_was = r3;
+        tab_was = tab;
+        spoiled = r3;
+    }
     bool was = r3_was.exchange(r3), clicked = false;
     if (!was && r3) spoiled = l3 || menu;
     else if (r3 && (l3 || menu)) spoiled = true;
@@ -900,22 +915,89 @@ void SpeedUp(const input::Pad& p, bool menu) {
     }
 }
 
-// Back and Start (Select and Start in the PS2 layout; Backspace and Enter) held together for a second, with title_combo
-// set: back to the title as a console's reset goes there, the game started again (the SDK's kernel::Relaunch, whose
-// window stays up until the new one draws), what was not saved lost. While both are held the game gets neither, so
-// its pause menu and map screen do not open first; one already down when the other came keeps what it did
-void TitleCombo(input::Pad& p, bool menu) {
-    static std::atomic<int64_t> since{-1};  // ms when both were down, -1 not
-    static std::atomic<bool> going{false};
-    bool both = g_title_combo && !menu && (p.buttons & (kStart | kBack)) == (kStart | kBack);
-    if (!both) {
-        since = -1;
+// The first pad sample with both down starts the hold. Releasing either cancels an
+// unclaimed hold. After claiming it both buttons must be up before another starts.
+namespace {
+constexpr int64_t kReleased = -1, kConsumed = -2;
+std::atomic<int64_t> g_title_since{kConsumed};  // also suppress the hold carried through a relaunch
+std::atomic<int64_t> g_title_sample{0};
+
+int64_t TitleMilliseconds() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+}
+
+// Some guest loops suspend their pad reader. Re-sample the actual buttons at
+// the guard rather than delivering the last poll when the loop eventually exits.
+bool TitleButtonsDown() {
+    input::Pad pad = input::Raw(0);
+    if (Focused()) {
+        if (KeyDown(cv::kKeyStart)) pad.buttons |= kStart;
+        if (KeyDown(cv::kKeyBack)) pad.buttons |= kBack;
+    }
+    if (!input::VirtualOn()) {
+        Scripted(pad, true);
+        if (LiveOn()) {
+            std::unique_lock lock(g_live_m, std::try_to_lock);
+            if (!lock) return false;
+            const Live& l = LiveState();
+            if (l.running) Press(pad, l.steps, MsSince(l.start), int64_t(d3d::Swaps() - l.start_frame), true);
+        }
+    }
+    return (pad.buttons & (kStart | kBack)) == (kStart | kBack);
+}
+}  // namespace
+
+bool ReturnToTitleHeld(int milliseconds, bool claim) {
+    int64_t since = g_title_since.load();
+    return since >= 0 && g_title_sample.load() - since >= milliseconds &&
+           g_title_combo && !MenuOpen() && TitleButtonsDown() &&
+           (!claim || g_title_since.compare_exchange_strong(since, kConsumed));
+}
+
+// A pad read may run on a second guest thread. Hold the card owner's lock
+// from the final idle check through relaunch, so a new reservation cannot
+// start between that check and process exit.
+std::recursive_mutex g_card_job_mutex;
+
+// The outer sequencer is at level one. Its title pages and boot logos have
+// their own states. The card reservation covers the job across its callbacks.
+static bool TitleInPlay(const uint8_t* base) {
+    uint32_t state;
+    std::memcpy(&state, base + CV_PICK(0xA4E2E0, 0xA556F0), 4);
+    return state == CV_PICK(10u, 11u);
+}
+
+bool TitleReturnInPlay(const uint8_t* base) {
+    std::unique_lock card_lock(g_card_job_mutex, std::try_to_lock);
+    if (!card_lock) return false;
+    uint32_t occupied, pending;
+    std::memcpy(&occupied, base + CV_PICK(0xBC5A54, 0xBCD3C4), 4);
+    std::memcpy(&pending, base + CV_PICK(0xBC5B38, 0xBCD4A8), 4);
+    return TitleInPlay(base) && !occupied && !pending;
+}
+
+void RecordTitleReturn();
+
+void TitleCombo(input::Pad& p, bool menu_input) {
+    auto buttons = p.buttons & (kStart | kBack);
+    if (!g_title_combo || buttons != (kStart | kBack)) {
+        auto since = g_title_since.load();
+        if (!buttons || since >= 0) g_title_since.compare_exchange_strong(since, kReleased);
         return;
     }
     p.buttons &= ~(kStart | kBack);
-    int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
-    int64_t was = -1;
-    if (since.compare_exchange_strong(was, now) || now - was < 1000 || going.exchange(true)) return;
+    if (menu_input || !TitleInPlay(mem::Base())) {
+        g_title_since = kConsumed;
+        return;
+    }
+    int64_t since = kReleased;
+    auto now = TitleMilliseconds();
+    g_title_sample = now;
+    if (g_title_since.compare_exchange_strong(since, now)) return;
+    if (!ReturnToTitleHeld(2500, false)) return;
+    std::unique_lock card_lock(g_card_job_mutex, std::try_to_lock);
+    if (!card_lock || !TitleReturnInPlay(mem::Base()) || !ReturnToTitleHeld(2500, true)) return;
+    RecordTitleReturn();
     LOGR("title: Back and Start held, the game started again for its title");
     audio::g_paused = true;  // the mixer would play the last sounds on while the next start comes up
     std::string exe;
@@ -1003,7 +1085,7 @@ static void MouseWheel(input::Pad& p, float notches, bool on) {
     if (!on) {
         turned = 0;
         owed = 0;
-        held_to = 0;
+        held_to = free_at = 0;
         return;
     }
     turned += std::isfinite(notches) ? notches : 0;
@@ -1019,8 +1101,33 @@ static void MouseWheel(input::Pad& p, float notches, bool on) {
     if (frame < held_to) p.analog[kWhite] = 0xFF;
 }
 
+static std::atomic<bool> g_clear_mouse{false};
+
+void RecordTitleReturn() {
+    if (TestSwitch("CV_TEST_TITLE_STATE") == "1" && LiveOn())
+        std::ofstream(LiveState().dir / "title-return.json") << GameStateJson() << "\n";
+}
+
+void ResetPlayInput() {
+    g_sped = false;
+    app::SetSpeed(1);
+    g_sprinting = false;
+    g_mouse_turn = 0;
+    g_mouse_rise = 0;
+    g_test_mouse_x = g_test_mouse_y = 0;
+    g_test_wheel = 0;
+    g_reset_sprint_edges = g_reset_speed_edges = true;
+    g_clear_mouse = true;
+    ClearBotGoals();
+}
+
 void MouseCamera(input::Pad& p, bool menu) {
     static MouseAxis across, up;
+    const bool reset = g_clear_mouse.exchange(false);
+    if (reset) {
+        across = up = {};
+        MouseWheel(p, 0, false);
+    }
     static std::atomic<bool> said{false}, said_direct{false};
     bool on = g_mouse_camera && !menu;
     app::CaptureMouse(on && Focused());
@@ -1028,7 +1135,9 @@ void MouseCamera(input::Pad& p, bool menu) {
     app::TakeMouse(dx, dy);
     dx += g_test_mouse_x.exchange(0, std::memory_order_relaxed);
     dy += g_test_mouse_y.exchange(0, std::memory_order_relaxed);
-    MouseWheel(p, app::TakeMouseWheel() + g_test_wheel.exchange(0, std::memory_order_relaxed), on);
+    float wheel = app::TakeMouseWheel() + g_test_wheel.exchange(0, std::memory_order_relaxed);
+    if (reset) dx = dy = wheel = 0;
+    MouseWheel(p, wheel, on);
     if (!on) {
         across = up = {};
         return;
@@ -1186,7 +1295,6 @@ void KeyboardPad(int port, input::Pad& p) {
     MouseCamera(p, MenuOpen());
     Sprint(p, MenuOpen());
     SpeedUp(p, MenuOpen());
-    TitleCombo(p, MenuOpen());
     // both sticks clicked in together: the menu, from a controller or a test's script; once a press, of the threads the
     // game reads the pad on (each sees it, one turns it)
     static std::atomic<bool> sticks{false};
@@ -1202,6 +1310,7 @@ void KeyboardPad(int port, input::Pad& p) {
         for (uint8_t a : p.analog) any |= a > 0x40;
         hold = any;
     }
+    TitleCombo(p, menu || hold);  // Start may just have closed F10 while Back is still held
     if (menu || hold) {
         // the menu has the keyboard and controller, but for a controller's right stick: the camera, to look around
         // at what a setting changes (the field of view, the distances, the anti-aliasing). The arrow keys move

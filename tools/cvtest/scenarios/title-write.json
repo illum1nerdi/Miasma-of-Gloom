@@ -1,0 +1,85 @@
+{
+  "name": "title-write",
+  "after": "load-save.json",
+  "settings": {
+    "title_combo": true
+  },
+  "steps": [
+    {
+      "press": "0:walk=-2000/-2570/40,0f:wait:200f"
+    },
+    {
+      "until": "modal or ui.screen == 'save_slots'",
+      "timeout": 12,
+      "poll": "0:b:3f,35f:wait",
+      "stable": 1,
+      "why": "ui",
+      "shot": "prompt",
+      "judge": false
+    },
+    {
+      "press": "0:playtime=32900,0:a:80,1500:wait:200",
+      "shot": "slot1"
+    },
+    {
+      "press": "0:a:80,1200:wait:20",
+      "shot": "confirm"
+    },
+    {
+      "until": "ui.kind == 4",
+      "poll": "10f:wait",
+      "timeout": 18,
+      "why": "ui",
+      "shot": "slotlist"
+    },
+    {
+      "press": "0:a:80,900:wait:100",
+      "shot": "slot-pick"
+    },
+    {
+      "press": "0:lsl:150,300:a:100,800:wait:100",
+      "shot": "overwrite"
+    },
+    {
+      "until": "ui.screen == 'saving'",
+      "poll": "2f:wait",
+      "timeout": 3,
+      "why": "ui",
+      "expect": [
+        "int.from_bytes(guest_bytes(0xBC5A54), 'little') != 0"
+      ]
+    },
+    {
+      "press": "0:back+start:2800,2820:wait:100",
+      "expect": [
+        "same_window",
+        "not found(runlog,'Relaunched')",
+        "ui.screen == 'saving'",
+        "int.from_bytes(guest_bytes(0xBC5A54), 'little') != 0"
+      ],
+      "note": "Release while the overwrite is still reserved, past the relaunch deadline."
+    },
+    {
+      "press": "0:back+start:17000,17100:wait:200",
+      "shot": "after-held"
+    },
+    {
+      "until": "ui.screen == 'title' and ui.title.cursor == 1 and ui.title.since >= 1",
+      "timeout": 45,
+      "poll": "10f:wait",
+      "stable": 2
+    },
+    {
+      "include": "select-title-slot.json"
+    },
+    {
+      "until": "player.active and not menu and not modal and not loading",
+      "timeout": 50,
+      "expect": [
+        "play_time >= 32900 * 300 and play_time < 33000 * 300"
+      ],
+      "shot": "loaded-save"
+    }
+  ],
+  "dump": "0xBC5A54:4"
+}

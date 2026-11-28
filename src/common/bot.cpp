@@ -194,6 +194,11 @@ void BotStart(const std::vector<BotGoal>& goals, float guard) {
     g_bot.guard = guard;
 }
 
+void ClearBotGoals() {
+    std::lock_guard lock(g_m);
+    g_bot = {};
+}
+
 // goals left
 bool BotBusy() {
     std::lock_guard lock(g_m);
