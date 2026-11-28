@@ -1964,6 +1964,36 @@ def check_camera_wall(lines):
     return None if views else "no owned view in the wall probe"
 
 
+def check_camera_body(line, state):
+    """Project a standing Hector (feet to crown, 400 world units) in the completed view."""
+    if not line or not state or not state.get("player", {}).get("active"):
+        return "missing camera view or player"
+    view_id, room, owned, *values = line.split()
+    if (not int(owned) or int(view_id) != state["boom"]["view"] or
+            int(room) != state["map"] * 256 + state["room"]):
+        return "camera body sample does not match the owned view"
+    ex, ey, ez, lx, ly, lz = map(float.fromhex, values[:6])
+    dx, dy, dz = lx-ex, ly-ey, lz-ez
+    length, flat = math.hypot(dx, dy, dz), math.hypot(dx, dz)
+    if not flat:
+        return "degenerate camera direction"
+    dx, dy, dz = dx/length, dy/length, dz/length
+    tangent = math.tan(math.radians(float.fromhex(values[7])) / 2)
+    aspect = float.fromhex(values[8])
+    x, y, z = state["player"]["pos"]
+    for label, py in (("feet", y), ("head", y - 400)):
+        xoff, yoff, zoff = x-ex, py-ey, z-ez
+        depth = xoff*dx + yoff*dy + zoff*dz
+        side = (xoff*dz - zoff*dx) * length/flat
+        down = (yoff - depth*dy) * length/flat
+        if depth <= 0:
+            return f"{label} behind the camera at view {view_id}"
+        u, v = side/(depth*tangent*aspect), down/(depth*tangent)
+        if not (abs(u) <= 0.92 and abs(v) <= 0.92):
+            return f"{label} at ({u:.3f}, {v:.3f}) outside the framing margin at view {view_id}"
+    return None
+
+
 def check_eye_steps(lines, limit, first, last):
     """Bound displacement between successive rendered play views during a run."""
     if last <= first or len(lines) != last - first + 1:
@@ -2177,6 +2207,10 @@ def play_steps(game, scenario, settings, shots, run, results):
                     # A walk to the current position can finish between two reads of the same pad tick.
                     # Check the actual eye and corners of that view again.
                     lines = [last_trace_view]
+                if step.get("camera_body"):
+                    error = check_camera_body(last_trace_view, state)
+                    if error:
+                        r["errors"].append(error)
                 if step.get("camera_wall"):
                     error = check_camera_wall(lines)
                     if error:
@@ -2187,7 +2221,7 @@ def play_steps(game, scenario, settings, shots, run, results):
                                             (state or {}).get("boom", {}).get("view", 0))
                     if error:
                         r["errors"].append(error)
-        elif step.get("camera_wall") or "camera_eye_step" in step:
+        elif step.get("camera_body") or step.get("camera_wall") or "camera_eye_step" in step:
             r["errors"].append("missing per-view camera trace")
         if not state and not err and step.get("state", True):  # its expects would go unchecked
             r["errors"].append("no game state after the step" + (f": {len(step['expect'])} expects not checked"

@@ -1,0 +1,90 @@
+{
+  "name": "boom-ramp-framing",
+  "after": "newgame.json",
+  "env": {
+    "XBE_VIRTUAL_PAD": "1",
+    "CV_BOOM_TRACE": "1"
+  },
+  "note": "Lower the eye from above Hector to the uphill floor in 5.21. Check the standing body in the rendered view at each pitch and that the uphill boom comes in.",
+  "steps": [
+    {
+      "press": "0:warp=5.21,0f:wait:60f"
+    },
+    {
+      "until": "room == 21 and map == 5 and player.active and not loading and not cutscene",
+      "timeout": 40
+    },
+    {
+      "press": "0:set=new_camera=true,0:set=fov=100,0:set=widescreen=true,0:set=mouse_camera=true,0:set=mouse_sensitivity=25,0:set=mouse_smoothing=100,0:set=invert_camera_y=true,0:set=invert_camera_x=true,0:set=sprint=150,0:set=ps2_stick=true,0f:wait:100f"
+    },
+    {
+      "press": "0f:lsu:140f,140f:wait:30f",
+      "shot": "station",
+      "expect": [
+        "4300 < player.pos[1] < 4400 and boom.on"
+      ]
+    },
+    {
+      "press": "0f:mouse=0/-2200:1f,1f:wait:70f",
+      "shot": "above",
+      "camera_body": true,
+      "expect": [
+        "boom.on",
+        "boom.pitch < -0.76 and boom.length > 1500"
+      ]
+    },
+    {
+      "press": "0f:mouse=0/400:1f,1f:wait:70f",
+      "shot": "high",
+      "camera_body": true,
+      "expect": [
+        "boom.on",
+        "boom.pitch > prev.boom.pitch + 0.015",
+        "boom.length <= prev.boom.length + 3"
+      ]
+    },
+    {
+      "press": "0f:mouse=0/400:1f,1f:wait:70f",
+      "shot": "middle",
+      "camera_body": true,
+      "expect": [
+        "boom.on",
+        "boom.pitch > prev.boom.pitch + 0.015",
+        "boom.length <= prev.boom.length + 3"
+      ]
+    },
+    {
+      "press": "0f:mouse=0/400:1f,1f:wait:70f",
+      "shot": "grazing",
+      "camera_body": true,
+      "expect": [
+        "boom.on",
+        "boom.pitch > prev.boom.pitch + 0.015",
+        "boom.length <= prev.boom.length + 3"
+      ]
+    },
+    {
+      "press": "0f:mouse=0/330:1f,1f:wait:70f",
+      "shot": "low",
+      "camera_body": true,
+      "expect": [
+        "boom.on",
+        "boom.pitch > prev.boom.pitch + 0.015",
+        "boom.length <= prev.boom.length + 3"
+      ]
+    },
+    {
+      "press": "0f:mouse=0/500:1f,1f:wait:70f",
+      "shot": "lowest",
+      "camera_body": true,
+      "expect": [
+        "boom.on",
+        "boom.pitch > 0.04",
+        "boom.length < 0.9 * shots[\"above\"].state.boom.length",
+        "boom.pitch > prev.boom.pitch + 0.015",
+        "boom.length <= prev.boom.length + 3",
+        "boom.hit"
+      ]
+    }
+  ]
+}

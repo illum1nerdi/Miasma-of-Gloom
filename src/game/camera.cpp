@@ -241,6 +241,11 @@ bool PlayerFloor(Segment& seg, const Vec& feet, const Vec& head, float near_z, V
 struct Lens {
     Vec near_center, right, up;
     float eye_radius;
+    Lens Facing(const Vec& back) const {
+        Vec side = right * (1.f / Length(right));
+        Vec vertical{back.y * side.z, back.z * side.x - back.x * side.z, -back.y * side.x};
+        return {back * -Length(near_center), right, vertical * Length(up), eye_radius};
+    }
     bool Clear(Segment& seg, const Vec& from, const Vec& eye, uint32_t mask = kWalls) const {
         Vec correction;
         if (seg.Hit(from, eye, correction, mask) || seg.Overlap(eye, eye_radius, mask)) return false;
@@ -254,40 +259,60 @@ struct Lens {
     }
 };
 
-void ClearFloor(Segment& seg, const Vec& from, Vec& goal, const Vec& point, const Vec& plane, const Lens& lens, const Vec& target,
-                float wanted, float heading, bool sloping) {
+bool ClearFloor(Segment& seg, const Vec& from, Vec& goal, const Vec& point, const Vec& plane, Lens& lens, const Vec& target,
+                float wanted, float heading, float feet_y, bool sloping) {
     float scale = Length(plane);
     float plane_at_eye = point.y - plane.x * (goal.x - point.x) - plane.z * (goal.z - point.z);
     float clearance = std::max(lens.eye_radius * scale, Dot(lens.near_center, plane) +
         std::fabs(Dot(lens.right, plane)) + std::fabs(Dot(lens.up, plane)) + 6.f * scale);
     float highest_y = plane_at_eye - clearance - 2.f * scale;
-    if (goal.y <= highest_y) return;
+    if (goal.y <= highest_y) return false;
     if (!sloping) {
         goal.y = highest_y;
-        return;
+        return false;
     }
     // The ramp's plane extends past its edges. Its predicted lift is only an
     // upper bound: test the real floor along the complete lens and sight lines.
-    if (lens.Clear(seg, from, goal, kFloor)) return;
-    auto at_height = [&](float y) {
-        Vec eye{goal.x, y, goal.z};
-        float dy = y - target.y;
-        if (std::fabs(dy) < wanted) {
-            float reach = std::sqrt(wanted * wanted - dy * dy);
-            eye.x = target.x + std::sin(heading) * reach;
-            eye.z = target.z + std::cos(heading) * reach;
-        }
-        return eye;
+    if (lens.Clear(seg, from, goal, kFloor)) return false;
+    if (wanted <= kLookAhead) return false;
+    Vec desired = goal - target;
+    float tan_half_fov = Length(lens.up) / Length(lens.near_center);
+    auto candidate = [&](float y) {
+        float dy = std::clamp(y - target.y, -wanted, wanted);
+        float reach = std::sqrt(std::max(0.f, wanted * wanted - dy * dy));
+        Vec radius{std::sin(heading) * reach, dy, std::cos(heading) * reach};
+        Vec back = radius * (1.f / wanted);
+        // The closest point to the requested eye on this floor-clear direction.
+        // A grazing contact costs almost no length. Lowering the requested eye
+        // farther into the slope draws the boom in against the retail spring.
+        // Keep the same two-unit tolerance as the floor search.
+        return target + back * std::clamp(Dot(desired, back) + 2.f, kLookAhead, wanted);
     };
-    Vec clear = at_height(highest_y);
-    if (!lens.Clear(seg, from, clear, kFloor)) return;
-    float blocked = goal.y;
-    for (int i = 0; i < 7 && blocked - clear.y > 2.f; ++i) {
-        Vec trial = at_height((blocked + clear.y) * 0.5f);
-        if (lens.Clear(seg, from, trial, kFloor)) clear = trial;
-        else blocked = trial.y;
+    auto aimed = [&](const Vec& eye) {
+        Vec radius = eye - target;
+        // The native target rises as the boom comes in. Keep the feet inside
+        // the lower half of the picture without backing the eye out again.
+        // Blending with the lift also keeps the aim continuous at the landing.
+        float below = feet_y - target.y - 0.85f * Length(radius) * tan_half_fov;
+        radius.y -= std::clamp(below, 0.f, std::max(0.f, desired.y - radius.y));
+        return lens.Facing(radius * (1.f / Length(radius)));
+    };
+    Vec clear = candidate(highest_y);
+    if (!aimed(clear).Clear(seg, from, clear, kFloor)) return false;
+    float blocked = goal.y, safe = highest_y;
+    for (int i = 0; i < 7 && blocked - safe > 2.f; ++i) {
+        float y = (blocked + safe) * 0.5f;
+        Vec trial = candidate(y);
+        if (aimed(trial).Clear(seg, from, trial, kFloor)) {
+            safe = y;
+            clear = trial;
+        } else {
+            blocked = y;
+        }
     }
     goal = clear;
+    lens = aimed(goal);
+    return Length(goal - target) + 2.f < wanted;
 }
 
 bool StackReady(const X86Context& ctx, const uint8_t* base) {
@@ -402,7 +427,7 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     }
     if (snap) b.ramp_normal = {};
     Vec correction;
-    bool ramp = false;
+    bool ramp = false, floor_hit = false;
     if (PlayerFloor(seg, feet, head, near_z, correction, ramp)) {
         // Project the correction onto the upright cast to recover the surface height.
         Vec plane = correction * (1.f / correction.y);
@@ -414,7 +439,7 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
             lens.Clear(seg, above, above)) {
             from = above;
             Vec point{from.x, face_y, from.z};
-            ClearFloor(seg, from, goal, point, plane, lens, target, wanted, h, ramp);
+            floor_hit = ClearFloor(seg, from, goal, point, plane, lens, target, wanted, h, feet.y, ramp);
             if (ramp) {
                 b.ramp_point = point;
                 b.ramp_normal = plane;
@@ -428,9 +453,11 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
         if (std::hypot(foot.x, foot.z) > wanted) {
             b.ramp_normal = {};
         } else if (foot.x * eye.x + foot.z * eye.z < 0.f) {
-            ClearFloor(seg, from, goal, b.ramp_point, b.ramp_normal, lens, target, wanted, h, true);
+            floor_hit |= ClearFloor(seg, from, goal, b.ramp_point, b.ramp_normal, lens, target, wanted, h, feet.y, true);
         }
     }
+    // ClearFloor can pitch the lens down from the uphill eye to the target.
+    dir = lens.near_center * (-1.f / near_z);
     Vec span = goal - from;
     float distance = Length(span);
     if (!std::isfinite(distance)) return false;
@@ -500,7 +527,7 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     std::lock_guard lock(g_report_m);
     Report& r = g_report;
 
-    r.hit = hit || tested + 1 < distance;
+    r.hit = floor_hit || hit || tested + 1 < distance;
     r.tested = tested;
 
     r.wanted = wanted;
@@ -514,7 +541,7 @@ static bool Place(X86Context& ctx, uint8_t* base, uint32_t cam, bool tick) {
     r.eye = eye;
     r.frames++;
     r.frame = d3d::Swaps();
-    r.hits += hit;
+    r.hits += floor_hit || hit;
     r.snaps += snap;
     r.casts += seg.casts;
     return true;
