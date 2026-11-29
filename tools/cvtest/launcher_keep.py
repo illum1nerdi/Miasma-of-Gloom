@@ -3,7 +3,8 @@
 usage: python -I tools/cvtest/launcher_keep.py <release .zip or .tar.xz, or a build folder> <USA disc> [--keep]
 
 The release is installed as launcher_test.py installs it (outside this repository, in TEMP or /tmp), with the USA disc
-in its assets and a build folder's game code staged, so the game plays at once. The settings file has Keep the
+in its assets and a build folder's game code staged, so the game plays at once (a package's first start builds
+the game code first, and Start is pressed on its window). The settings file has Keep the
 launcher open on, a key no release knows (future_setting) and a comment. ONE launcher, driven as launcher_test.py
 drives it (its own clicks, behind the other windows), and the games it starts driven turn by turn through
 CV_PAD_LIVE (the launcher's environment, which the game it starts inherits) as cvtest drives a game:
@@ -41,7 +42,7 @@ class Live:
             f.unlink()
         self.n = 0
 
-    def play(self, entries, alive, timeout=60):
+    def play(self, entries, alive, timeout=60, tick=None):
         self.n += 1
         tmp = self.dir / "cmd.tmp"
         tmp.write_text("\n".join(e.strip() for e in entries.split(",") if e.strip()) + "\n")
@@ -49,6 +50,8 @@ class Live:
         done = self.dir / f"done-{self.n}.txt"
         end = time.time() + cvtest.command_ms(entries) / 1000 + timeout
         while not done.exists():
+            if tick:
+                tick()
             if not alive():
                 return "the game exited"
             if time.time() > end:
@@ -98,8 +101,21 @@ def main():
         alive = lambda: pid in lt.family_names(la.proc.pid)  # noqa: E731
         steps = ["0f:l3+r3:5f,20f:wait:20f", "0:click=tab.Game,0f:wait:10f", "0:click=fpsc,0f:wait:10f",
                  "0:click=tab.Controls,0f:wait:10f", "0:click=key.x.0,0f:wait:10f", "0:menukey=80,0f:wait:10f"]
+        pressed = [0.0]
+
+        def start():
+            # a package's first start builds the game code behind a window of its own: Start, once it is ready
+            if lt.LINUX or time.time() - pressed[0] < 1:
+                return
+            pressed[0] = time.time()
+            for p in lt.family_names(la.proc.pid):
+                for h in cvtest.windows(p):
+                    if cvtest.window_class(h).endswith("GameCode"):
+                        cvtest.press_enter(h)
+
         for e in steps if pid else []:
-            err = live.play(e, alive, timeout=120 if live.n == 0 else 30)
+            # a package's first start builds the game code first: minutes
+            err = live.play(e, alive, timeout=900 if live.n == 0 else 30, tick=start if live.n == 0 else None)
             if err:
                 errors.append(err)
                 break

@@ -295,9 +295,9 @@
     {
       "press": "0:heal,0f:rsr:30f,30f:wait:5f",
       "shot": "native-away",
-      "note": "the stick pushed right: the camera swings away from the wall, nothing in its way",
+      "note": "the stick pushed right: the camera comes off the wall and swings away (a settling push: from a spot a few units nearer the wall it starts pressed on it and turns 30 degrees, from the usual one 60; a held push turns under 8)",
       "expect": [
-        "(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < -45",
+        "(((camera.heading - prev.camera.heading) * 57.29578 + 180) % 360 - 180) < -20",
         "not boom.on",
         "abs(prev.player.pos[0] + 22016) < 60 and abs(prev.player.pos[2] + 657) < 60 and abs(player.pos[0] + 22016) < 60 and abs(player.pos[2] + 657) < 60",
         "len(enemies) == 2 and all(e.dist > 1000 for e in enemies) and player.hp == player.hp_max"
