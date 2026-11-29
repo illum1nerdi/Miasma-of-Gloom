@@ -314,7 +314,187 @@
         "wide.marker.ago < 3",
         "wide.marker.move == 0",
         "not (0 <= (wide.marker.x[0] + wide.marker.x[1]) / 2 <= 640) or screen.find.ring is None or screen.find.ring.n < 20 or abs(screen.find.ring.cx - (0.5 + ((wide.marker.x[0] + wide.marker.x[1]) / 1280 - 0.5) * (4 / 3) / (window.w / window.h) + wide.marker.move / 2)) < 0.05",
-        "any(s.find.ring is not None and s.find.ring.n >= 20 and (not settings.new_camera or (k != 'locked' and s.state.lock == shots['locked'].state.lock != 0 and 0 <= s.state.wide.marker.x[0] < s.state.wide.marker.x[1] <= 640)) for k, s in shots.items() if k in ('locked', 'walk-0', 'walk-1', 'walk-2', 'walk-3', 'walk-4', 'walk-5'))",
+        "wide.marker.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')"
+      ],
+      "find": {
+        "ring": {
+          "box": [
+            0,
+            0.15,
+            1,
+            0.9
+          ],
+          "min": [
+            0,
+            70,
+            0
+          ],
+          "lead": [
+            "g",
+            30
+          ]
+        }
+      }
+    },
+    {
+      "press": "0f:lsr:8f",
+      "shot": "walk-6",
+      "note": "locked on, Hector walks back to the right; the ring, where it shows (Hector and the Executioner's swings hide it), where its draw is",
+      "expect": [
+        "wide.marker.ago < 3",
+        "wide.marker.move == 0",
+        "not (0 <= (wide.marker.x[0] + wide.marker.x[1]) / 2 <= 640) or screen.find.ring is None or screen.find.ring.n < 20 or abs(screen.find.ring.cx - (0.5 + ((wide.marker.x[0] + wide.marker.x[1]) / 1280 - 0.5) * (4 / 3) / (window.w / window.h) + wide.marker.move / 2)) < 0.05",
+        "wide.marker.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')"
+      ],
+      "find": {
+        "ring": {
+          "box": [
+            0,
+            0.15,
+            1,
+            0.9
+          ],
+          "min": [
+            0,
+            70,
+            0
+          ],
+          "lead": [
+            "g",
+            30
+          ]
+        }
+      }
+    },
+    {
+      "press": "0f:lsr:8f",
+      "shot": "walk-7",
+      "note": "locked on, Hector walks back to the right; the ring, where it shows (Hector and the Executioner's swings hide it), where its draw is",
+      "expect": [
+        "wide.marker.ago < 3",
+        "wide.marker.move == 0",
+        "not (0 <= (wide.marker.x[0] + wide.marker.x[1]) / 2 <= 640) or screen.find.ring is None or screen.find.ring.n < 20 or abs(screen.find.ring.cx - (0.5 + ((wide.marker.x[0] + wide.marker.x[1]) / 1280 - 0.5) * (4 / 3) / (window.w / window.h) + wide.marker.move / 2)) < 0.05",
+        "wide.marker.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')"
+      ],
+      "find": {
+        "ring": {
+          "box": [
+            0,
+            0.15,
+            1,
+            0.9
+          ],
+          "min": [
+            0,
+            70,
+            0
+          ],
+          "lead": [
+            "g",
+            30
+          ]
+        }
+      }
+    },
+    {
+      "press": "0f:lsr:8f",
+      "shot": "walk-8",
+      "note": "locked on, Hector walks back to the right; the ring, where it shows (Hector and the Executioner's swings hide it), where its draw is",
+      "expect": [
+        "wide.marker.ago < 3",
+        "wide.marker.move == 0",
+        "not (0 <= (wide.marker.x[0] + wide.marker.x[1]) / 2 <= 640) or screen.find.ring is None or screen.find.ring.n < 20 or abs(screen.find.ring.cx - (0.5 + ((wide.marker.x[0] + wide.marker.x[1]) / 1280 - 0.5) * (4 / 3) / (window.w / window.h) + wide.marker.move / 2)) < 0.05",
+        "wide.marker.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')"
+      ],
+      "find": {
+        "ring": {
+          "box": [
+            0,
+            0.15,
+            1,
+            0.9
+          ],
+          "min": [
+            0,
+            70,
+            0
+          ],
+          "lead": [
+            "g",
+            30
+          ]
+        }
+      }
+    },
+    {
+      "press": "0f:lsl:8f",
+      "shot": "walk-9",
+      "note": "locked on, Hector walks left; the ring, where it shows (Hector and the Executioner's swings hide it), where its draw is",
+      "expect": [
+        "wide.marker.ago < 3",
+        "wide.marker.move == 0",
+        "not (0 <= (wide.marker.x[0] + wide.marker.x[1]) / 2 <= 640) or screen.find.ring is None or screen.find.ring.n < 20 or abs(screen.find.ring.cx - (0.5 + ((wide.marker.x[0] + wide.marker.x[1]) / 1280 - 0.5) * (4 / 3) / (window.w / window.h) + wide.marker.move / 2)) < 0.05",
+        "wide.marker.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')"
+      ],
+      "find": {
+        "ring": {
+          "box": [
+            0,
+            0.15,
+            1,
+            0.9
+          ],
+          "min": [
+            0,
+            70,
+            0
+          ],
+          "lead": [
+            "g",
+            30
+          ]
+        }
+      }
+    },
+    {
+      "press": "0f:lsl:8f",
+      "shot": "walk-10",
+      "note": "locked on, Hector walks left; the ring, where it shows (Hector and the Executioner's swings hide it), where its draw is",
+      "expect": [
+        "wide.marker.ago < 3",
+        "wide.marker.move == 0",
+        "not (0 <= (wide.marker.x[0] + wide.marker.x[1]) / 2 <= 640) or screen.find.ring is None or screen.find.ring.n < 20 or abs(screen.find.ring.cx - (0.5 + ((wide.marker.x[0] + wide.marker.x[1]) / 1280 - 0.5) * (4 / 3) / (window.w / window.h) + wide.marker.move / 2)) < 0.05",
+        "wide.marker.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')"
+      ],
+      "find": {
+        "ring": {
+          "box": [
+            0,
+            0.15,
+            1,
+            0.9
+          ],
+          "min": [
+            0,
+            70,
+            0
+          ],
+          "lead": [
+            "g",
+            30
+          ]
+        }
+      }
+    },
+    {
+      "press": "0f:lsl:8f",
+      "shot": "walk-11",
+      "note": "locked on, Hector walks left; the ring, where it shows (Hector and the Executioner's swings hide it), where its draw is",
+      "expect": [
+        "wide.marker.ago < 3",
+        "wide.marker.move == 0",
+        "not (0 <= (wide.marker.x[0] + wide.marker.x[1]) / 2 <= 640) or screen.find.ring is None or screen.find.ring.n < 20 or abs(screen.find.ring.cx - (0.5 + ((wide.marker.x[0] + wide.marker.x[1]) / 1280 - 0.5) * (4 / 3) / (window.w / window.h) + wide.marker.move / 2)) < 0.05",
+        "any(s.find.ring is not None and s.find.ring.n >= 20 and (not settings.new_camera or (k != 'locked' and s.state.lock == shots['locked'].state.lock != 0 and 0 <= s.state.wide.marker.x[0] < s.state.wide.marker.x[1] <= 640)) for k, s in shots.items() if k in ('locked', 'walk-0', 'walk-1', 'walk-2', 'walk-3', 'walk-4', 'walk-5', 'walk-6', 'walk-7', 'walk-8', 'walk-9', 'walk-10', 'walk-11'))",
         "wide.marker.sheet == ({1:'3ff08a280ddd7171',3:'8c4e862ec618c8d1',4:'4861efdb951737bf',5:'54fa81eeabbeac29',6:'1a59c855d8a3b444'}[settings.game_language or 1] if settings.translation != 'PTBR-PS2' else '6cb3dadcdad8c432')"
       ],
       "find": {
