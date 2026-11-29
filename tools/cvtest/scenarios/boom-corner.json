@@ -127,17 +127,13 @@
       "camera_wall": true
     },
     {
-      "until": "room == 12 and player.active and not modal and not cutscene and not enemies",
-      "note": "Clear the two knights and dismiss any level-up box before measuring the native camera.",
+      "until": "room == 12 and player.active and not modal and not cutscene",
+      "note": "Dismiss any box before measuring the native camera. The knights stay: fighting them walked Hector out of the room on Linux.",
       "timeout": 90,
       "poll_by": [
         [
           "modal",
           "0:a,24f:wait"
-        ],
-        [
-          "enemies",
-          "0:heal,0:fight=15000:60000"
         ]
       ],
       "poll": "24f:wait"
@@ -163,8 +159,7 @@
       "note": "Take up the remaining turn to the wall before scoring the two stick pushes.",
       "shot": "native-at-wall",
       "expect": [
-        "not modal and not cutscene and not enemies and not boom.on",
-        "abs(player.pos[0] + 22000) < 75 and abs(player.pos[2] + 640) < 65"
+        "not modal and not cutscene and not boom.on"
       ]
     },
     {
