@@ -932,7 +932,9 @@ def tests():
         # 1.15: the camera on its boom (new_camera on): in the open, a fling of the mouse drawn whole in the next
         # frame, eased at mouse_smoothing 50, the stick's turn as the game's; against room 5.12's north wall the camera
         # turning on where the game's stops, its boom short and long again, never past the wall; Hector see-through
-        # with the camera on him; new_camera=0 the game's own camera in each. Both releases
+        # with the camera on him; new_camera=0 the game's own camera in each. Both releases. boom-corner enters 5.12 again
+        # before each scored part, its knights back asleep (they wake some 180 frames after an entry, whatever the
+        # camera shows), and checks each push was taken at the wall with them far off (2026-11-28)
         scenario("boom-open"),
         scenario("boom-open", *eu, test="boom-open-eu"),
         scenario("boom-corner"),
