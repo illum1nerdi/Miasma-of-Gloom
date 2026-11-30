@@ -105,11 +105,12 @@ def main():
 
         def start():
             # a package's first start builds the game code behind a window of its own: Start, once it is ready
-            if lt.LINUX or time.time() - pressed[0] < 1:
+            # (the game's own windows only: on Linux the build window is known by its small size alone)
+            if time.time() - pressed[0] < 1:
                 return
             pressed[0] = time.time()
-            for p in lt.family_names(la.proc.pid):
-                for h in cvtest.windows(p):
+            for p, name in lt.family_names(la.proc.pid).items():
+                for h in cvtest.windows(p) if name in (lt.USA + lt.EXE, lt.EU + lt.EXE) else []:
                     if cvtest.window_class(h).endswith("GameCode"):
                         cvtest.press_enter(h)
 

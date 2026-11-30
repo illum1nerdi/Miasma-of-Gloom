@@ -14,7 +14,8 @@
       ]
     },
     {
-      "press": "0:back+start:1700,850:a:500,1800:wait:100",
+      "press": "0:back+start:1700,650:a:500,1800:wait:100",
+      "note": "the jump pressed 350 ms before the one-second point: at 850 ms a save room drawn at 20 frames a second (Linux, 2026-11-29) left Hector three frames, not yet in the air",
       "expect": [
         "found(log,'title: Back and Start held, returning')",
         "abs(return_state.player.pos[1] - shots['summoned'].state.player.pos[1]) > 10",

@@ -53,9 +53,9 @@
    ]
   },
   {
-   "press": "0:set=hd_movies=true,0f:wait:45f",
+   "press": "0:set=hd_movies=true,0f:wait:120f",
    "shot": "hd-again",
-   "note": "on again: the HD video's frames again, advancing",
+   "note": "on again: the HD video's frames again, advancing (two seconds: on Linux the processor decodes the video and catches up to the clip's place first; in 45 frames it made 3 to 8 HD frames on 2026-11-29, 15 to 21 the week before)",
    "expect": [
     "movies.name == shots['hd'].state.movies.name and movies.serial == shots['hd'].state.movies.serial",
     "movies.hd_on",

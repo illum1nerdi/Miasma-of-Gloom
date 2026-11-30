@@ -100,11 +100,11 @@ def main():
 
         def started():
             # a package's first start builds the game code behind a window of its own: Start, once it is ready
-            if not lt.LINUX:
-                for p in lt.family_names(la.proc.pid):
-                    for h in cvtest.windows(p):
-                        if cvtest.window_class(h).endswith("GameCode"):
-                            cvtest.press_enter(h)
+            # (the game's own windows only: on Linux the build window is known by its small size alone)
+            for p, name in lt.family_names(la.proc.pid).items():
+                for h in cvtest.windows(p) if name in (lt.USA + lt.EXE, lt.EU + lt.EXE) else []:
+                    if cvtest.window_class(h).endswith("GameCode"):
+                        cvtest.press_enter(h)
             # up once its title's menu is (telemetry ui), whatever it plays with
             return any((st.get("ui") or {}).get("screen") == "title" for st in telemetry(tele))
 
