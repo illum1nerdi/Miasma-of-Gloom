@@ -1147,6 +1147,10 @@ class Game:
         env = dict(os.environ if env is None else env, CV_PAD_LIVE=str(self.live))
         env["XBE_NO_PADS"] = "1"  # a controller plugged into the PC left out: the run's presses alone
         env["XBE_BACKGROUND"] = "1"  # its windows behind the others, never taking the focus from whoever uses the PC
+        # silent: the sound played and measured as ever, its output at no volume (the SDK's XBE_MUTE);
+        # CV_TEST_SOUND=1 lets a run be heard
+        if os.environ.get("CV_TEST_SOUND", "") in ("", "0"):
+            env["XBE_MUTE"] = "1"
         # {repo}: this repository; {fixture}: the run's fixture folder (make_fixture)
         env.update({k: v.replace("{repo}", str(REPO)).replace("{fixture}", str(folder.parent / "fixture"))
                     for k, v in scenario.get("env", {}).items()})

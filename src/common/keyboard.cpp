@@ -850,6 +850,7 @@ void SettingsWatch() {
 }
 
 bool MenuOpen();                     // menu.cpp
+void QuitPad(input::Pad& p);         // menu.cpp
 void MenuToggle();                   // menu.cpp
 void MenuWindow();                   // menu.cpp
 extern bool g_pause_on_focus_loss;   // menu.cpp
@@ -1375,6 +1376,7 @@ void KeyboardPad(int port, input::Pad& p) {
         hold = any;
     }
     TitleCombo(p, menu || hold);  // Start may just have closed F10 while Back is still held
+    if (!menu && !hold) QuitPad(p);  // Back on the title's menu and the pause menu: Quit (menu.cpp)
     if (menu || hold) {
         // the menu has the keyboard and controller, but for a controller's right stick: the camera, to look around
         // at what a setting changes (the field of view, the distances, the anti-aliasing). The arrow keys move

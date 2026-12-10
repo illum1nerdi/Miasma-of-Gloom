@@ -2343,6 +2343,7 @@ struct Settings {
     bool crt = false;
     uint32_t crt_bloom = 30, crt_curvature = 30, crt_mask = 50, crt_halation = 20, crt_brightness = 100;
     bool bfi = false;                   // black frame insertion (menu.cpp, the SDK's gpu::g_bfi)
+    bool downsample = false;            // supersample and downsample to 480 lines (the SDK's gpu::g_downsample)
     uint32_t volume = 100;              // percent of the game's own mix: all of it, its music, its sound effects
     uint32_t music_volume = 100;        // (menu.cpp, the SDK's mixer)
     uint32_t effects_volume = 100;
@@ -2444,6 +2445,7 @@ struct Settings {
         crt_halation = std::min(rest["crt_halation"].value_or(crt_halation), 100u);
         crt_brightness = std::clamp(rest["crt_brightness"].value_or(crt_brightness), 50u, 150u);
         bfi = rest["black_frame_insertion"].value_or(bfi);
+        downsample = rest["downsample_480p"].value_or(downsample);
         volume = std::min(rest["volume"].value_or(volume), 200u);
         music_volume = std::min(rest["music_volume"].value_or(music_volume), 200u);
         effects_volume = std::min(rest["effects_volume"].value_or(effects_volume), 200u);
@@ -2535,6 +2537,7 @@ struct Settings {
         rest.insert_or_assign("crt_halation", int64_t(crt_halation));
         rest.insert_or_assign("crt_brightness", int64_t(crt_brightness));
         rest.insert_or_assign("black_frame_insertion", bfi);
+        rest.insert_or_assign("downsample_480p", downsample);
         rest.insert_or_assign("volume", int64_t(volume));
         rest.insert_or_assign("music_volume", int64_t(music_volume));
         rest.insert_or_assign("effects_volume", int64_t(effects_volume));
@@ -3981,7 +3984,7 @@ private:
                std::to_string(s.upscaling) + std::to_string(s.ambient_occlusion) + std::to_string(s.surface_depth) + std::to_string(s.ray_tracing) + "|" + std::to_string(s.rt_lighting) + std::to_string(s.rt_quality) + "|" +
                std::to_string(s.crt_signal) + std::to_string(s.crt) + "," + std::to_string(s.crt_bloom) + "," +
                std::to_string(s.crt_curvature) + "," + std::to_string(s.crt_mask) + "," +
-               std::to_string(s.crt_halation) + "," + std::to_string(s.crt_brightness) + std::to_string(s.bfi) + "|" +
+               std::to_string(s.crt_halation) + "," + std::to_string(s.crt_brightness) + std::to_string(s.bfi) + std::to_string(s.downsample) + "|" +
                std::to_string(s.sharpening) + "|" + std::to_string(s.hd_movies) + std::to_string(s.movie_view) + "|" +
                std::to_string(s.update_check) + "|" + std::to_string(s.volume) + "," + std::to_string(s.music_volume) +
                "," + std::to_string(s.effects_volume) + "|" + std::to_string(s.mouse_camera) + "," +
@@ -4537,6 +4540,13 @@ private:
         BeginSetting("V-Sync", T("Off can tear and lowers input latency a little. The game runs at 60 FPS either way."),
                      kAndroid);
         ToggleRight("vsync", settings_.vsync);
+        EndSetting();
+        BeginSetting(T("Supersample + downsample"), T("The game drawn at the screen's resolution (or the render "
+                                                      "scale's), then shrunk to 480 lines as the Xbox output it, for "
+                                                      "smooth edges at the original's sharpness. Shown scaled up "
+                                                      "crisply, or through the CRT shader when it is on."));
+        ToggleRight("downsample", settings_.downsample);
+        ControlNote(kMuted, T("Downsamples to 480p"));
         EndSetting();
         EndCard();
 
