@@ -1,0 +1,51 @@
+{
+  "name": "crt",
+  "note": "The Graphics tab's Shaders section (src/common/menu.cpp, the SDK's CrtFrame): the CRT shader turned on from the menu at the title, its five parameters shown once it is on, the signal set to RF, black frame insertion turned on, each saved at once; shots of the picture with the CRT and the menu beside it.",
+  "settings": {"width": 1920, "height": 1080},
+  "steps": [
+    {
+      "press": "0:wait:11000",
+      "shot": "title",
+      "expect": ["not player.active"],
+      "judge": false
+    },
+    {
+      "press": "0f:l3+r3:5f,10f:wait:20f",
+      "expect": ["settings_menu"]
+    },
+    {
+      "click": "tab.Graphics",
+      "press": "0f:wait:10f",
+      "expect": ["'crt' in menu_controls", "'signal' in menu_controls", "'bfi' in menu_controls",
+                 "'crtbloom' not in menu_controls"]
+    },
+    {
+      "click": "crt",
+      "press": "0f:wait:20f",
+      "shot": "crt-on",
+      "expect": ["saved.crt_shader == True", "'crtbloom' in menu_controls", "'crtcurve' in menu_controls",
+                 "'crtmask' in menu_controls", "'crthalo' in menu_controls", "'crtbright' in menu_controls"]
+    },
+    {
+      "click": "signal",
+      "press": "0f:wait:10f",
+      "expect": ["'signal.RF' in menu_controls"]
+    },
+    {
+      "click": "signal.RF",
+      "press": "0f:wait:20f",
+      "shot": "rf",
+      "expect": ["saved.crt_signal == 0"]
+    },
+    {
+      "click": "bfi",
+      "press": "0f:wait:20f",
+      "expect": ["saved.black_frame_insertion == True"]
+    },
+    {
+      "press": "0f:l3+r3:5f,10f:wait:30f",
+      "shot": "closed",
+      "expect": ["not settings_menu"]
+    }
+  ]
+}

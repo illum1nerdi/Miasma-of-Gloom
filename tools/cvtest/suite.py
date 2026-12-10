@@ -267,6 +267,7 @@ AREAS_BY_SCENARIO = {
     "stick": ("input-pad", "camera"), "vpad": ("input-pad",), "vpad-motors": ("input-pad",),
     "vpad-motors-right": ("input-pad",),
     "xinput": ("input-pad",), "lock-twin": ("input-pad", "lockon"), "menu": ("settings-menu", "settings-file"),
+    "crt": ("settings-menu", "settings-file"),
     "menu-pad": ("settings-menu", "input-pad"), "keys-menu": ("input-keys-mouse", "settings-menu"),
     "mouse-camera": ("input-keys-mouse", "camera"), "mouse-lockon": ("input-keys-mouse", "lockon", "camera"),
     "boom-open": ("camera",), "boom-corner": ("camera",), "boom-balcony": ("camera",), "boom-channel": ("camera",),
@@ -901,6 +902,9 @@ def tests():
         scenario("lock-twin"),
         scenario("menu", quick=True),
         scenario("menu-pad"),
+        # Miasma of Gloom: the Graphics tab's Shaders (the CRT, its signal and parameters, black frame insertion), at
+        # 1920x1080 for the scanlines; Windows only, as black frame insertion is
+        scenario("crt", platforms=("windows",)),
         # 1.11.0: the keyboard's keys the launcher changed (common/keys.h): read at the start, listed in the settings
         # menu, changed while the game runs, kept when the menu saves; pressed, on Linux (keys-remap, below)
         scenario("keys-menu"),

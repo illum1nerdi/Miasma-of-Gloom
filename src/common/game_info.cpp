@@ -63,6 +63,9 @@ extern uint32_t g_ray_tracing;                // menu.cpp, read by the SDK's ren
 extern uint32_t g_rt_lighting;                // menu.cpp, read by the SDK's renderer (gpu::g_rt_lighting_strength)
 extern uint32_t g_volume, g_music_volume, g_effects_volume;  // menu.cpp, read by the SDK's mixer (audio::g_volume...)
 extern uint32_t g_rt_quality;                 // menu.cpp, read by the SDK's renderer (gpu::g_rt_quality)
+extern uint32_t g_crt_signal, g_crt_bloom, g_crt_curvature, g_crt_mask, g_crt_halation, g_crt_brightness;  // menu.cpp
+extern bool g_crt;                            // menu.cpp, read by the SDK's renderer (gpu::g_crt)
+extern bool g_bfi;                            // menu.cpp, read by the SDK's renderer (gpu::g_bfi)
 extern std::string g_translation;             // translation.cpp: the translation's folder in mods, empty none
 extern bool g_translation_dub;                // translation.cpp: its voices too
 void GameInit();                              // setup.cpp
@@ -172,6 +175,14 @@ const app::GameInfo app::kGame = {
                 {"ray_tracing", nullptr, &g_ray_tracing},
                 {"ray_tracing_lighting", nullptr, &g_rt_lighting},
                 {"ray_tracing_quality", nullptr, &g_rt_quality},
+                {"crt_signal", nullptr, &g_crt_signal},
+                {"crt_shader", &g_crt, nullptr},
+                {"crt_bloom", nullptr, &g_crt_bloom},
+                {"crt_curvature", nullptr, &g_crt_curvature},
+                {"crt_shadow_mask", nullptr, &g_crt_mask},
+                {"crt_halation", nullptr, &g_crt_halation},
+                {"crt_brightness", nullptr, &g_crt_brightness},
+                {"black_frame_insertion", &g_bfi, nullptr},
                 {"translation_dub", &g_translation_dub, nullptr}},
     .load = SettingsLoad,                 // reads more from the settings file's toml::table: its version, migrated
     .save = SettingsSave,                 // writes more into it: the version

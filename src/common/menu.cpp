@@ -78,6 +78,14 @@ uint32_t g_volume = 100, g_music_volume = 100, g_effects_volume = 100;
 // how much ray tracing does a frame (gpu::g_rt_quality): 0 low, 1 medium, 2 high, 3 path traced (High, and the lighting
 // as a path tracer's: two bounces at the frame's full size, the game's own light kept only an artists' share)
 uint32_t g_rt_quality = 3;
+// the CRT look over the whole picture (gpu::g_crt and the rest): the signal's quality, 0 RF, 1 RCA (composite),
+// 2 S-Video, 3 component, 4 RGB (as clean as the frame), which shows with the CRT off too; the CRT on, and its bloom,
+// curvature, shadow mask and halation 0 to 100 percent, its brightness 50 to 150 (100 made up for its darkening)
+uint32_t g_crt_signal = 4;
+bool g_crt = false;
+uint32_t g_crt_bloom = 30, g_crt_curvature = 30, g_crt_mask = 50, g_crt_halation = 20, g_crt_brightness = 100;
+// black frame insertion, with the CRT or without it (gpu::g_bfi)
+bool g_bfi = false;
 extern bool g_menu_spread;       // widescreen.cpp: the pause menu's columns toward the screen's sides
 extern std::string g_translation;  // translation.cpp: a fan translation's folder in mods, empty none
 extern bool g_translation_dub;     // translation.cpp: its voices too
@@ -656,6 +664,53 @@ void GraphicsTab(bool& save) {
                               "the camera moves (parallax), not only shading. Low is shallower and lighter on the "
                               "graphics card."));
     save |= Choice<uint32_t>("##depth", g_surface_depth, {0, 1, 2}, {Name("Off"), Name("Low"), Name("High")});
+    ImGui::EndTable();
+    if (!Section(T("SHADERS"), "shaders")) return;
+    Row(T("CRT shader"), T("The picture as a CRT television of the game's day showed it: curved glass, scanlines and "
+                           "glowing phosphors, over the HUD too."));
+    save |= Check("##crt", &g_crt);
+    Row(T("Signal quality"), T("The cable to the television. RF, through the aerial input, is the softest, with noise "
+                               "and a faint ghost; RCA (composite) bleeds its colours; S-Video keeps edges sharp with "
+                               "softer colour; component and RGB are as clean as the game drew it. Shows with the CRT "
+                               "shader off too."));
+    {
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
+        save |= Choice<uint32_t>("##signal", g_crt_signal, {0, 1, 2, 3, 4},
+                                 {Raw("RF"), Raw("RCA"), Raw("S-Video"), Name("Component"), Raw("RGB")});
+    }
+    Row(T("Black frame insertion"), T("A black frame between the game's frames, so motion looks as sharp as on a CRT, "
+                                      "with some flicker and a darker picture. 120 Hz is recommended; it runs on any "
+                                      "multiple of 60 from 120 Hz, with V-Sync on."));
+    save |= Check("##bfi", &g_bfi);
+    {
+        uint32_t hz = gpu::g_bfi_running.load(std::memory_order_relaxed);
+        if (!g_bfi) Note(T("120 Hz recommended"));
+        else if (hz) Note(F("on at {} Hz", {std::to_string(hz)}).c_str());
+        else Note(T("needs 120 Hz and V-Sync"));
+    }
+    // the CRT's own, shown while it is on (as the launcher's)
+    if (g_crt) {
+        auto percent = [&](const char* id, uint32_t& v, int lo, int hi, bool off) {
+            int x = int(v);
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
+            if (SliderI(id, &x, lo, hi, off && !x ? T("Off") : "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
+                v = uint32_t(x);
+                save = true;
+            }
+        };
+        Row(T("Bloom"), T("Bright parts of the picture spill a soft glow onto the lines around them."));
+        percent("##crtbloom", g_crt_bloom, 0, 100, true);
+        Row(T("Curvature"), T("How far the glass bows out, its corners rounded. Off is a flat screen."));
+        percent("##crtcurve", g_crt_curvature, 0, 100, true);
+        Row(T("Shadow mask"), T("The phosphors' red, green and blue stripes over the picture. Stronger looks more like "
+                                "the tube up close; Brightness makes up for the light it takes."));
+        percent("##crtmask", g_crt_mask, 0, 100, true);
+        Row(T("Halation"), T("A wide, warm haze around bright light, as light scattered in the tube's glass."));
+        percent("##crthalo", g_crt_halation, 0, 100, true);
+        Row(T("Brightness"), T("Makes up for what the scanlines and the shadow mask darken: 100% is about as bright as "
+                               "the game without the shader. Raise it for a brighter room."));
+        percent("##crtbright", g_crt_brightness, 50, 150, false);
+    }
     // DLSS turned into multi frame generation by the NVIDIA app slows the game (FrameGenSeen): said in its help too
     static std::string fg_help;
     bool fg_slow = g_fg_seen.kind == 2 && g_fg_seen.game_fps > 1 && g_fg_seen.game_fps < 57 &&
@@ -1059,6 +1114,14 @@ void Defaults() {
     g_ambient_occlusion = 0;
     g_ray_tracing = 0;
     g_rt_lighting = 100;
+    g_crt_signal = 4;
+    g_crt = false;
+    g_crt_bloom = 30;
+    g_crt_curvature = 30;
+    g_crt_mask = 50;
+    g_crt_halation = 20;
+    g_crt_brightness = 100;
+    g_bfi = false;
     g_volume = g_music_volume = g_effects_volume = 100;
     g_rt_quality = 3;
     g_translation_dub = true;  // the translation itself kept, a language as the game's
@@ -1473,6 +1536,14 @@ void MenuToRenderer() {
     gpu::g_ray_tracing.store(g_ray_tracing & (gpu::kRtAmbientOcclusion | gpu::kRtLighting), std::memory_order_relaxed);
     gpu::g_rt_lighting_strength.store(float(std::min<uint32_t>(g_rt_lighting, 200)) / 100.0f, std::memory_order_relaxed);
     gpu::g_rt_quality.store(std::min<uint32_t>(g_rt_quality, 3), std::memory_order_relaxed);
+    gpu::g_crt_signal.store(std::min<uint32_t>(g_crt_signal, 4), std::memory_order_relaxed);
+    gpu::g_crt.store(g_crt, std::memory_order_relaxed);
+    gpu::g_crt_bloom.store(std::min<uint32_t>(g_crt_bloom, 100), std::memory_order_relaxed);
+    gpu::g_crt_curvature.store(std::min<uint32_t>(g_crt_curvature, 100), std::memory_order_relaxed);
+    gpu::g_crt_mask.store(std::min<uint32_t>(g_crt_mask, 100), std::memory_order_relaxed);
+    gpu::g_crt_halation.store(std::min<uint32_t>(g_crt_halation, 100), std::memory_order_relaxed);
+    gpu::g_crt_brightness.store(std::clamp<uint32_t>(g_crt_brightness, 50, 150), std::memory_order_relaxed);
+    gpu::g_bfi.store(g_bfi, std::memory_order_relaxed);
     // and the SDK's mixer
     audio::g_volume.store(float(std::min<uint32_t>(g_volume, 200)) / 100.0f, std::memory_order_relaxed);
     audio::g_stream_volume.store(float(std::min<uint32_t>(g_music_volume, 200)) / 100.0f, std::memory_order_relaxed);

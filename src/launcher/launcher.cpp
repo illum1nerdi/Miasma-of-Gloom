@@ -2284,6 +2284,12 @@ struct Settings {
     uint32_t ambient_occlusion = 0;     // 0 off, 1 low, 2 high
     uint32_t ray_tracing = 0;           // 0 off, 1 ambient occlusion, 5 lighting (menu.cpp); reflections are not offered
     uint32_t rt_lighting = 100;         // percent, how strongly its lighting shows (menu.cpp)
+    // the CRT look (menu.cpp, the SDK's gpu::g_crt): the signal's quality (0 RF, 1 RCA, 2 S-Video, 3 component, 4 RGB),
+    // which shows without the CRT too; the CRT on, and its parameters in percent
+    uint32_t crt_signal = 4;
+    bool crt = false;
+    uint32_t crt_bloom = 30, crt_curvature = 30, crt_mask = 50, crt_halation = 20, crt_brightness = 100;
+    bool bfi = false;                   // black frame insertion (menu.cpp, the SDK's gpu::g_bfi)
     uint32_t volume = 100;              // percent of the game's own mix: all of it, its music, its sound effects
     uint32_t music_volume = 100;        // (menu.cpp, the SDK's mixer)
     uint32_t effects_volume = 100;
@@ -2377,6 +2383,14 @@ struct Settings {
         uint32_t rt = rest["ray_tracing"].value_or(ray_tracing);
         ray_tracing = (rt & 6) ? 5u : (rt & 1);  // an older build's lighting and reflections (7): lighting
         rt_lighting = std::min(rest["ray_tracing_lighting"].value_or(rt_lighting), 200u);
+        crt_signal = std::min(rest["crt_signal"].value_or(crt_signal), 4u);
+        crt = rest["crt_shader"].value_or(crt);
+        crt_bloom = std::min(rest["crt_bloom"].value_or(crt_bloom), 100u);
+        crt_curvature = std::min(rest["crt_curvature"].value_or(crt_curvature), 100u);
+        crt_mask = std::min(rest["crt_shadow_mask"].value_or(crt_mask), 100u);
+        crt_halation = std::min(rest["crt_halation"].value_or(crt_halation), 100u);
+        crt_brightness = std::clamp(rest["crt_brightness"].value_or(crt_brightness), 50u, 150u);
+        bfi = rest["black_frame_insertion"].value_or(bfi);
         volume = std::min(rest["volume"].value_or(volume), 200u);
         music_volume = std::min(rest["music_volume"].value_or(music_volume), 200u);
         effects_volume = std::min(rest["effects_volume"].value_or(effects_volume), 200u);
@@ -2460,6 +2474,14 @@ struct Settings {
         rest.insert_or_assign("ambient_occlusion", int64_t(ambient_occlusion));
         rest.insert_or_assign("ray_tracing", int64_t(ray_tracing));
         rest.insert_or_assign("ray_tracing_lighting", int64_t(rt_lighting));
+        rest.insert_or_assign("crt_signal", int64_t(crt_signal));
+        rest.insert_or_assign("crt_shader", crt);
+        rest.insert_or_assign("crt_bloom", int64_t(crt_bloom));
+        rest.insert_or_assign("crt_curvature", int64_t(crt_curvature));
+        rest.insert_or_assign("crt_shadow_mask", int64_t(crt_mask));
+        rest.insert_or_assign("crt_halation", int64_t(crt_halation));
+        rest.insert_or_assign("crt_brightness", int64_t(crt_brightness));
+        rest.insert_or_assign("black_frame_insertion", bfi);
         rest.insert_or_assign("volume", int64_t(volume));
         rest.insert_or_assign("music_volume", int64_t(music_volume));
         rest.insert_or_assign("effects_volume", int64_t(effects_volume));
@@ -3850,6 +3872,9 @@ private:
                std::to_string(s.hdr) + std::to_string(s.hdr_peak_nits) + "|" + std::to_string(s.hdr_scene_nits) + "|" +
                std::to_string(s.frame_generation) + "|" + std::to_string(s.menu_spread) + std::to_string(s.antialiasing) +
                std::to_string(s.upscaling) + std::to_string(s.ambient_occlusion) + std::to_string(s.surface_depth) + std::to_string(s.ray_tracing) + "|" + std::to_string(s.rt_lighting) + std::to_string(s.rt_quality) + "|" +
+               std::to_string(s.crt_signal) + std::to_string(s.crt) + "," + std::to_string(s.crt_bloom) + "," +
+               std::to_string(s.crt_curvature) + "," + std::to_string(s.crt_mask) + "," +
+               std::to_string(s.crt_halation) + "," + std::to_string(s.crt_brightness) + std::to_string(s.bfi) + "|" +
                std::to_string(s.sharpening) + "|" + std::to_string(s.hd_movies) + std::to_string(s.movie_view) + "|" +
                std::to_string(s.update_check) + "|" + std::to_string(s.volume) + "," + std::to_string(s.music_volume) +
                "," + std::to_string(s.effects_volume) + "|" + std::to_string(s.mouse_camera) + "," +
@@ -4618,6 +4643,52 @@ private:
                                           "100% is sharper and far slower; for speed, upscaling is the better way."));
         Segmented<uint32_t>("scale", settings_.render_percent, {50, 75, 100, 150, 200}, {"50%", "75%", "100%", "150%", "200%"});
         EndSetting();
+        EndCard();
+
+        Section(T("SHADERS"));
+        BeginCard("shaders");
+        BeginSetting(T("CRT shader"), T("The picture as a CRT television of the game's day showed it: curved glass, "
+                                        "scanlines and glowing phosphors, over the HUD too."),
+                     true);
+        ToggleRight("crt", settings_.crt);
+        EndSetting();
+        BeginWideSetting(T("Signal quality"), T("The cable to the television. RF, through the aerial input, is the "
+                                                "softest, with noise and a faint ghost; RCA (composite) bleeds its "
+                                                "colours; S-Video keeps edges sharp with softer colour; component and "
+                                                "RGB are as clean as the game drew it. Shows with the CRT shader off "
+                                                "too."));
+        Segmented<uint32_t>("signal", settings_.crt_signal, {0, 1, 2, 3, 4},
+                            {"RF", "RCA", "S-Video", T("Component"), "RGB"});
+        EndSetting();
+        BeginSetting(T("Black frame insertion"), T("A black frame between the game's frames, so motion looks as sharp "
+                                                   "as on a CRT, with some flicker and a darker picture. 120 Hz is "
+                                                   "recommended; it runs on any multiple of 60 from 120 Hz, with "
+                                                   "V-Sync on."));
+        ToggleRight("bfi", settings_.bfi);
+        ControlNote(kMuted, T("120 Hz recommended"));
+        EndSetting();
+        // the CRT's own, shown while it is on (as HDR's brightness levels)
+        if (settings_.crt) {
+            auto pct = [](uint32_t v) { return v ? std::to_string(v) + "%" : std::string(T("Off")); };
+            BeginSetting(T("Bloom"), T("Bright parts of the picture spill a soft glow onto the lines around them."));
+            Slider("crtbloom", settings_.crt_bloom, 0, 100, pct(settings_.crt_bloom));
+            EndSetting();
+            BeginSetting(T("Curvature"), T("How far the glass bows out, its corners rounded. Off is a flat screen."));
+            Slider("crtcurve", settings_.crt_curvature, 0, 100, pct(settings_.crt_curvature));
+            EndSetting();
+            BeginSetting(T("Shadow mask"), T("The phosphors' red, green and blue stripes over the picture. Stronger looks "
+                                             "more like the tube up close; Brightness makes up for the light it takes."));
+            Slider("crtmask", settings_.crt_mask, 0, 100, pct(settings_.crt_mask));
+            EndSetting();
+            BeginSetting(T("Halation"), T("A wide, warm haze around bright light, as light scattered in the tube's "
+                                          "glass."));
+            Slider("crthalo", settings_.crt_halation, 0, 100, pct(settings_.crt_halation));
+            EndSetting();
+            BeginSetting(T("Brightness"), T("Makes up for what the scanlines and the shadow mask darken: 100% is about "
+                                            "as bright as the game without the shader. Raise it for a brighter room."));
+            Slider("crtbright", settings_.crt_brightness, 50, 150, std::to_string(settings_.crt_brightness) + "%");
+            EndSetting();
+        }
         EndCard();
 
 #ifdef _WIN32  // Linux has none: AMD's and NVIDIA's libraries are Windows ones
