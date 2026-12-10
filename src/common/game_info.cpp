@@ -123,6 +123,10 @@ void SettingsSave(void* table) {
 
 }  // namespace
 
+#if defined(__ANDROID__)
+bool AndroidLauncher();  // launcher/launcher.cpp, in the app on Android
+#endif
+
 // what the runtime asks of the game; strings must be set, hooks may stay null
 const app::GameInfo app::kGame = {
     .title = L"Castlevania: Curse of Darkness",  // window and splash
@@ -195,4 +199,7 @@ const app::GameInfo app::kGame = {
     .rumble = KeyboardRumble,             // changes a rumble before it is set: CV_RUMBLE_TRACE
     .language = Language,                 // the console's language the game reads
     .icon = GameIcon,                     // the windows' icon without the exe's own (a release): the crest (icon.cpp)
+#if defined(__ANDROID__)
+    .launcher = AndroidLauncher,          // Android: the launcher before the game, each start (launcher/launcher.cpp)
+#endif
 };

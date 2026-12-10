@@ -66,7 +66,11 @@ extern char** environ;
 #include <backends/imgui_impl_win32.h>
 #else
 #include <backends/imgui_impl_opengl3.h>
+#if defined(__ANDROID__)
+#include <GLES3/gl3.h>
+#else
 #include <backends/imgui_impl_opengl3_loader.h>
+#endif
 #endif
 #include <toml++/toml.hpp>
 
@@ -105,6 +109,14 @@ using words::T;
 #define CV_WIN_LINUX(win, linux_text) win
 #else
 #define CV_WIN_LINUX(win, linux_text) linux_text
+#endif
+
+// Android: the launcher is in the app, before the game (AndroidLauncher), on a phone's or handheld's whole screen
+#if defined(__ANDROID__)
+constexpr bool kAndroid = true;
+bool g_play = false;  // Play pressed
+#else
+constexpr bool kAndroid = false;
 #endif
 
 constexpr char kSettings[] = "castlevania.toml";
@@ -278,6 +290,10 @@ fs::path ExeDir() {
     wchar_t p[MAX_PATH];
     GetModuleFileNameW(nullptr, p, MAX_PATH);
     return fs::path(p).parent_path();
+#elif defined(__ANDROID__)
+    // Android: the app's folder on shared storage, as the game's (the SDK's linux/main.cpp)
+    const char* dir = SDL_GetAndroidExternalStoragePath();
+    return dir ? fs::path(dir) : fs::path(SDL_GetAndroidInternalStoragePath());
 #else
     std::error_code ec;
     return fs::read_symlink("/proc/self/exe", ec).parent_path();
@@ -771,7 +787,12 @@ Copy Check(const std::vector<uint8_t>& xbe) {
     return {Release::Other};
 }
 
+#if defined(__ANDROID__)
+// Android: the game is the app itself, which the launcher is in
+fs::path ReleaseExe(int) { return ExeDir(); }
+#else
 fs::path ReleaseExe(int which) { return ExeDir() / app::ExeFile(kReleases[which].exe); }
+#endif
 
 // what the game will find
 // the textures folder the game looks for, found the same way as assets
@@ -890,6 +911,38 @@ struct Import {
                                   HANDLE, HANDLE, LPVOID self) {
         static_cast<Import*>(self)->progress = total.QuadPart ? float(double(done.QuadPart) / double(total.QuadPart)) : 0;
         return PROGRESS_CONTINUE;
+    }
+#elif defined(__ANDROID__)
+    // Android: the file dialog's answer is a content:// address, which SDL reads; a copy in 4 MB pieces, its progress
+    // as it goes; false with the error
+    bool Copy(const fs::path& from, const fs::path& to, std::string& error) {
+        std::error_code ec;
+        if (fs::exists(to, ec)) {
+            error = "exists";
+            return false;
+        }
+        SDL_IOStream* in = SDL_IOFromFile(from.c_str(), "rb");
+        if (!in) {
+            error = SDL_GetError();
+            return false;
+        }
+        Sint64 total = SDL_GetIOSize(in);
+        uint64_t done = 0;
+        std::ofstream out(to, std::ios::binary);
+        std::vector<char> buf(4 << 20);
+        for (size_t n; out && (n = SDL_ReadIO(in, buf.data(), buf.size())) > 0;) {
+            out.write(buf.data(), std::streamsize(n));
+            done += n;
+            progress = total > 0 ? float(double(done) / double(total)) : 0;
+        }
+        SDL_CloseIO(in);
+        if (!out || (total > 0 && done != uint64_t(total))) {
+            error = out ? "read" : std::strerror(errno);
+            out.close();
+            fs::remove(to, ec);
+            return false;
+        }
+        return true;
     }
 #else
     // Linux: a copy in 4 MB pieces, its progress as it goes; false with the error
@@ -2854,6 +2907,32 @@ void Veil(ImDrawList* dl, ImVec2 a, ImVec2 b) {
     if (g_off) dl->AddRectFilled(a - ImVec2(S(1), S(1)), b + ImVec2(S(1), S(1)), Rgb(2, 9, 38, 175));
 }
 
+// ImGui's invisible button, with the frame a controller's or the keyboard's focus is shown by: ImGui draws it only for
+// its own widgets, and every control here draws itself
+// the page's window, and the first control on it this frame that takes the focus, for CrossNav
+ImGuiWindow* g_nav_page = nullptr;
+ImGuiWindow* g_nav_first_window = nullptr;
+ImGuiID g_nav_first = 0;
+ImGuiID g_nav_pending = 0;  // the control CrossNav moves the focus to, as it is drawn next
+
+bool NavButton(const char* id, ImVec2 size, ImGuiButtonFlags flags = 0) {
+    bool pressed = ImGui::InvisibleButton(id, size, flags);
+    ImGui::RenderNavHighlight(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::GetItemID());
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    if (!g_nav_first && g_nav_page && window->RootWindowForNav == g_nav_page &&
+        !(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled)) {
+        g_nav_first = ImGui::GetItemID();
+        g_nav_first_window = window;
+    }
+    if (g_nav_pending && ImGui::GetItemID() == g_nav_pending) {
+        g_nav_pending = 0;
+        ImGui::FocusWindow(window);
+        ImGui::SetFocusID(ImGui::GetItemID(), window);
+        ImGui::NavRestoreHighlightAfterMove();
+    }
+    return pressed;
+}
+
 // an on/off switch; true when flipped
 // CV_LAUNCHER_STATE=<file>, for tests (tools/cvtest/launcher_test.py): where the controls are, a switch, list or
 // slider by its id (a list's choices and a row of choices by their index after it: "mode.2"), a button by its words,
@@ -2889,7 +2968,7 @@ void TestScroll() {
 bool Toggle(const char* id, bool& v) {
     ImVec2 size{S(46), S(22)};
     ImVec2 a = ImGui::GetCursorScreenPos();
-    bool pressed = ImGui::InvisibleButton(id, size);
+    bool pressed = NavButton(id, size);
     g_marks.Mark(id);
     if (pressed) v = !v;
     float t = Ease(ImGui::GetItemID(), v);
@@ -2924,7 +3003,7 @@ bool Segmented(const char* id, T& value, const std::vector<T>& values, const std
         ImVec2 p{a.x + w * float(i), a.y};
         ImGui::SetCursorScreenPos(p);
         ImGui::PushID(int(i));
-        if (ImGui::InvisibleButton("seg", {w, h}) && !(values[i] == value)) {
+        if (NavButton("seg", {w, h}) && !(values[i] == value)) {
             value = values[i];
             changed = true;
         }
@@ -2963,7 +3042,7 @@ bool Slider(const char* id, uint32_t& value, uint32_t lo, uint32_t hi, const std
     ImGui::PushID(id);
     float avail = ImGui::GetContentRegionAvail().x, h = S(32);
     ImVec2 a = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton("track", {avail, h});
+    NavButton("track", {avail, h});
     g_marks.Mark(id);
     bool hover = ImGui::IsItemHovered(), changed = false;
     uint32_t v = std::clamp(value, lo, hi);
@@ -2972,8 +3051,13 @@ bool Slider(const char* id, uint32_t& value, uint32_t lo, uint32_t hi, const std
         v = lo + uint32_t(std::lround(t * float(hi - lo)));
     }
     if (ImGui::IsItemFocused()) {
-        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) && v > lo) v--;
-        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) && v < hi) v++;
+        // the keyboard's arrows a step; a controller's d-pad or left stick a fiftieth of the way, else its range takes
+        // a long hold
+        uint32_t pad = std::max(1u, (hi - lo) / 50);
+        auto pressed = [](ImGuiKey k) { return ImGui::IsKeyPressed(k); };
+        uint32_t down = pressed(ImGuiKey_LeftArrow) ? 1 : pressed(ImGuiKey_GamepadDpadLeft) || pressed(ImGuiKey_GamepadLStickLeft) ? pad : 0;
+        uint32_t up = pressed(ImGuiKey_RightArrow) ? 1 : pressed(ImGuiKey_GamepadDpadRight) || pressed(ImGuiKey_GamepadLStickRight) ? pad : 0;
+        v = down ? v - std::min(down, v - lo) : std::min(hi, v + up);
     }
     if (v != value) {
         value = v;
@@ -3022,7 +3106,7 @@ bool Button(const char* label, ImVec2 size, Kind kind = Kind::Secondary, ImFont*
     if (size.x == 0) size.x = ts.x + S(40) + size.y * 0.6f;
     if (size.x < 0) size.x = ImGui::GetContentRegionAvail().x;
     ImVec2 a = ImGui::GetCursorScreenPos();
-    bool pressed = ImGui::InvisibleButton(label, size);
+    bool pressed = NavButton(label, size);
     g_marks.Mark(label);
     bool disabled = ImGui::GetItemFlags() & ImGuiItemFlags_Disabled;
     float hv = Ease(ImGui::GetItemID(), ImGui::IsItemHovered() && !disabled, 14);
@@ -3069,7 +3153,7 @@ bool Button(const char* label, ImVec2 size, Kind kind = Kind::Secondary, ImFont*
 void BeginCard(const char* id, float pad_y = 0) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, 0);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {S(22), pad_y ? pad_y : S(18)});
-    ImGui::BeginChild(id, {0, 0}, ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+    ImGui::BeginChild(id, {0, 0}, ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
 }
 void EndCard() {
     ImGui::EndChild();
@@ -3158,7 +3242,7 @@ void Label(const char* s) {
 bool NavItem(const char* label, bool selected) {
     ImVec2 size{ImGui::GetContentRegionAvail().x, S(38)};
     ImVec2 a = ImGui::GetCursorScreenPos();
-    bool pressed = ImGui::InvisibleButton(label, size);
+    bool pressed = NavButton(label, size);
     float hv = Ease(ImGui::GetItemID(), ImGui::IsItemHovered(), 14);
     float on = Ease(ImGui::GetItemID() + 1, selected, 14);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -3311,7 +3395,8 @@ void Fonts() {
             for (fs::path dir : {ExeDir() / "fonts", fs::path("/usr/share/fonts/opentype/urw-base35"),
                                  fs::path("/usr/share/fonts/urw-base35"),
                                  fs::path("/usr/share/fonts/truetype/dejavu"), fs::path("/usr/share/fonts/TTF"),
-                                 fs::path("/usr/share/fonts/dejavu-serif-fonts"), fs::path("/usr/share/fonts/truetype/noto")})
+                                 fs::path("/usr/share/fonts/dejavu-serif-fonts"), fs::path("/usr/share/fonts/truetype/noto"),
+                                 fs::path("/system/fonts")})  // Android's, with Noto Serif
                 if (fs::exists(dir / n, ec)) return (dir / n).string();
         }
         return {};
@@ -3321,15 +3406,28 @@ void Fonts() {
     std::string italic = path({"P052-BoldItalic.otf", "DejaVuSerif-BoldItalic.ttf", "NotoSerif-BoldItalic.ttf"});
     std::string icons = path({"MaterialIcons-Regular.ttf"});
 #endif
+#if defined(__ANDROID__)
+    // Android: Material Icons from the APK's assets (android/CMakeLists.txt), kept for the font atlas
+    static size_t icon_size = 0;
+    static void* icon_data = SDL_LoadFile("fonts/MaterialIcons-Regular.ttf", &icon_size);
+#else
+    void* icon_data = nullptr;
+    size_t icon_size = 0;
+#endif
     // the title's fonts write only its own words, in Latin letters: the rest every language's
     auto load = [&](const std::string& file, float size, bool with_icons, const ImWchar* ranges = kTextRanges) -> ImFont* {
         if (file.empty()) return io.Fonts->AddFontDefault();
         ImFont* f = io.Fonts->AddFontFromFileTTF(file.c_str(), size * g_scale, nullptr, ranges);
-        if (with_icons && !icons.empty()) {
+        if (with_icons && (!icons.empty() || icon_data)) {
             ImFontConfig cfg;
             cfg.MergeMode = true;
             cfg.GlyphOffset = {0, S(2)};
-            io.Fonts->AddFontFromFileTTF(icons.c_str(), size * g_scale, &cfg, kIconRanges);
+            if (!icons.empty()) {
+                io.Fonts->AddFontFromFileTTF(icons.c_str(), size * g_scale, &cfg, kIconRanges);
+            } else {
+                cfg.FontDataOwnedByAtlas = false;
+                io.Fonts->AddFontFromMemoryTTF(icon_data, int(icon_size), size * g_scale, &cfg, kIconRanges);
+            }
         }
         return f;
     };
@@ -3760,7 +3858,7 @@ public:
         LoadArt();
         // CV_NO_UPDATE_CHECK: tests that open the launcher again and again leave GitHub alone (its API answers 60
         // requests an hour from an address without an account)
-        updater_.Check(settings_.update_check && !std::getenv("CV_NO_UPDATE_CHECK"));
+        updater_.Check(!kAndroid && settings_.update_check && !std::getenv("CV_NO_UPDATE_CHECK"));
         // CV_UPDATE_SHOW=<release>[,failed]: the update card as with that release on offer, or as after its update
         // failed, for a test of the row's words and buttons in each language (launcher_test.py); nothing was asked of
         // GitHub (CV_NO_UPDATE_CHECK with it) and no package is named
@@ -3803,6 +3901,12 @@ public:
             LoadArt();
             if (!import_.result.empty()) Note(import_.result);
         }
+        // a controller's shoulder buttons: the page before and after, as a console's menus turn theirs (not while a list
+        // is open, or a key is waited for)
+        if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) && !g_key_waiting) {
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) page_ = (page_ + kPageCount - 1) % kPageCount;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) page_ = (page_ + 1) % kPageCount;
+        }
         ImGuiIO& io = ImGui::GetIO();
         ImDrawList* bg = ImGui::GetBackgroundDrawList();
         Backdrop(bg, io.DisplaySize, S(232));
@@ -3820,6 +3924,8 @@ public:
         if (page_ != page_scrolled_) ImGui::SetNextWindowScroll({0, 0});
         page_scrolled_ = page_;
         ImGui::BeginChild("page", {0, 0}, ImGuiChildFlags_AlwaysUseWindowPadding);
+        g_nav_page = ImGui::GetCurrentWindow();
+        g_nav_first = 0;
         TestScroll();
         ImGui::PushFont(g_body);
         switch (page_) {
@@ -3837,6 +3943,7 @@ public:
         ImGui::PopStyleVar();
         ImGui::End();
         KeyNavigation();
+        CrossNav();
         AutoSave();
         g_marks.Write(page_);
         // the update is in place: the new launcher takes over and this one closes
@@ -3932,6 +4039,7 @@ private:
         dl->AddRectFilled(a + ImVec2(w - S(4), 0), a + ImVec2(w - S(3), h), kLineLo);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {S(14), S(20)});
         ImGui::BeginChild("side", {w, h}, ImGuiChildFlags_AlwaysUseWindowPadding);
+        side_window_ = ImGui::GetCurrentWindow();
         // the crest of the icon and the name in the logo's gold
         dl = ImGui::GetWindowDrawList();
         ImVec2 p = ImGui::GetCursorScreenPos() + ImVec2(S(2), 0);
@@ -3954,6 +4062,7 @@ private:
             }
             if (i == kFiles) ImGui::Dummy({0, S(6)});
             if (NavItem(T(kPages[i]), page_ == i)) page_ = i;
+            side_ids_[i] = ImGui::GetItemID();
             g_marks.Mark("page." + std::to_string(i));
         }
 
@@ -4003,7 +4112,8 @@ private:
         }
         ImGui::PushFont(font);
         float side = ImGui::GetFrameHeight();
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - side - S(6));
+        // Android: the whole width, the launcher always fills the screen
+        ImGui::SetNextItemWidth(kAndroid ? -FLT_MIN : ImGui::GetContentRegionAvail().x - side - S(6));
         bool open = ImGui::BeginCombo("##language", preview.c_str());
         g_marks.Mark("language");
         if (open) {
@@ -4016,12 +4126,14 @@ private:
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("Language"));
         // beside it, full screen and back (also F11 or Alt+Enter)
-        ImGui::SameLine(0, S(6));
-        ImGui::PushID("fullscreen");
-        if (Button(Icon(g_full ? kIconWindow : kIconFullScreen).c_str(), {side, side}, Kind::Ghost, g_body))
-            g_toggle_full = true;
-        ImGui::PopID();
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", g_full ? T("Leave full screen (F11)") : T("Full screen (F11)"));
+        if (!kAndroid) {
+            ImGui::SameLine(0, S(6));
+            ImGui::PushID("fullscreen");
+            if (Button(Icon(g_full ? kIconWindow : kIconFullScreen).c_str(), {side, side}, Kind::Ghost, g_body))
+                g_toggle_full = true;
+            ImGui::PopID();
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", g_full ? T("Leave full screen (F11)") : T("Full screen (F11)"));
+        }
         ImGui::PopFont();
     }
 
@@ -4052,6 +4164,7 @@ private:
     // 1.14.0 the buttons were drawn over such a line (the user's "Atualização disponível: 1.13.0, 2026-11-16 (você tem
     // 1.14.0)")
     void UpdateCard() {
+        if (kAndroid) return;  // Android: the app is updated as an APK, not by the launcher
         using State = Updater::State;
         State st = updater_.state;
         BeginCard("update", S(12));
@@ -4236,7 +4349,7 @@ private:
         if (files_.pictures) {
             ImGui::SetCursorPos({ImGui::GetContentRegionMax().x - S(46), y + (row - S(22)) * 0.5f});
             Toggle("homepack", settings_.texture_pack);
-        } else {
+        } else if (!kAndroid) {
             ImGui::SetCursorPos({ImGui::GetContentRegionMax().x - bw, y});
             if (Button(open, {bw, row}, Kind::Secondary)) OpenTextures();
             g_marks.Mark("pack.open");
@@ -4273,7 +4386,7 @@ private:
             if (i % 2) ImGui::SameLine(0, gap);
             ImVec2 p = ImGui::GetCursorScreenPos();
             ImGui::PushID(i);
-            if (ImGui::InvisibleButton("tile", {tw, th})) page_ = tiles[i].page;
+            if (NavButton("tile", {tw, th})) page_ = tiles[i].page;
             float hv = Ease(ImGui::GetItemID(), ImGui::IsItemHovered(), 14);
             ImGui::PopID();
             Box(dl, p, p + ImVec2(tw, th), Mix(kCard, kCardHi, hv), kCardLo, Mix(kLine, kLineHi, hv));
@@ -4399,6 +4512,7 @@ private:
         PageTitle(T("Display"), T("How the game window fills your screen, and the picture's shape on it."));
         Section(T("SCREEN"));
         BeginCard("display");
+#if !defined(__ANDROID__)  // Android: the game fills the screen, at its own size
         BeginSetting(T("Display mode"), T("Borderless fills the monitor without changing its mode and switches away instantly."), true);
         Segmented<std::string>("mode", settings_.display_mode, {"fullscreen", "borderless", "windowed"},
                                {T("Fullscreen"), T("Borderless"), T("Windowed")});
@@ -4419,7 +4533,9 @@ private:
             }
         }
         EndSetting();
-        BeginSetting("V-Sync", T("Off can tear and lowers input latency a little. The game runs at 60 FPS either way."));
+#endif
+        BeginSetting("V-Sync", T("Off can tear and lowers input latency a little. The game runs at 60 FPS either way."),
+                     kAndroid);
         ToggleRight("vsync", settings_.vsync);
         EndSetting();
         EndCard();
@@ -4455,6 +4571,7 @@ private:
         EndSetting();
         EndCard();
 
+#if !defined(__ANDROID__)  // Android: no HDR output
         Section("HDR");
         BeginCard("hdr");
 #ifdef _WIN32
@@ -4500,6 +4617,7 @@ private:
             EndSetting();
         }
         EndCard();
+#endif
     }
 
     void GraphicsPage() {
@@ -4603,6 +4721,7 @@ private:
                      true);
         Segmented<uint32_t>("ao", settings_.ambient_occlusion, {0, 1, 2}, {T("Off"), T("Low"), T("High")});
         EndSetting();
+#if !defined(__ANDROID__)  // Android: no ray tracing (the SDK's Linux build has none)
         {
             bool rays = TracesRays(settings_.gpu);
             BeginOff(!aa || !rays);
@@ -4635,6 +4754,7 @@ private:
             // is the path traced lighting, and a handheld sets the key to 0 by hand; the launcher keeps what it read,
             // an older release's set to 3 once, settings_version.h)
         }
+#endif
         BeginSetting(T("Anisotropic filtering"), T("Keeps floors and walls sharp where they are seen at an angle. It costs "
                                                    "little."));
         Segmented<uint32_t>("aniso", settings_.aniso, {0, 2, 4, 8, 16}, {T("Off"), "2x", "4x", "8x", "16x"});
@@ -4702,6 +4822,7 @@ private:
         EndCard();
 #endif
 
+#if !defined(__ANDROID__)  // Android: the phone's one
         Section(T("GRAPHICS CARD"));
         BeginCard("gpu");
         BeginSetting(T("Graphics card"), T("The one the game draws with, from its next start. Automatic takes the fastest: on "
@@ -4723,6 +4844,7 @@ private:
         EndSetting();
         GpuStatus();
         EndCard();
+#endif
     }
 
     void ViewPage() {
@@ -4798,6 +4920,7 @@ private:
 
         Section(T("MOVIES"));
         BeginCard("movies");
+#if !defined(__ANDROID__)  // Android: no HD movies yet (no FFmpeg there)
         BeginSetting(T("HD movies"), T("The story's movies from an HD movie pack in the movies folder. Off plays the "
                                        "game's own."),
                      true);
@@ -4805,6 +4928,7 @@ private:
         ControlNote(files_.movies ? kMuted : kAmber,
                     files_.movies ? T("Movie pack found in the movies folder.") : T("No movie pack in the movies folder."));
         EndSetting();
+#endif
         BeginSetting(T("Movie size"), T("Fit: the picture as large as the screen shows it whole, without the black bars. "
                                         "Fill: the whole screen, a little of the picture's top and bottom cut off. "
                                         "Original: the game's own 4:3 frame."));
@@ -4826,8 +4950,11 @@ private:
         if (files_.pictures) Status(kIconCheck, kGreen, F("{} in the textures folder", {words::Pictures(files_.pictures)}));
         else Status(kIconWarn, kMuted, T("No pack in the textures folder"));
         ImGui::Dummy({0, S(4)});
-        if (Button(T("Open textures folder"), {0, 0}, Kind::Secondary)) OpenTextures();
-        ImGui::SameLine();
+        // Android: no file manager to open it in (the phone's own shows the app's folder)
+        if (!kAndroid) {
+            if (Button(T("Open textures folder"), {0, 0}, Kind::Secondary)) OpenTextures();
+            ImGui::SameLine();
+        }
         if (Button(T("Check again"), {0, 0}, Kind::Secondary)) rescan_ = true;
         EndCard();
 
@@ -4944,6 +5071,7 @@ private:
         for (uint32_t k : keys) names.push_back(KeyName(k));
         Combo<uint32_t>("##key", settings_.menu_key, keys, names);
         EndSetting();
+#if !defined(__ANDROID__)  // Android: the game takes the launcher's place in the app, which has its own icon
         BeginSetting(T("Keep launcher open"), T("Leave this window open while the game runs."));
         ToggleRight("keep", settings_.keep_open);
         EndSetting();
@@ -4965,6 +5093,7 @@ private:
             else if (shortcut_ == 2) ControlNote(kRed, T("The shortcut could not be created"));
         }
         EndSetting();
+#endif
 #ifdef _WIN32
         BeginSetting(T("Check for updates on start"),
                      T("Looks up the newest release on GitHub each time the launcher opens and offers it on the Home page. An update replaces only the program files: saves, settings and textures are never touched."));
@@ -5091,7 +5220,7 @@ private:
         std::string id = std::string("key.") + cv::kKeyInputs[in].name + "." + std::to_string(which);
         std::string text = waiting ? T("Press a key") : vk ? KeyName(vk) : "-";
         // on its press, not its release: the next press on it is a mouse button's to take
-        bool clicked = ImGui::InvisibleButton(id.c_str(), size, ImGuiButtonFlags_PressedOnClick) && !took;
+        bool clicked = NavButton(id.c_str(), size, ImGuiButtonFlags_PressedOnClick) && !took;
         g_marks.Mark(id);
         bool hover = ImGui::IsItemHovered();
         float t = Ease(ImGui::GetItemID(), waiting, 16);
@@ -5152,6 +5281,46 @@ private:
         key_held_ = vk;
     }
 
+    // Between the sidebar and the page with a controller's d-pad or left stick, or the keyboard's arrows: right from the
+    // sidebar to the page's first control; left from the page where nothing on it is further left, or its back button
+    // (B, Escape), to the page's own entry in the sidebar. ImGui moves only within one of them, as each is a window
+    void CrossNav() {
+        ImGuiContext& g = *ImGui::GetCurrentContext();
+        if (g_key_waiting || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) return;
+        auto any = [](std::initializer_list<ImGuiKey> keys) {
+            for (ImGuiKey k : keys)
+                if (ImGui::IsKeyPressed(k)) return true;
+            return false;
+        };
+        bool right = any({ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight});
+        bool left = any({ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft});
+        bool back = any({ImGuiKey_GamepadFaceRight, ImGuiKey_Escape});
+        bool moved = right || left || any({ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_GamepadDpadUp,
+                                           ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickUp,
+                                           ImGuiKey_GamepadLStickDown, ImGuiKey_GamepadFaceDown});
+        if (!g.NavWindow || g.NavWindow == g.NavWindow->RootWindow) {
+            // nothing of the launcher's in focus (its start, a click on its background, or the back button has left the
+            // page's or the sidebar's window for the launcher's own): the sidebar's entry for the page
+            if (moved || back) g_nav_pending = side_ids_[page_];
+            return;
+        }
+        bool in_side = g.NavWindow == side_window_;
+        bool in_page = g_nav_page && (g.NavWindow == g_nav_page || g.NavWindow->RootWindowForNav == g_nav_page ||
+                                      g.NavWindow->ParentWindow == g_nav_page);
+        if (in_side && right) {
+            g_nav_pending = g_nav_first;
+            left_frames_ = 0;
+        } else if (in_page && back) {
+            g_nav_pending = side_ids_[page_];
+            left_frames_ = 0;
+        } else if (in_page && left) {
+            left_from_ = g.NavId;  // nothing further left on the page when the focus has not moved two frames on
+            left_frames_ = 2;
+        } else if (left_frames_ && --left_frames_ == 0 && in_page && g.NavId == left_from_) {
+            g_nav_pending = side_ids_[page_];
+        }
+    }
+
     // the keyboard is the page's to move through and press with, but while a key is waited for and while the one
     // just taken is still held (Space and Enter would press the keycap again, the arrows move off it)
     void KeyNavigation() {
@@ -5190,14 +5359,14 @@ private:
         } else {
             if (Button(T("Add disc image"), {0, 0}, Kind::Primary)) AddImage();
             ImGui::SameLine();
-            if (Button(T("Open folder"), {0, 0}, Kind::Secondary)) {
+            if (!kAndroid && Button(T("Open folder"), {0, 0}, Kind::Secondary)) {
                 fs::path a = files_.assets.empty() ? ExeDir() / "assets" : files_.assets;
                 std::error_code ec;
                 fs::create_directories(a, ec);
                 Open(a);
                 rescan_ = true;
             }
-            ImGui::SameLine();
+            if (!kAndroid) ImGui::SameLine();
             if (Button(T("Check again"), {0, 0}, Kind::Secondary)) rescan_ = true;
         }
         EndCard();
@@ -5206,15 +5375,19 @@ private:
         Wrapped(g_small, kMuted, T(CV_WIN_LINUX("Saves are kept beside the game in hdd\\E\\UDATA\\4b4e002d.",
                                                 "Saves are kept beside the game in hdd/E/UDATA/4b4e002d.")));
         ImGui::Dummy({0, S(4)});
-        if (Button(T("Open saves"), {0, 0}, Kind::Secondary)) {
+        if (kAndroid) {
+            Wrapped(g_small, kMuted, Utf8(ExeDir().wstring()).c_str());  // the app's folder, for a file manager
+        } else if (Button(T("Open saves"), {0, 0}, Kind::Secondary)) {
             fs::path s = ExeDir() / kSaves;
             std::error_code ec;
             Open(fs::exists(s, ec) ? s : ExeDir());
         }
-        ImGui::SameLine();
-        if (Button(T("Open logs"), {0, 0}, Kind::Secondary)) {
-            std::error_code ec;
-            Open(fs::exists(ExeDir() / "logs", ec) ? ExeDir() / "logs" : ExeDir());
+        if (!kAndroid) {
+            ImGui::SameLine();
+            if (Button(T("Open logs"), {0, 0}, Kind::Secondary)) {
+                std::error_code ec;
+                Open(fs::exists(ExeDir() / "logs", ec) ? ExeDir() / "logs" : ExeDir());
+            }
         }
         EndCard();
     }
@@ -5249,6 +5422,10 @@ private:
 
     // the game started; false: the launcher closes (unless kept open)
     bool Launch() {
+#if defined(__ANDROID__)
+        g_play = true;  // the launcher closes and the game starts in the app (AndroidLauncher)
+        return false;
+#else
         fs::path exe = files_.Player(settings_.release);
 #ifndef _WIN32
         std::string path = exe.string(), dir = ExeDir().string();
@@ -5279,6 +5456,7 @@ private:
 #endif
         Note(T("Game started"));
         return settings_.keep_open;
+#endif
     }
 
 #ifndef _WIN32
@@ -5297,7 +5475,8 @@ private:
                 std::lock_guard lock(l->picked_lock_);
                 if (files && files[0]) l->picked_ = files[0];
             },
-            this, g_window, filters, 2, nullptr, false);
+            // Android's picker filters by MIME type, which few phones give an .iso: every file there
+            this, g_window, kAndroid ? nullptr : filters, kAndroid ? 0 : 2, nullptr, false);
     }
 
     void Picked() {
@@ -5328,9 +5507,32 @@ private:
     }
 #endif
 
+    // the name the image takes in assets: its own; on Android a content:// address's last part, its escapes undone
+    // (".../document/primary%3ADownload%2FGame.iso": Game.iso)
+    static fs::path ImportName(const fs::path& from) {
+#if defined(__ANDROID__)
+        std::string s = from.string(), name;
+        if (s.rfind("content://", 0) == 0) {
+            std::string decoded;
+            for (size_t i = 0; i < s.size(); i++) {
+                if (s[i] == '%' && i + 2 < s.size()) {
+                    decoded += char(std::strtol(s.substr(i + 1, 2).c_str(), nullptr, 16));
+                    i += 2;
+                } else {
+                    decoded += s[i];
+                }
+            }
+            size_t cut = decoded.find_last_of("/:");
+            name = cut == std::string::npos ? decoded : decoded.substr(cut + 1);
+            return name.empty() ? fs::path("game.iso") : fs::path(name);
+        }
+#endif
+        return from.filename();
+    }
+
     void ImportFrom(const fs::path& from) {
         fs::path assets = files_.assets.empty() ? ExeDir() / "assets" : files_.assets;
-        fs::path to = assets / from.filename();
+        fs::path to = assets / ImportName(from);
         std::error_code ec;
         if (fs::equivalent(from.parent_path(), assets, ec)) {
             Note(T("That image is already in the assets folder"));
@@ -5388,6 +5590,11 @@ private:
     std::vector<cv::TranslationPack> packs_;  // the fan translations in mods (common/translation_packs.h)
     int page_ = 0;
     int page_scrolled_ = 0;  // the page the page area's scroll belongs to
+    // a controller's (and the keyboard's) way between the sidebar and the page (CrossNav)
+    ImGuiWindow* side_window_ = nullptr;
+    ImGuiID side_ids_[kPageCount] = {};
+    ImGuiID left_from_ = 0;
+    int left_frames_ = 0;
     int key_input_ = -1, key_slot_ = 0;  // the key the Controls page waits for: its input (common/keys.h), which of its two
     uint32_t key_held_ = 0;              // the key just taken, while it is held (KeyNavigation)
 };
@@ -5564,8 +5771,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     return 0;
 }
 #else
-// Linux: SDL's window at the display's scale, drawn with OpenGL 3; ImGui's input from the SDK's SDL layer
+// Linux: SDL's window at the display's scale, drawn with OpenGL 3; ImGui's input from the SDK's SDL layer. Android: the
+// whole screen, the layout fitted to it, drawn with OpenGL ES 3, in the app before the game (AndroidLauncher)
+#if defined(__ANDROID__)
+int LauncherMain(int argc, char** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
     for (int a = 1; a < argc; a++)
         if (!std::strcmp(argv[a], "--check-fonts")) return CheckFonts();
         else if (!std::strcmp(argv[a], "--list-gpus")) return ListGpus();
@@ -5612,10 +5824,14 @@ int main(int argc, char** argv) {
         words::Set(settings.language);
     }
     float scale = std::max(1.0f, SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()));
+#if defined(__ANDROID__)
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#endif
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
     g_window = SDL_CreateWindow(T("Castlevania: Curse of Darkness - Launcher"), int(1060 * scale), int(690 * scale),
-                                SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
+                                SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN |
+                                    (kAndroid ? SDL_WINDOW_FULLSCREEN : 0));
     SDL_GLContext gl = g_window ? SDL_GL_CreateContext(g_window) : nullptr;
     if (!gl) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Castlevania Launcher", T("OpenGL is not available."), nullptr);
@@ -5633,9 +5849,21 @@ int main(int argc, char** argv) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     // the layout's sizes in the window's pixels: the display's scale, and its pixel density on a HiDPI screen
     g_scale = scale * SDL_GetWindowPixelDensity(g_window);
+#if defined(__ANDROID__)
+    // Android: the layout at 100% (1060 x 690) fitted to the screen, as large as it goes; the page fills the width
+    {
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(g_window, &w, &h);
+        if (w > 0 && h > 0) g_scale = std::min(float(std::max(w, h)) / 1060.0f, float(std::min(w, h)) / 690.0f);
+    }
+#endif
     Style();
     Fonts();
+#if defined(__ANDROID__)
+    ImGui_ImplOpenGL3_Init("#version 300 es");
+#else
     ImGui_ImplOpenGL3_Init("#version 130");
+#endif
     linuxapp::ImGuiInit(g_window);
     // ImGui's controller navigation: the first controller plugged in
     static SDL_Gamepad* pad = nullptr;
@@ -5700,9 +5928,23 @@ int main(int argc, char** argv) {
 
     ImGui_ImplOpenGL3_Shutdown();
     ImGui::DestroyContext();
+    if (pad) SDL_CloseGamepad(pad);
+    pad = nullptr;
     SDL_GL_DestroyContext(gl);
     SDL_DestroyWindow(g_window);
+    g_window = nullptr;
+#if !defined(__ANDROID__)  // Android: the game's SDL, in the same app, after
     SDL_Quit();
+#endif
     return 0;
 }
+
+#if defined(__ANDROID__)
+// the SDK's GameInfo::launcher (common/game_info.cpp): the launcher at each start; false when it was left without Play
+bool AndroidLauncher() {
+    g_play = false;
+    LauncherMain(0, nullptr);
+    return g_play;
+}
+#endif
 #endif

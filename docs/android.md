@@ -31,9 +31,15 @@ vkd3d, SDL audio) compiled for ARM64, with an Android app around it.
    (`gpu::Backend`) if phone drivers lack what vkd3d needs. Android leaves out AMD FSR, NVIDIA DLSS, frame
    generation, ray tracing (lighting, reflections, ambient occlusion), HDR, the graphics card choice and the window
    size (it is fullscreen, with render scale).
-5. **Audio, input, files**: SDL audio, a touch overlay and Bluetooth pads, the game's files picked through Android's
+5. **The launcher at each start** (done, not yet tried on a phone): the PC's launcher (`src/launcher/launcher.cpp`)
+   is compiled into `libmain.so` and shown fullscreen every time the app opens, before the settings load
+   (`GameInfo::launcher`); Play starts the game in the same app, and leaving it closes the app. It scales to the screen,
+   uses Android's fonts and hides what has no use there (the window mode, HDR, the graphics card, opening folders,
+   updates, shortcuts). A pad moves through all of it: the d-pad or left stick between controls and between the
+   sidebar and the page, A to press, B back to the sidebar, L1 and R1 to change pages, the d-pad stepping sliders.
+6. **Audio, input, files**: SDL audio, a touch overlay and Bluetooth pads, the game's files picked through Android's
    storage.
-6. **Packaging and speed**: a signed release APK on GitHub Releases (never an app store), then performance on mid
+7. **Packaging and speed**: a signed release APK on GitHub Releases (never an app store), then performance on mid
    range phones.
 
 ## Risks

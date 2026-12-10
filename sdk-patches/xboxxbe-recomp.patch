@@ -427,7 +427,7 @@ index 15f8ab1..e835306 100644
  SRC="$SRC $(ls "$H"/*.cpp) ${EXTRA[*]}"
  for x in "${EXCL[@]}"; do SRC=$(echo $SRC | tr ' ' '\n' | grep -Ev -- "$x"); done
 diff --git a/runtime/app/app.h b/runtime/app/app.h
-index e1c1254..4c899bc 100644
+index e1c1254..bcb793d 100644
 --- a/runtime/app/app.h
 +++ b/runtime/app/app.h
 @@ -1,5 +1,6 @@
@@ -566,7 +566,7 @@ index e1c1254..4c899bc 100644
      std::vector<Option> options;
      // the settings file's toml::table, for what options cannot hold
      void (*load)(const void* table);
-@@ -98,10 +180,34 @@ struct GameInfo {
+@@ -98,10 +180,37 @@ struct GameInfo {
      void (*ui)(double fps);        // each frame inside the ImGui frame, UiLock held
      void (*pad)(int port, input::Pad& pad);  // a polled pad before the game gets it
      void (*rumble)(int port, uint16_t& left, uint16_t& right);
@@ -577,6 +577,9 @@ index e1c1254..4c899bc 100644
 +    // release has none of): made from the game's files once they are found, its xbe's bytes given, as size x size
 +    // BGRA with straight alpha; false for none (icon.cpp)
 +    bool (*icon)(const std::vector<uint8_t>& xbe, std::vector<uint8_t>& bgra, int& size);
++    // Android: the game's launcher, in the app before the game at each start (a PC's is a program of its own); false:
++    // the player left it without playing, and the app closes
++    bool (*launcher)();
  };
  extern const GameInfo kGame;
  
@@ -20658,10 +20661,10 @@ index 0000000..08dbd97
 +#endif
 diff --git a/runtime/linux/main.cpp b/runtime/linux/main.cpp
 new file mode 100644
-index 0000000..3cca56b
+index 0000000..1bee5ce
 --- /dev/null
 +++ b/runtime/linux/main.cpp
-@@ -0,0 +1,413 @@
+@@ -0,0 +1,417 @@
 +// Linux: the host's window and main loop (app/main.cpp's), on SDL. The main thread takes SDL's events: ImGui's input,
 +// the window messages GameInfo::message knows, controllers plugged in or out, the display settings; the game and
 +// the renderer run on threads of their own as on Windows.
@@ -20989,6 +20992,10 @@ index 0000000..3cca56b
 +int main(int argc, char** argv) {
 +    app::g_argc = argc;
 +    app::g_argv = argv;
++#if defined(__ANDROID__)
++    // before the settings load: the launcher writes them
++    if (app::kGame.launcher && !app::kGame.launcher()) return 0;
++#endif
 +    struct sigaction sa{};
 +    sa.sa_sigaction = app::Crash;
 +    sa.sa_flags = SA_SIGINFO;

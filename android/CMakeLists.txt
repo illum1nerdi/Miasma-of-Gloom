@@ -57,7 +57,8 @@ include(cmake/vkd3d.cmake)
 # Vulkan build without their libraries, never offered on Android
 file(GLOB RUNTIME_SOURCES CONFIGURE_DEPENDS ${RT}/*/*.cpp)
 list(FILTER RUNTIME_SOURCES EXCLUDE REGEX "/audio/xaudio2\\.cpp$")
-file(GLOB GAME_SOURCES CONFIGURE_DEPENDS ${REPO}/src/common/*.cpp ${REPO}/src/game/*.cpp)
+# and the launcher, which the app shows before the game at each start (a PC's is a program of its own)
+file(GLOB GAME_SOURCES CONFIGURE_DEPENDS ${REPO}/src/common/*.cpp ${REPO}/src/game/*.cpp ${REPO}/src/launcher/launcher.cpp)
 
 # the release this is: the xbe's SHA-1 and certificate fields, as add_xbe_image and xbe_releases write them
 function(cv_u32 file offset out)
@@ -117,6 +118,13 @@ add_custom_target(Castlevania_hooks ALL DEPENDS ${CODE_MAP})
 # the compiler files, in out/android/assets
 set(CV_JNILIBS ${REPO}/out/android/jniLibs/arm64-v8a)
 set(CV_ASSETS ${REPO}/out/android/assets)
+
+# the launcher's status icons, Google's Material Icons (Apache 2.0), as the Linux release has them; its words are in
+# the phone's Noto Serif
+file(DOWNLOAD
+    https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/font/MaterialIcons-Regular.ttf
+    ${CV_ASSETS}/fonts/MaterialIcons-Regular.ttf
+    EXPECTED_HASH SHA256=ef149f08bdd2ff09a4e2c8573476b7b0f3fbb15b623954ade59899e7175bedda)
 
 # the recompiler
 file(GLOB RECOMP_SOURCES CONFIGURE_DEPENDS ${XBE_SDK}/tools/recomp/*.cpp)
