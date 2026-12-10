@@ -20750,10 +20750,10 @@ index 0000000..08dbd97
 +#endif
 diff --git a/runtime/linux/main.cpp b/runtime/linux/main.cpp
 new file mode 100644
-index 0000000..1bee5ce
+index 0000000..02a4ca6
 --- /dev/null
 +++ b/runtime/linux/main.cpp
-@@ -0,0 +1,417 @@
+@@ -0,0 +1,419 @@
 +// Linux: the host's window and main loop (app/main.cpp's), on SDL. The main thread takes SDL's events: ImGui's input,
 +// the window messages GameInfo::message knows, controllers plugged in or out, the display settings; the game and
 +// the renderer run on threads of their own as on Windows.
@@ -20769,6 +20769,7 @@ index 0000000..1bee5ce
 +#include <atomic>
 +#include <chrono>
 +#include <condition_variable>
++#include <cstdlib>
 +#include <cstring>
 +#include <mutex>
 +#include <thread>
@@ -21082,8 +21083,9 @@ index 0000000..1bee5ce
 +    app::g_argc = argc;
 +    app::g_argv = argv;
 +#if defined(__ANDROID__)
-+    // before the settings load: the launcher writes them
-+    if (app::kGame.launcher && !app::kGame.launcher()) return 0;
++    // before the settings load: the launcher writes them. Left without playing, the app's process ends as the game's
++    // does (kernel::Shutdown), so the next start is a new one, launcher first: Android then closes the app
++    if (app::kGame.launcher && !app::kGame.launcher()) std::_Exit(0);
 +#endif
 +    struct sigaction sa{};
 +    sa.sa_sigaction = app::Crash;
