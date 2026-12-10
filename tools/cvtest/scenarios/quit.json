@@ -1,6 +1,6 @@
 {
   "name": "quit",
-  "note": "Quit from the title's menu and the pause menu (src/common/menu.cpp QuitPad): Back tapped asks \"Quit the game?\" with No first, B takes it back and the game goes on; the quitting itself is quit-close.json's.",
+  "note": "Quit from the title's menu and the pause menu (src/common/menu.cpp, game/hooks.cpp, texpack.cpp OwnTitle): the title's fourth line, Quit, reached by the cursor and chosen with A asks \"Quit the game?\" with No first; on the pause menu its ninth plate, Quit, chosen with A asks it (the USA release; the European one keeps Back); B takes it back and the game goes on. The quitting itself closes the game, which a step cannot follow.",
   "steps": [
     {
       "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 0 and frame >= 640",
@@ -31,30 +31,45 @@
       ]
     },
     {
-      "press": "0f:back:4f,20f:wait",
+      "press": "0f:down:4f,20f:wait",
+      "note": "down to Continue"
+    },
+    {
+      "press": "0f:down:4f,20f:wait",
+      "note": "to Options"
+    },
+    {
+      "press": "0f:down:4f,30f:wait",
+      "shot": "title-quit",
+      "expect": [
+        "ui.title.cursor == 3"
+      ],
+      "note": "to the fourth line, Quit (the hidden Sound Select line, its words Quit while it is locked)"
+    },
+    {
+      "press": "0f:a:4f,30f:wait",
       "shot": "title-ask",
       "expect": [
         "quit_asking",
         "ui.screen == 'title'"
       ],
-      "note": "Back tapped on the title's menu: \"Quit the game?\", No first"
+      "note": "A on Quit: \"Quit the game?\", No first"
     },
     {
-      "press": "0f:left:4f,20f:wait",
-      "shot": "title-yes",
-      "expect": [
-        "quit_asking"
-      ],
-      "note": "to Yes"
-    },
-    {
-      "press": "0f:b:4f,20f:wait",
+      "press": "0f:b:4f,30f:wait",
       "expect": [
         "not quit_asking",
         "ui.screen == 'title'",
+        "ui.title.cursor == 3"
+      ],
+      "note": "B: the question gone, the cursor still on Quit"
+    },
+    {
+      "press": "0f:down:4f,30f:wait",
+      "expect": [
         "ui.title.cursor == 0"
       ],
-      "note": "B: the question gone, the title's menu as it was"
+      "note": "down again: back round to New Game"
     },
     {
       "press": "0f:a:4f",
@@ -186,13 +201,21 @@
       "note": "the pause menu"
     },
     {
-      "press": "0f:back:4f,20f:wait",
+      "press": "0f:up:4f,30f:wait",
+      "shot": "pause-plate",
+      "expect": [
+        "menu"
+      ],
+      "note": "up from the first plate: round to the ninth, Quit, under Options"
+    },
+    {
+      "press": "0f:a:4f,30f:wait",
       "shot": "pause-ask",
       "expect": [
         "quit_asking",
         "menu"
       ],
-      "note": "Back tapped: the question over the pause menu"
+      "note": "A on Quit: the question over the pause menu, no page opened"
     },
     {
       "press": "0f:b:4f,20f:wait",
@@ -202,6 +225,14 @@
         "menu"
       ],
       "note": "B: the question gone, the pause menu still up"
+    },
+    {
+      "press": "0f:down:4f,20f:wait",
+      "expect": [
+        "menu",
+        "not quit_asking"
+      ],
+      "note": "down from Quit: round to the first plate"
     },
     {
       "press": "0:b,1500:wait",
