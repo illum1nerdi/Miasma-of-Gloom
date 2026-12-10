@@ -389,7 +389,7 @@ PATH_AREAS = {
     # a scenario or a route: the rows that play it (scenario_rows), not an area
     "tools/cvtest/scenarios/": "scenario", "tools/cvtest/routes/": "route",
     "tools/cvtest/SUITE.md": (), "tools/cvtest/TESTING.md": (), "README.md": (), "docs/": (), "LICENSE": (),
-    ".gitignore": (), ".gitattributes": (), "tools/texpack/": (), "tools/movies/": (), "tools/scripts/": (),
+    ".gitignore": (), ".gitattributes": (), "ISO/": (), "tools/texpack/": (), "tools/movies/": (), "tools/scripts/": (),
     "tools/release_map.py": (), "tools/run_test.ps1": (), "tools/shot_full.ps1": (),
 }
 # the SDK beside this repository (XboxXBE-Recomp): every render area and the boot
