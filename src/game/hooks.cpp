@@ -23,6 +23,7 @@
 #include "common/release.h"
 #include "core/log.h"
 #include "cpu/x86_ops.h"
+#include "kernel/memory.h"
 #include "xdk/d3d8.h"
 
 extern bool g_lament_save;  // menu.cpp
@@ -610,6 +611,115 @@ X86_FUNC(CV_HOOK(CV_TITLE_INPUT)) {
     state = 1;  // the menu takes the pad again
     std::memcpy(base + 0xB29278, &state, 4);
     ctx.eax = 0;
+    QuitAsk();
+}
+
+// Quit on the pause menu: its column of plates (ability, item, equip ... options), a list of 8 the game keeps by its
+// page (sub_0030BF80: the list by its id, count and lines shown), drawn by sub_00310200 a plate at a time (x 0xD8, y
+// 0x70 + 32 a line) and taken from the pad by sub_0030C2C0 (A on a line: its page, line + 2, chosen). The list is
+// made 9 long; the ninth plate is drawn with a frame of the port's (the plates' sprite frames are parts, rectangles
+// of their words' sheet: Quit's are the O of Options with the I of Item's serif under it for the Q's tail, the u of
+// Sum, the i of Skill and the t of Item), and A on it asks "Quit the game?" in place of the page it would open (10)
+bool PauseQuitPlate();  // menu.cpp
+
+namespace {
+uint32_t g_quit_parts = 0;  // the frame's parts, in guest memory, made once
+
+// the parts: where each sits in the frame (its left and top; the game keeps a part's middle), the rectangle of the
+// sheet it is (u, v, w, h). The word about the middle Options' has (x 52), its letters on the same line
+struct QuitPart {
+    int16_t x, y, u, v, w, h;
+};
+constexpr QuitPart kQuitParts[] = {
+    {34, 0, 7, 48, 12, 24},    // the O, all but its right side
+    {46, 0, 19, 48, 2, 16},    // its right side, above the p beside it
+    {42, 17, 16, 74, 5, 4},    // the Q's tail: the I's serif, twice, a step lower
+    {45, 18, 17, 74, 6, 4},
+    {49, 0, 169, 24, 9, 24},   // u
+    {58, 0, 222, 24, 5, 24},   // i
+    {63, 0, 22, 72, 6, 24},    // t
+};
+}  // namespace
+
+#define CV_PLATE_LIST 0030BF80
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_PLATE_LIST));
+X86_FUNC(CV_HOOK(CV_PLATE_LIST)) {
+    uint32_t caller, args[3];
+    std::memcpy(&caller, base + ctx.esp, 4);
+    std::memcpy(args, base + ctx.esp + 4, 12);
+    // the root's two: its pad (sub_0030C2C0) and its drawing (sub_00310C..)
+    bool root = (caller == 0x30C2D3 || caller == 0x310CCB) && args[1] == 8 && args[2] == 8 && PauseQuitPlate();
+    if (root) {
+        uint32_t nine[2] = {9, 9};
+        std::memcpy(base + ctx.esp + 8, nine, 8);
+    }
+    CV_ORIGINAL(CV_PLATE_LIST)(ctx, base);
+    if (root && ctx.eax && mem::IsCommitted(ctx.eax)) {
+        int16_t n[2] = {9, 9};  // the count and the lines shown (only set as the list is made)
+        std::memcpy(base + ctx.eax, n, 4);
+    }
+}
+
+#define CV_PLATE_DRAW 00310200
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_PLATE_DRAW));
+X86_FUNC(CV_HOOK(CV_PLATE_DRAW)) {
+    uint32_t caller, a[4];  // the sprite, x, y, frame
+    std::memcpy(&caller, base + ctx.esp, 4);
+    std::memcpy(a, base + ctx.esp + 4, 16);
+    if (caller != 0x310D34 || a[2] != 0x70 + 8 * 32 || a[3] == 0x4F || !PauseQuitPlate()) {
+        CV_ORIGINAL(CV_PLATE_DRAW)(ctx, base);
+        return;
+    }
+    // the ninth plate: its frame (the one the game would give line 8) made Quit's for this draw
+    uint32_t inst = 0, bank = 0, frames = 0;
+    if (mem::IsCommitted(a[0] + 0x128)) std::memcpy(&inst, base + a[0] + 0x128, 4);
+    if (inst && mem::IsCommitted(inst + 0x2C)) std::memcpy(&bank, base + inst + 0x2C, 4);
+    if (bank && mem::IsCommitted(bank + 0xC)) std::memcpy(&frames, base + bank + 0xC, 4);
+    uint16_t count = 0;
+    if (bank) std::memcpy(&count, base + bank + 4, 2);
+    if (!frames || a[3] >= count || 0xF2 >= count) {
+        CV_ORIGINAL(CV_PLATE_DRAW)(ctx, base);
+        return;
+    }
+    constexpr uint32_t kParts = sizeof(kQuitParts) / sizeof(kQuitParts[0]);
+    if (!g_quit_parts) {
+        // the words' sheet and its drawing, as Options' plate has them (frame 0xF2, one part)
+        uint32_t options = 0;
+        std::memcpy(&options, base + frames + 0xF2 * 12 + 8, 4);
+        uint32_t flags = 0;
+        if (options && mem::IsCommitted(options)) std::memcpy(&flags, base + options + 16, 4);
+        uint32_t at = mem::AllocSystem(kParts * 20);
+        if (!at || !flags) {
+            CV_ORIGINAL(CV_PLATE_DRAW)(ctx, base);
+            return;
+        }
+        for (uint32_t i = 0; i < kParts; i++) {
+            const QuitPart& q = kQuitParts[i];
+            int16_t r[8] = {int16_t(q.x + q.w / 2), int16_t(q.y + q.h / 2), q.w, q.h, q.u, q.v, q.w, q.h};
+            std::memcpy(base + at + i * 20, r, 16);
+            std::memcpy(base + at + i * 20 + 16, &flags, 4);
+        }
+        g_quit_parts = at;
+    }
+    uint32_t entry = frames + a[3] * 12, saved[3], quit[3] = {0, kParts, g_quit_parts};
+    std::memcpy(saved, base + entry, 12);
+    std::memcpy(base + entry, quit, 12);
+    CV_ORIGINAL(CV_PLATE_DRAW)(ctx, base);
+    std::memcpy(base + entry, saved, 12);
+    int16_t none = -1;  // the sprite's frame forgotten, so the game's own is set again when it is next asked for
+    std::memcpy(base + inst + 0x18, &none, 2);
+}
+
+#define CV_PLATE_PAD 0030C2C0
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_PLATE_PAD));
+X86_FUNC(CV_HOOK(CV_PLATE_PAD)) {
+    uint8_t was[2];  // the menu's state and the page it goes to
+    std::memcpy(was, base + 0xB2555D, 2);
+    CV_ORIGINAL(CV_PLATE_PAD)(ctx, base);
+    uint8_t now[2];
+    std::memcpy(now, base + 0xB2555D, 2);
+    if (now[0] != 2 || now[1] != 10 || (was[0] == 2 && was[1] == 10) || !PauseQuitPlate()) return;
+    std::memcpy(base + 0xB2555D, was, 2);  // the page not opened: the plates take the pad again
     QuitAsk();
 }
 #endif

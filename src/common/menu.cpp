@@ -1547,6 +1547,7 @@ void SettingsWatch();  // keyboard.cpp
 // reads it on), QuitDraw in MenuUi
 uint32_t TitleMenuWork();  // telemetry.cpp
 bool TitleQuitLine();      // below
+bool PauseQuitPlate();     // below
 bool PauseMenuUp();        // telemetry.cpp
 bool ModalUp();            // telemetry.cpp
 namespace {
@@ -1570,7 +1571,7 @@ bool QuitPlace() {
         std::memcpy(&live, mem::Base() + work + 8, 4);
         if (live == 1) return !TitleQuitLine();  // the menu's own Quit line, else Back
     }
-    return PauseMenuUp() && !ModalUp();
+    return PauseMenuUp() && !ModalUp() && !PauseQuitPlate();  // the pause menu's own Quit plate, else Back
 }
 
 void QuitNow() {
@@ -1608,7 +1609,10 @@ uint32_t GameValue(uint32_t id) {
 // line the game has there, still locked
 bool TitleQuitLine() { return CV_PICK(true, false) && GameValue(0x30008005) != 1; }
 
-// Quit chosen on the title's menu (game/hooks.cpp): the question, No first
+// the pause menu's ninth plate is Quit (game/hooks.cpp): the USA release
+bool PauseQuitPlate() { return CV_PICK(true, false); }
+
+// Quit chosen on the title's menu or the pause menu's plate (game/hooks.cpp): the question, No first
 void QuitAsk() {
     std::lock_guard lock(g_quit_m);
     g_quit.asking = true;
@@ -1618,7 +1622,7 @@ void QuitAsk() {
     g_quit.a_was = g_quit.b_was = true;
     g_quit_asking = true;
     g_quit_yes = false;
-    LOGR("quit: chosen on the title's menu, asked");
+    LOGR("quit: chosen on the %s, asked", TitleMenuWork() ? "title's menu" : "pause menu's plate");
 }
 
 // the pad as the game is about to get it: Back kept from the game where Quit is offered, the question's buttons
