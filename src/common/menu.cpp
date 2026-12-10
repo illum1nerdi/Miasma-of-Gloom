@@ -30,6 +30,7 @@
 #include "app/app.h"
 #include "common/keys.h"
 #include "common/marks.h"
+#include "common/release.h"
 #include "common/translation_packs.h"
 #include "common/words.h"
 #include "core/log.h"
@@ -1545,6 +1546,7 @@ void SettingsWatch();  // keyboard.cpp
 // TitleCombo): a tap is Back let go with no Start meanwhile. QuitPad on the pad read (any of the threads the game
 // reads it on), QuitDraw in MenuUi
 uint32_t TitleMenuWork();  // telemetry.cpp
+bool TitleQuitLine();      // below
 bool PauseMenuUp();        // telemetry.cpp
 bool ModalUp();            // telemetry.cpp
 namespace {
@@ -1566,7 +1568,7 @@ bool QuitPlace() {
     uint32_t work = TitleMenuWork(), live = 0;
     if (work && mem::IsCommitted(work + 8)) {
         std::memcpy(&live, mem::Base() + work + 8, 4);
-        if (live == 1) return true;
+        if (live == 1) return !TitleQuitLine();  // the menu's own Quit line, else Back
     }
     return PauseMenuUp() && !ModalUp();
 }
@@ -1584,6 +1586,40 @@ void QuitNow() {
 }  // namespace
 
 bool QuitAsking() { return g_quit_asking.load(std::memory_order_relaxed); }
+
+// a value of the game's (its sub_002F6230: a table of word arrays by the id's top 4 bits, the word at bits 14 on,
+// its first bit and width below), for the groups that are words; 0 before the table is made, and in the European
+// release (its table not found)
+uint32_t GameValue(uint32_t id) {
+    uint32_t table = CV_PICK(0x548C0Cu, 0u), group = id >> 28;
+    if (!table || group > 5) return 0;
+    uint32_t words = 0, v = 0;
+    uint32_t at = table + group * 4;
+    if (!mem::IsCommitted(at)) return 0;
+    std::memcpy(&words, mem::Base() + at, 4);
+    at = words + ((id >> 14) & 0x3FFF) * 4;
+    if (!words || !mem::IsCommitted(at)) return 0;
+    std::memcpy(&v, mem::Base() + at, 4);
+    uint32_t bits = ((id >> 5) & 0x1F) + 1, shift = id & 0x1F;
+    return bits >= 32 ? v >> shift : (v >> shift) & ((1u << bits) - 1);
+}
+
+// the title's fourth line is Quit (game/hooks.cpp, texpack.cpp OwnTitle): the USA release, with Sound Select, the
+// line the game has there, still locked
+bool TitleQuitLine() { return CV_PICK(true, false) && GameValue(0x30008005) != 1; }
+
+// Quit chosen on the title's menu (game/hooks.cpp): the question, No first
+void QuitAsk() {
+    std::lock_guard lock(g_quit_m);
+    g_quit.asking = true;
+    g_quit.yes = false;
+    g_quit.back = false;
+    g_quit.was = 0xFFFF;  // the press that chose it is not the question's
+    g_quit.a_was = g_quit.b_was = true;
+    g_quit_asking = true;
+    g_quit_yes = false;
+    LOGR("quit: chosen on the title's menu, asked");
+}
 
 // the pad as the game is about to get it: Back kept from the game where Quit is offered, the question's buttons
 // its own while it is up (the game gets nothing then)

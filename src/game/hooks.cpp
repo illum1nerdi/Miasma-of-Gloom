@@ -577,3 +577,39 @@ X86_FUNC(CV_HOOK(CV_SET_FLAG)) {
     ResetPlayInput();
     LOGR("title: Back and Start held, returning to the title at frame %u", unsigned(d3d::Swaps()));
 }
+#ifndef CV_EU
+// Quit on the title's menu (common/menu.cpp TitleQuitLine): the menu has a fourth line the game shows once Sound
+// Select is unlocked (its value 0x30008005 set), New Game, Continue, Options and Sound Select, the cursor, the
+// highlight and the words all made for four (sub_00323920 draws the words, sub_00323D50 the highlight, sub_003240A0
+// takes the pad). While it is locked the title's own reads of that value are told it is set, so the fourth line is
+// there, its words Quit (common/texpack.cpp OwnTitle); chosen (the menu's value 0x83E0 at 4), the game's choice is
+// taken back and the port asks "Quit the game?" (menu.cpp QuitAsk). USA release only: the European one keeps the
+// hint (its addresses not found)
+bool TitleQuitLine();  // menu.cpp
+void QuitAsk();        // menu.cpp
+uint32_t GameValue(uint32_t id);  // menu.cpp
+
+#define CV_GAME_VALUE 002F6230
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_GAME_VALUE));
+X86_FUNC(CV_HOOK(CV_GAME_VALUE)) {
+    uint32_t caller, id;
+    std::memcpy(&caller, base + ctx.esp, 4);
+    std::memcpy(&id, base + ctx.esp + 4, 4);
+    CV_ORIGINAL(CV_GAME_VALUE)(ctx, base);
+    if (id == 0x30008005 && caller >= 0x323900 && caller < 0x324300 && ctx.eax != 1 && TitleQuitLine()) ctx.eax = 1;
+}
+
+#define CV_TITLE_INPUT 003240A0
+X86_EXTERN_FUNC(CV_ORIGINAL(CV_TITLE_INPUT));
+X86_FUNC(CV_HOOK(CV_TITLE_INPUT)) {
+    CV_ORIGINAL(CV_TITLE_INPUT)(ctx, base);
+    // A or Start on a line: its sound played and the menu's state 2, the choice made at the next frame
+    uint32_t state;
+    std::memcpy(&state, base + 0xB29278, 4);
+    if (state != 2 || !TitleQuitLine() || GameValue(0x83E0) != 4) return;
+    state = 1;  // the menu takes the pad again
+    std::memcpy(base + 0xB29278, &state, 4);
+    ctx.eax = 0;
+    QuitAsk();
+}
+#endif

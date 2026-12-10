@@ -80,6 +80,7 @@ uint32_t g_button_layout = 0;         // button_layout: 0 Xbox, 1 PS2 (its icons
 int RoomId();  // telemetry.cpp: map * 256 + room, -1 before the game has one
 uint32_t SceneWord();  // telemetry.cpp: the game's scene word, 0x8000 while a room loads
 
+bool TitleQuitLine();  // menu.cpp: the title's fourth line is Quit's (OwnTitle)
 namespace {
 
 namespace fs = std::filesystem;
@@ -205,6 +206,15 @@ constexpr Key kXboxButtons = {0xf381b771eed6d1a7ull, 0x485f27ac31c8011full};
 constexpr Key kPs2Buttons = {0x27818fa40a1117afull, 0x66279948575c23d7ull};
 constexpr uint64_t kOwnButtons = 1ull << 61;  // OwnButtons' replacement id (a pack picture's is its index + 1,
                                               // a movie frame's has bit 62, movies.cpp)
+
+// The title's menu: its words, a sheet of four lines (New Game, Continue, Options, and Sound Select, the hidden
+// fourth line the game shows once it is unlocked), drawn through a marble texture. While Sound Select is locked the
+// port shows the fourth line as Quit (menu.cpp TitleQuitLine): the sheet with "Quit" there, put together from the
+// sheet's own letters (the O of Options with a tail drawn in its colours for the Q, the u, i and t of Continue), in
+// whichever palette the game draws it with (it fades by swapping palettes), so it is the game's own lettering. USA
+// release only: its sheet, by its texture hash whatever the palette (kTitleWords)
+constexpr uint64_t kTitleWords = 0x7ee697d592ee43f4ull;
+constexpr uint64_t kOwnTitle = 1ull << 60;  // OwnTitle's replacement ids: this bit and the palette's number
 
 // A picture with an Xbox button drawn in (a tip's Y, the Glide lesson's) may come with its PS2 layout's version (the
 // triangle there), named by the same texture hash and its palette hash with kPs2Variant flipped in: the PS2 layout
@@ -562,6 +572,8 @@ public:
         if (id) matched_.fetch_add(1, std::memory_order_relaxed);
         Census(d, guest, palette, id, tried);
         if (!id && g_button_layout == 1) id = OwnButtons(d, guest, palette);
+        // the title's words with Quit, over a pack's picture of them (the pack's has Sound Select there)
+        if (uint64_t own = OwnTitle(d, guest, palette)) id = own;
         if (Observing()) Uploaded(d, guest, palette, id, tried);
         return id;
     }
@@ -622,7 +634,7 @@ public:
         }
         scope_.draws++;
         scope_.bound_draws += u.bound;
-        bool pack = u.id && u.id != kOwnButtons;
+        bool pack = u.id && u.id != kOwnButtons && !(u.id & kOwnTitle);
         if (u.eligible) {
             scope_.eligible.insert(u.key);
             if (pack) scope_.matched.insert(u.key);
@@ -700,6 +712,55 @@ public:
         return kOwnButtons;
     }
 
+    // the title's words with Quit in the fourth line (kTitleWords), made once a palette
+    uint64_t OwnTitle(const gpu::TextureDesc& d, const uint8_t* guest, const uint32_t* palette) {
+        if (!guest || !palette || d.width != 256 || d.height != 256 || d.depth > 1 || d.cube || !TitleQuitLine()) return 0;
+        std::vector<uint8_t> idx;
+        if (!gpu::PaletteIndices(d, guest, idx) || idx.size() != 256 * 256 || TextureHash(idx, 256, 256, false) != kTitleWords)
+            return 0;
+        uint64_t colours = PaletteHash(palette, 256);
+        std::lock_guard lock(m_);
+        for (size_t i = 0; i < own_title_.size(); i++)
+            if (own_title_[i].first == colours) return kOwnTitle | i;
+        auto at = [&](uint32_t x, uint32_t y) -> uint8_t& { return idx[size_t(y) * 256 + x]; };
+        std::vector<uint8_t> from = idx;
+        auto put = [&](uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, uint32_t dx, uint32_t dy) {
+            for (uint32_t y = y0; y <= y1; y++)
+                for (uint32_t x = x0; x <= x1; x++) at(x - x0 + dx, y - y0 + dy) = from[size_t(y) * 256 + x];
+        };
+        uint8_t blank = from[200 * 256 + 200], dark = from[83 * 256 + 0], grey = from[84 * 256 + 2];
+        // Sound Select's line cleared, and Quit where it stood, as wide about the same middle (x 63)
+        for (uint32_t y = 46; y < 72; y++)
+            for (uint32_t x = 0; x < 126; x++) at(x, y) = blank;
+        put(0, 75, 16, 92, 42, 51);   // the O of Options
+        put(69, 33, 78, 44, 60, 57);  // Continue's u
+        put(52, 27, 57, 44, 71, 51);  // its i, with the dot
+        put(44, 31, 50, 44, 78, 55);  // its t
+        static const char* const kTail[] = {"DDD", "DGGDD", " DGGGGDD", "  DDGGGGGD", "     DDDDD"};  // the Q's
+        for (uint32_t r = 0; r < 5; r++)
+            for (uint32_t c = 0; kTail[r][c]; c++)
+                if (kTail[r][c] != ' ') at(50 + c, 66 + r) = kTail[r][c] == 'D' ? dark : grey;
+        std::vector<uint8_t> px(idx.size() * 4);  // B G R A, the Xbox's alpha
+        for (size_t i = 0; i < idx.size(); i++) {
+            uint32_t c = palette[idx[i]];  // A R G B
+            px[i * 4] = uint8_t(c);
+            px[i * 4 + 1] = uint8_t(c >> 8);
+            px[i * 4 + 2] = uint8_t(c >> 16);
+            px[i * 4 + 3] = uint8_t(c >> 24);
+        }
+        auto r = std::make_shared<gpu::Replacement>();
+        r->width = r->height = 256;
+        r->levels.push_back(std::move(px));
+        for (uint32_t lw = 256, lh = 256; lw > 1 || lh > 1;) {
+            r->levels.push_back(Half(r->levels.back(), lw, lh));
+            lw = std::max(lw / 2, 1u);
+            lh = std::max(lh / 2, 1u);
+        }
+        if (own_title_.empty()) LOGR("texpack: the title's fourth line drawn as Quit");
+        own_title_.emplace_back(colours, std::move(r));
+        return kOwnTitle | (own_title_.size() - 1);
+    }
+
     uint64_t Match(const gpu::TextureDesc& d, const uint8_t* guest, const uint32_t* palette, Key& tried) {
         if (files_.empty() || !palette) return 0;
         std::vector<uint8_t> idx;
@@ -729,6 +790,10 @@ public:
 
     std::shared_ptr<const gpu::Replacement> Replaced(uint64_t id) {
         std::lock_guard lock(m_);
+        if (id & kOwnTitle) {
+            size_t i = size_t(id & ~kOwnTitle);
+            return i < own_title_.size() ? own_title_[i].second : nullptr;
+        }
         if (id == kOwnButtons) {
             if (own_buttons_ && Observing()) {
                 std::lock_guard obs(obs_m_);
@@ -1409,6 +1474,7 @@ private:
     std::vector<int> material_of_;  // by picture, its material in materials_, -1 none
     std::vector<MaterialEntry> materials_;
     std::shared_ptr<const gpu::Replacement> own_buttons_;  // OwnButtons' picture, made once
+    std::vector<std::pair<uint64_t, std::shared_ptr<const gpu::Replacement>>> own_title_;  // OwnTitle's, by palette
     // CV_TEXPACK_CENSUS's, on the render thread
     std::map<Key, int> census_index_;
     std::vector<CensusRow> census_list_;
