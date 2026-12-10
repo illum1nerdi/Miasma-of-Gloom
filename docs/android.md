@@ -69,3 +69,6 @@ Visual Studio with its clang (for LLVM's build tools), and `generated/game` from
 `gradlew assembleDebug -PcvGameCode=true` also puts the game code built on the PC in the APK, to test without the
 phone's build: such an APK holds code made from the game, so keep it to yourself and never publish it.
 `tools/android/game_code.sh` builds the game code library alone, for a quick check that it compiles.
+
+Test runs are silent: `adb shell setprop debug.xbe.mute 1` mutes the game as `XBE_MUTE` does on a PC (it plays, at no
+volume; the property lasts until the phone restarts). The emulator also takes `-no-audio`.

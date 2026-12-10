@@ -18345,16 +18345,21 @@ index bec6e36..088429d 100644
              W32(value + 0x58, 0x00400100);            // factory video standard
 diff --git a/runtime/linux/audio.cpp b/runtime/linux/audio.cpp
 new file mode 100644
-index 0000000..1898f36
+index 0000000..ec2bfcd
 --- /dev/null
 +++ b/runtime/linux/audio.cpp
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,74 @@
 +// Linux: mixer output through SDL's audio (PipeWire, PulseAudio or ALSA, whichever the system has)
 +#ifndef _WIN32
 +#include <SDL3/SDL.h>
 +
 +#include <algorithm>
++#include <cstdlib>
 +#include <vector>
++
++#if defined(__ANDROID__)
++#include <sys/system_properties.h>
++#endif
 +
 +#include "audio/audio.h"
 +#include "core/log.h"
@@ -18399,6 +18404,17 @@ index 0000000..1898f36
 +    if (!stream) {
 +        LOGE("audio: no output device (%s), no sound", SDL_GetError());
 +        return;
++    }
++    // XBE_MUTE: played as ever, heard by no one (a test while someone else listens), as XAudio2's on Windows. Android
++    // has no environment adb can set for an app: there the property debug.xbe.mute (adb shell setprop debug.xbe.mute 1)
++    bool mute = std::getenv("XBE_MUTE") != nullptr;
++#if defined(__ANDROID__)
++    char prop[PROP_VALUE_MAX] = {};
++    if (__system_property_get("debug.xbe.mute", prop) > 0 && prop[0] != '0') mute = true;
++#endif
++    if (mute) {
++        SDL_SetAudioStreamGain(stream, 0.0f);
++        LOGI("audio: muted (XBE_MUTE)");
 +    }
 +    SDL_ResumeAudioStreamDevice(stream);
 +    LOGI("audio: %s through SDL (%s)", SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(stream)),
