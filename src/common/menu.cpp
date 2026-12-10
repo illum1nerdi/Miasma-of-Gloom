@@ -16,12 +16,16 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <mutex>
 #include <string>
 #include <vector>
 
 #include <imgui.h>
+#ifndef _WIN32
+#include <SDL3/SDL.h>
+#endif
 
 #include "app/app.h"
 #include "common/keys.h"
@@ -33,6 +37,7 @@
 #include "audio/audio.h"
 #include "gpu/backend.h"
 #include "gpu/raytrace.h"
+#include "kernel/memory.h"
 
 using words::F;
 using words::T;
@@ -1534,6 +1539,160 @@ bool MenuMessage(void*, uint32_t msg, uintptr_t wp, intptr_t, intptr_t* result) 
 
 void SettingsWatch();  // keyboard.cpp
 
+// Quit, from the title's menu and the pause menu: the game's own menus take no new entry (the title's highlight
+// wraps at its three, the pause menu is a column of pictures), so a hint at the screen's foot, Back (Select on the
+// PS2 layout) tapped to ask "Quit the game?", No first. Back with Start is still back to the title (keyboard.cpp
+// TitleCombo): a tap is Back let go with no Start meanwhile. QuitPad on the pad read (any of the threads the game
+// reads it on), QuitDraw in MenuUi
+uint32_t TitleMenuWork();  // telemetry.cpp
+bool PauseMenuUp();        // telemetry.cpp
+bool ModalUp();            // telemetry.cpp
+namespace {
+std::mutex g_quit_m;
+struct Quit {
+    bool asking = false;  // the question up
+    bool yes = false;     // its cursor
+    bool back = false;    // Back held, a tap so far
+    bool hold = false;    // the question just closed: the game gets nothing until every button is let go
+    uint16_t was = 0;     // the buttons the read before
+    bool a_was = false, b_was = false;
+} g_quit;
+std::atomic<bool> g_quit_shown{false};  // the hint drawn: the title's menu or the pause menu takes input
+std::atomic<bool> g_quit_asking{false}, g_quit_yes{false};
+
+// where Quit is offered: the title's menu while it takes input, the pause menu with no message box over it
+bool QuitPlace() {
+    if (g_open) return false;
+    uint32_t work = TitleMenuWork(), live = 0;
+    if (work && mem::IsCommitted(work + 8)) {
+        std::memcpy(&live, mem::Base() + work + 8, 4);
+        if (live == 1) return true;
+    }
+    return PauseMenuUp() && !ModalUp();
+}
+
+void QuitNow() {
+    LOGR("quit: chosen from the %s", TitleMenuWork() ? "title" : "pause menu");
+#ifdef _WIN32
+    PostMessageW(static_cast<HWND>(app::Window()), WM_CLOSE, 0, 0);
+#else
+    SDL_Event e{};
+    e.type = SDL_EVENT_QUIT;
+    SDL_PushEvent(&e);
+#endif
+}
+}  // namespace
+
+bool QuitAsking() { return g_quit_asking.load(std::memory_order_relaxed); }
+
+// the pad as the game is about to get it: Back kept from the game where Quit is offered, the question's buttons
+// its own while it is up (the game gets nothing then)
+void QuitPad(input::Pad& p) {
+    constexpr uint16_t kUp = 1, kDown = 2, kLeft = 4, kRight = 8, kStart = 0x10, kBack = 0x20;
+    std::lock_guard lock(g_quit_m);
+    Quit& q = g_quit;
+    uint16_t pressed = p.buttons & ~q.was;
+    q.was = p.buttons;
+    bool a = p.analog[0] > 0x40, b = p.analog[1] > 0x40;
+    bool a_hit = a && !q.a_was, b_hit = b && !q.b_was;
+    q.a_was = a;
+    q.b_was = b;
+    if (q.asking) {
+        if (pressed & (kUp | kDown | kLeft | kRight)) q.yes = !q.yes;
+        if (a_hit || (pressed & kStart)) {
+            q.asking = false;
+            if (q.yes) QuitNow();
+        } else if (b_hit || (pressed & kBack)) {
+            q.asking = false;
+        }
+        q.hold = !q.asking;  // the game gets nothing, nor the press that closed it
+        p = input::Pad{};
+        p.connected = true;
+        g_quit_asking = q.asking;
+        g_quit_yes = q.yes;
+        return;
+    }
+    if (q.hold) {
+        bool any = (p.buttons & 0xFF) != 0;
+        for (uint8_t v : p.analog) any |= v > 0x40;
+        q.hold = any;
+        if (any) {
+            p = input::Pad{};
+            p.connected = true;
+            return;
+        }
+    }
+    bool place = QuitPlace();
+    g_quit_shown = place;
+    if (!place) {
+        q.back = false;
+        return;
+    }
+    if (p.buttons & kStart) q.back = false;  // Back with Start: back to the title, not a tap
+    else if (pressed & kBack) q.back = true;
+    if (q.back && !(p.buttons & kBack)) {  // let go: the question, No first
+        q.back = false;
+        q.asking = true;
+        q.yes = false;
+        g_quit_asking = true;
+        g_quit_yes = false;
+        LOGR("quit: asked");
+        p = input::Pad{};
+        p.connected = true;
+        return;
+    }
+    if (!(p.buttons & kStart)) p.buttons &= ~kBack;  // Back alone is Quit's here
+}
+
+// the hint at the screen's foot, and the question over the picture
+void QuitDraw() {
+    bool asking = g_quit_asking.load(std::memory_order_relaxed);
+    if (g_open || (!asking && !g_quit_shown.load(std::memory_order_relaxed))) return;
+    ImGuiIO& io = ImGui::GetIO();
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* font = ImGui::GetFont();
+    const ImU32 kShade = IM_COL32(0, 0, 0, 210), kGold = IM_COL32(255, 230, 140, 255), kDim = IM_COL32(200, 190, 170, 255);
+    float h = std::max(16.0f, io.DisplaySize.y * 0.028f);
+    float shade = std::max(1.0f, std::round(h / 12));
+    auto text = [&](ImVec2 at, ImU32 col, const char* t, float size) {
+        dl->AddText(font, size, {at.x + shade, at.y + shade}, kShade, t);
+        dl->AddText(font, size, at, col, t);
+    };
+    if (!asking) {
+        std::string hint = std::string(g_button_layout == 1 ? T("Select") : T("Back")) + "  " + T("Quit");
+        ImVec2 size = font->CalcTextSizeA(h, FLT_MAX, 0, hint.c_str());
+        float margin = io.DisplaySize.y * 0.035f;
+        text({io.DisplaySize.x - margin - size.x, io.DisplaySize.y - margin - size.y}, kDim, hint.c_str(), h);
+        return;
+    }
+    bool yes = g_quit_yes.load(std::memory_order_relaxed);
+    float big = h * 1.3f;
+    const char* ask = T("Quit the game?");
+    const char* words[2] = {T("Yes"), T("No")};
+    ImVec2 ask_size = font->CalcTextSizeA(big, FLT_MAX, 0, ask);
+    float gap = big * 2.5f;
+    ImVec2 ws[2] = {font->CalcTextSizeA(big, FLT_MAX, 0, words[0]), font->CalcTextSizeA(big, FLT_MAX, 0, words[1])};
+    float w = std::max(ask_size.x, ws[0].x + ws[1].x + gap) + big * 3, bh = big * 5;
+    ImVec2 c{io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f};
+    ImVec2 lo{c.x - w / 2, c.y - bh / 2}, hi{c.x + w / 2, c.y + bh / 2};
+    dl->AddRectFilled({0, 0}, io.DisplaySize, IM_COL32(0, 0, 0, 110));
+    dl->AddRectFilled(lo, hi, IM_COL32(18, 10, 22, 235), big * 0.2f);
+    dl->AddRect(lo, hi, IM_COL32(190, 160, 90, 255), big * 0.2f, 0, std::max(1.0f, h / 10));
+    text({c.x - ask_size.x / 2, lo.y + big}, kGold, ask, big);
+    float row = lo.y + big * 2.9f, x = c.x - (ws[0].x + ws[1].x + gap) / 2;
+    for (int i = 0; i < 2; i++) {
+        bool on = (i == 0) == yes;
+        if (on) {
+            float pad = big * 0.5f;
+            dl->AddRectFilledMultiColor({x - pad, row - big * 0.1f}, {x + ws[i].x + pad, row + ws[i].y + big * 0.1f},
+                                        IM_COL32(120, 40, 140, 230), IM_COL32(120, 40, 140, 0),
+                                        IM_COL32(120, 40, 140, 0), IM_COL32(120, 40, 140, 230));
+        }
+        text({x, row}, on ? IM_COL32(255, 255, 255, 255) : kDim, words[i], big);
+        x += ws[i].x + gap;
+    }
+}
+
 // the settings the SDK's renderer reads: each frame, and before it starts (GameInit), as DLSS is chosen then
 void MenuToRenderer() {
     // reflections are not offered: an older build's lighting and reflections (7) is lighting
@@ -1615,6 +1774,7 @@ void MenuUi(double fps) {
         dl->AddText(font, h, {x, y}, kGold, text);
     }
     io.MouseDrawCursor = false;
+    QuitDraw();
     {
         // the last frame generation state while it generated: the menu pauses it, and its row speaks of that
         app::FrameGenState fg = app::FrameGen();

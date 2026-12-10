@@ -312,6 +312,8 @@ void SetPlayTime(uint32_t seconds) {
     if (mem::IsCommitted(cv::kGameInfo + 8)) std::memcpy(mem::Base() + cv::kGameInfo + 8, &t, 4);
 }
 
+bool QuitAsking();  // menu.cpp
+
 bool PauseMenuUp() {
     uint32_t v = 0;
     return Read(cv::kMenu, v) && v;
@@ -450,6 +452,16 @@ constexpr Named kMessages[] = {
 };
 }  // namespace ui_state
 
+// the title menu's work (its cursor at +4, live at +8), 0 while the title has none (quit.cpp)
+uint32_t TitleMenuWork() {
+    using namespace ui_state;
+    uint32_t kind = 0, root = 0, child = 0;
+    if (!Read(kKind, kind) || kind != 0 || !Read(kTitleRoot, root)) return 0;
+    uint32_t parent = ObjectWork(root);
+    if (!parent || !Read(parent + 4, child)) return 0;
+    return ObjectWork(child);
+}
+
 static std::string UiJson() {
     using namespace ui_state;
     uint32_t kind = 0, box = 0, yes_no = 0, msg = 0, cursor = 0, live = 0;
@@ -548,6 +560,7 @@ std::string GameStateJson() {
     }
     uint32_t menu = 0, flags_at = 0, flags = 0;
     if (Read(cv::kMenu, menu)) j.Bool("menu", menu != 0);
+    j.Bool("quit_asking", QuitAsking());  // "Quit the game?" up (menu.cpp)
     if (Read(cv::kModalFlags, flags_at) && flags_at && Read(flags_at, flags)) j.Bool("modal", (flags >> 16) & 1);
     // the enemies with HP left in this room, nearest first: actor, type, HP, position, distance across the floor
     float me[3], yaw;

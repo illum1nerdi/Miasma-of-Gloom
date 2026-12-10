@@ -1,0 +1,215 @@
+{
+  "name": "quit",
+  "note": "Quit from the title's menu and the pause menu (src/common/menu.cpp QuitPad): Back tapped asks \"Quit the game?\" with No first, B takes it back and the game goes on; the quitting itself is quit-close.json's.",
+  "steps": [
+    {
+      "until": "ui.screen == 'title' and ui.title.live == 1 and ui.title.cursor == 0 and frame >= 640",
+      "timeout": 120,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "shot": "title-hint",
+      "note": "the title with New Game under the cursor, by its page (telemetry ui), held two polls, and its castle faded in (frame 640; the page is live from about 480): a slow start (a cold shader cache) only waits longer; in widescreen its castle reaches the screen's sides (the Brazilian Portuguese translation's title has a castle of its own, which stood as a 4:3 box through 1.14.0: 0 at both sides against 70 and 49)",
+      "luma": {
+        "left": [
+          0.0,
+          0.2,
+          0.11,
+          0.5
+        ],
+        "right": [
+          0.89,
+          0.2,
+          1.0,
+          0.5
+        ]
+      },
+      "expect": [
+        "not player.active",
+        "not screen.flat",
+        "settings.widescreen == False or (screen.luma.left > 20 and screen.luma.right > 20)"
+      ]
+    },
+    {
+      "press": "0f:back:4f,20f:wait",
+      "shot": "title-ask",
+      "expect": [
+        "quit_asking",
+        "ui.screen == 'title'"
+      ],
+      "note": "Back tapped on the title's menu: \"Quit the game?\", No first"
+    },
+    {
+      "press": "0f:left:4f,20f:wait",
+      "shot": "title-yes",
+      "expect": [
+        "quit_asking"
+      ],
+      "note": "to Yes"
+    },
+    {
+      "press": "0f:b:4f,20f:wait",
+      "expect": [
+        "not quit_asking",
+        "ui.screen == 'title'",
+        "ui.title.cursor == 0"
+      ],
+      "note": "B: the question gone, the title's menu as it was"
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "New Game"
+    },
+    {
+      "until": "ui.screen == 'name'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the name entry"
+    },
+    {
+      "press": "0f:a:4f,15f:a:4f,30f:a:4f,45f:start:4f,75f:a:4f",
+      "note": "AAA, Start (the cursor to the end), A: its question"
+    },
+    {
+      "until": "ui.screen == 'name_confirm' and ui.yes_no == 0",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "\"Is this correct?\" with Yes under the cursor",
+      "shot": "name",
+      "judge": false
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "Yes"
+    },
+    {
+      "until": "ui.screen == 'create_prompt'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "\"There is no save data... Create new save data?\" (No under the cursor)",
+      "expect": [
+        "ui.yes_no == 1"
+      ]
+    },
+    {
+      "press": "0f:left:4f",
+      "note": "to Yes"
+    },
+    {
+      "until": "ui.screen == 'create_prompt' and ui.yes_no == 0",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "Yes under the cursor"
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "Yes: the save made"
+    },
+    {
+      "until": "ui.screen == 'created'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "\"Created new save data.\" (after \"Creating new save data...\")"
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "its box closed: the slot list"
+    },
+    {
+      "until": "ui.screen == 'save_slots'",
+      "timeout": 30,
+      "poll": "10f:wait",
+      "stable": 2,
+      "why": "ui",
+      "note": "the save's slot list (its first slot under the cursor)",
+      "shot": "slots",
+      "judge": false
+    },
+    {
+      "press": "0f:a:4f",
+      "note": "the first slot"
+    },
+    {
+      "until": "ui.screen == 'away' and ui.msg == 'saved'",
+      "timeout": 40,
+      "poll": "10f:wait",
+      "stable": 1,
+      "why": "ui",
+      "note": "the save written (\"Saving...\", then the new game goes on)",
+      "expect": [
+        "name == 'AAA'"
+      ]
+    },
+    {
+      "until": "movies.name == 'st00_00' + ({3: 'd', 4: 'f', 5: 's', 6: 'i'}.get(settings.game_language, '') if release == 'eu' else '')",
+      "timeout": 40,
+      "poll": "5f:wait",
+      "why": "movies",
+      "note": "the opening movie, the release's and language's own clip, playing: skipped at once (the next step's Start)"
+    },
+    {
+      "until": "player.active and camera.special == False and not cutscene and not loading and not menu",
+      "timeout": 90,
+      "poll_by": [
+        [
+          "movies.name",
+          "0:start,30f:wait"
+        ],
+        [
+          "cutscene",
+          "0:start,45f:wait"
+        ],
+        [
+          "menu",
+          "0:b,30f:wait"
+        ]
+      ],
+      "shot": "gameplay",
+      "why": "movies",
+      "note": "each movie skipped as it plays (Start), the opening scenes too, until Hector is in the first courtyard"
+    },
+    {
+      "press": "0:start,1500:wait",
+      "expect": [
+        "menu"
+      ],
+      "note": "the pause menu"
+    },
+    {
+      "press": "0f:back:4f,20f:wait",
+      "shot": "pause-ask",
+      "expect": [
+        "quit_asking",
+        "menu"
+      ],
+      "note": "Back tapped: the question over the pause menu"
+    },
+    {
+      "press": "0f:b:4f,20f:wait",
+      "shot": "pause-back",
+      "expect": [
+        "not quit_asking",
+        "menu"
+      ],
+      "note": "B: the question gone, the pause menu still up"
+    },
+    {
+      "press": "0:b,1500:wait",
+      "expect": [
+        "not menu",
+        "player.active"
+      ],
+      "note": "the pause menu closed: play goes on"
+    }
+  ]
+}
