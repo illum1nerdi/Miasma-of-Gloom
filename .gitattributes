@@ -4,3 +4,5 @@
 *.sh text eol=lf
 tools/linux/** text eol=lf
 tools/release/README-linux.txt text eol=lf
+# the Android build's Gradle wrapper, run by sh
+android/gradlew text eol=lf

@@ -1,0 +1,67 @@
+plugins {
+    id 'com.android.application'
+}
+
+// the repository, the generated game code and the xbe it was made from (gradle.properties, or -PcvGenerated=...)
+def repo = rootProject.file('..').canonicalPath
+def fromRepo = { String p -> new File(p).isAbsolute() ? p : new File(repo, p).canonicalPath }
+def sdlJava = new File(repo, 'out/android/deps/SDL/android-project/app/src/main/java')
+if (!sdlJava.exists()) {
+    throw new GradleException("no SDL in out/android/deps: run tools/android/deps.sh first (docs/android.md)")
+}
+
+android {
+    namespace = 'io.github.illum1nerdi.miasma'
+    compileSdk = 35
+    ndkVersion = '28.2.13676358'
+
+    defaultConfig {
+        applicationId = 'io.github.illum1nerdi.miasma'
+        // Android 11: memfd_create, and nearly every phone in use with a Vulkan driver vkd3d can run on
+        minSdk = 30
+        targetSdk = 35
+        versionCode = 1
+        versionName = '0.1'
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+        externalNativeBuild {
+            cmake {
+                // the game wants speed even in a debug APK: the native code is always optimised
+                arguments '-DANDROID_STL=c++_shared', '-DCMAKE_BUILD_TYPE=Release',
+                          "-DCV_GENERATED=${fromRepo(project.property('cvGenerated'))}",
+                          "-DCV_XBE=${fromRepo(project.property('cvXbe'))}"
+                targets 'main', 'Castlevania_code'
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path '../CMakeLists.txt'
+            version '3.31.6'
+        }
+    }
+    sourceSets {
+        main {
+            java.srcDirs += sdlJava
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    packaging {
+        jniLibs {
+            // stored, not compressed: loaded from the APK as they are
+            useLegacyPackaging = false
+        }
+    }
+    lint {
+        abortOnError = false
+    }
+}

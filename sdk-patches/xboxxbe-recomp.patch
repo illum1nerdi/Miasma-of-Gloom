@@ -18389,12 +18389,23 @@ index 0000000..7cb4018
 +#endif
 diff --git a/runtime/linux/dlss_vk.cpp b/runtime/linux/dlss_vk.cpp
 new file mode 100644
-index 0000000..6a23d2f
+index 0000000..d037524
 --- /dev/null
 +++ b/runtime/linux/dlss_vk.cpp
-@@ -0,0 +1,518 @@
+@@ -0,0 +1,529 @@
 +// Linux: NVIDIA DLSS on Vulkan through NVIDIA's NGX (linux/dlss_vk.h)
-+#ifndef _WIN32
++#if defined(__ANDROID__)
++// Android: no DLSS, NGX being NVIDIA's desktop driver's; the settings do not offer it
++#include "linux/dlss_vk.h"
++
++namespace gpu::linux_dlss {
++bool Load() { return false; }
++bool Loaded() { return false; }
++void InstanceExtensions(std::vector<const char*>&) {}
++void DeviceExtensions(VkInstance, VkPhysicalDevice, std::vector<const char*>&) {}
++std::unique_ptr<framegen::AntiAlias> MakeDlss(ID3D12Device*, ID3D12CommandQueue*) { return nullptr; }
++}  // namespace gpu::linux_dlss
++#elif !defined(_WIN32)
 +#include "linux/dlss_vk.h"
 +
 +#include <dlfcn.h>
@@ -19294,16 +19305,17 @@ index 0000000..03053b4
 +}  // namespace gpu::linux_fsr
 diff --git a/runtime/linux/game_code.cpp b/runtime/linux/game_code.cpp
 new file mode 100644
-index 0000000..1f12760
+index 0000000..a860446
 --- /dev/null
 +++ b/runtime/linux/game_code.cpp
-@@ -0,0 +1,724 @@
+@@ -0,0 +1,740 @@
 +// Linux: the recompiled game code built on the player's PC (app/game_code.cpp's, on Windows). xbe_recomp translates
 +// each xbe of GameInfo::images to C++, clang compiles that and ld.lld links it into <exe>.so beside the executables,
 +// all from the compiler folder: the library has no C runtime of its own, and the names the executable overrides
 +// (compiler/<exe>.hooks, written as it was built) bind to the executable's as it is loaded. The first start does this
 +// behind a progress window; finished objects are kept, so a closed window or a crash loses only the files in progress.
 +#ifndef _WIN32
++#include <dlfcn.h>
 +#include <fcntl.h>
 +#include <signal.h>
 +#include <sys/file.h>
@@ -20002,6 +20014,21 @@ index 0000000..1f12760
 +}  // namespace
 +
 +bool PrepareGameCode(const GameFiles& game) {
++#if defined(__ANDROID__)
++    // Android: a phone cannot build the game code, so the APK carries it, built on the player's PC from their copy
++    // (android/CMakeLists.txt). The app's library is made global first, so the names it overrides bind to it, as an
++    // executable's do on Linux
++    (void)game;
++    Dl_info self{};
++    if (dladdr(reinterpret_cast<void*>(&PrepareGameCode), &self) && self.dli_fname)
++        dlopen(self.dli_fname, RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD);
++    for (auto& [xbe, exe] : kGame.images)
++        if (std::string_view(xbe) == IMAGE_XBE && dispatch::Load("lib" + std::string(exe) + "_code.so")) return true;
++    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, linuxapp::Utf8(kGame.title).c_str(),
++                             "The game's code is not in this app: build it from your copy of the game on your PC.",
++                             nullptr);
++    return false;
++#endif
 +    // one build at a time: a second copy of the game started meanwhile waits for it, then finds the library current
 +    std::error_code ec;
 +    fs::create_directories(CompilerDir() / "work", ec);
@@ -20451,10 +20478,10 @@ index 0000000..08dbd97
 +#endif
 diff --git a/runtime/linux/main.cpp b/runtime/linux/main.cpp
 new file mode 100644
-index 0000000..e961dc5
+index 0000000..3cca56b
 --- /dev/null
 +++ b/runtime/linux/main.cpp
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,413 @@
 +// Linux: the host's window and main loop (app/main.cpp's), on SDL. The main thread takes SDL's events: ImGui's input,
 +// the window messages GameInfo::message knows, controllers plugged in or out, the display settings; the game and
 +// the renderer run on threads of their own as on Windows.
@@ -20475,6 +20502,10 @@ index 0000000..e961dc5
 +#include <thread>
 +
 +#include <imgui.h>
++#if defined(__ANDROID__)
++// Android: SDL's activity calls SDL_main in the app's library, which this header makes of main
++#include <SDL3/SDL_main.h>
++#endif
 +
 +#include "app/app.h"
 +#include "core/input.h"
@@ -20696,8 +20727,15 @@ index 0000000..e961dc5
 +
 +std::filesystem::path ExeDir() {
 +    static const std::filesystem::path dir = [] {
++#if defined(__ANDROID__)
++        // Android: the app's folder on shared storage (Android/data/<package>/files), which a PC reaches over USB, in
++        // place of the executable's: the game's files (assets), saves (hdd), settings, logs and texture packs
++        if (const char* ext = SDL_GetAndroidExternalStoragePath()) return std::filesystem::path(ext);
++        return std::filesystem::path(SDL_GetAndroidInternalStoragePath());
++#else
 +        std::error_code ec;
 +        return std::filesystem::read_symlink("/proc/self/exe", ec).parent_path();
++#endif
 +    }();
 +    return dir;
 +}

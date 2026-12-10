@@ -43,7 +43,7 @@
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <wrl/client.h>
-#else
+#elif !defined(__ANDROID__)
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -375,6 +375,14 @@ private:
     uint32_t want_ = 0;
     bool stop_ = false;
     std::thread thread_;  // last: started once the rest is made
+};
+#elif defined(__ANDROID__)
+// Android: no decoder for a movie pack's HD movies yet (MediaCodec's, to come): the game plays its own
+class Decoder {
+public:
+    Decoder(fs::path, uint32_t, uint8_t) {}
+    std::shared_ptr<const gpu::Replacement> Frame(uint32_t) { return nullptr; }
+    bool Failed() const { return true; }
 };
 #else
 // Linux: FFmpeg's decoding (libavformat, libavcodec and swscale; a release's lib folder has an LGPL build of them with

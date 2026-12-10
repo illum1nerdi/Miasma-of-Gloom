@@ -486,6 +486,7 @@ void WidescreenRows(bool& save);  // below
 void DisplayTab(bool& save) {
     app::Settings& s = app::Get();
     if (!Section(T("SCREEN"), "display")) return;
+#ifndef __ANDROID__  // Android: always the whole screen, at its own resolution (Render scale sets the 3D's)
     Row(T("Display mode"), T("Borderless fills the monitor without changing its mode and switches away instantly."));
     if (Choice("##mode", s.display_mode,
                {app::DisplayMode::Fullscreen, app::DisplayMode::Borderless, app::DisplayMode::Windowed},
@@ -520,15 +521,18 @@ void DisplayTab(bool& save) {
             Track();
         }
     }
+#endif
     // no frame rate cap here: the game's logic steps once a frame, so it is held at the 60 it was made for
     Row("V-Sync", T("Off can tear and lowers input latency a little. The game runs at 60 FPS either way."));
     save |= Check("##vsync", &s.vsync);
     ImGui::EndTable();
     if (Section(T("WIDESCREEN"), "wide")) WidescreenRows(save);
+#ifndef __ANDROID__  // Android: no HDR output (the desktops' HDR modes only)
     if (Section("HDR", "hdr")) {
         HdrRows(save);
         ImGui::EndTable();
     }
+#endif
 }
 
 void GraphicsTab(bool& save) {
@@ -620,6 +624,9 @@ void GraphicsTab(bool& save) {
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
         save |= Choice<uint32_t>("##ao", g_ambient_occlusion, {0, 1, 2}, {Name("Off"), Name("Low"), Name("High")});
     }
+#ifdef __ANDROID__
+    g_ray_tracing = 0;  // Android: no ray tracing (DXR, desktop graphics cards'), nor its lighting strength
+#else
     Row(T("Ray tracing"), RtHelp());
     {
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
@@ -647,6 +654,7 @@ void GraphicsTab(bool& save) {
             Note(T("needs Ray tracing"));
         }
     }
+#endif
     // (ray_tracing_quality, g_rt_quality, is castlevania.toml's alone: Ray tracing is the path traced lighting, 3; a
     // handheld sets the key to 0, Low, by hand; an older release's file has it set to 3 once, settings_version.h)
     Row(T("Anisotropic filtering"), T("Keeps floors and walls sharp where they are seen at an angle. It costs little."));
