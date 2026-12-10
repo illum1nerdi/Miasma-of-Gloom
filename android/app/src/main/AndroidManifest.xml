@@ -18,8 +18,7 @@
         android:theme="@style/AppTheme"
         android:hardwareAccelerated="true"
         android:appCategory="game"
-        android:isGame="true"
-        android:extractNativeLibs="false">
+        android:isGame="true">
         <activity
             android:name=".GameActivity"
             android:exported="true"

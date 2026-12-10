@@ -1,9 +1,12 @@
-# The Android app's native libraries, built by Gradle (app/build.gradle) with the NDK for ARM64:
+# The Android app's native code, built by Gradle (app/build.gradle) with the NDK for ARM64:
 #   libmain.so              the SDK runtime on its Linux layer (SDL3, D3D12 on Vulkan through vkd3d) and the game's own
 #                           sources (src/common, src/game), which SDL's activity starts
-#   libCastlevania_code.so  the recompiled game, from generated/game (build.bat writes it from the player's own copy)
-# Unlike the PC releases nothing is built on the phone: the APK made on the player's PC carries their game code, and is
-# theirs alone (never share it: it holds the game's code).
+#   libxbe_recomp.so        the recompiler, a program (an app may start only the programs it was installed with, and
+#                           only from its library folder, so they are named as libraries)
+#   assets/compiler         the files the recompiler and clang need (cmake/compiler_assets.cmake)
+# libllvm.so (clang and ld.lld, tools/android/llvm.bat) goes in with them. As on Linux the player's own copy of the game
+# is built on the phone at the first start (runtime/linux/game_code.cpp); the APK holds no code of the game's.
+#   libCastlevania_code.so  only with CV_GAME_CODE, for testing: the game code built here from generated/game
 cmake_minimum_required(VERSION 3.25)
 project(castlevania_android LANGUAGES C CXX)
 
@@ -25,6 +28,10 @@ foreach(need ${RT}/cpu/x86_ops.h ${CV_GENERATED}/x86_func_mapping.cpp ${CV_XBE})
 endforeach()
 
 include(FetchContent)
+set(ZYDIS_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(ZYDIS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(ZYDIS_BUILD_DOXYGEN OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(zydis GIT_REPOSITORY https://github.com/zyantific/zydis.git GIT_TAG v4.1.1 GIT_SHALLOW TRUE)
 FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git GIT_TAG v3.4.0 GIT_SHALLOW TRUE)
 FetchContent_Declare(imgui GIT_REPOSITORY https://github.com/ocornut/imgui.git GIT_TAG v1.91.0 GIT_SHALLOW TRUE)
 FetchContent_Declare(stb GIT_REPOSITORY https://github.com/nothings/stb.git GIT_TAG d14d46f6b44456eb88beac58cba833a4135d4c89)
@@ -42,7 +49,7 @@ if(EXISTS ${REPO}/out/android/deps/SDL/CMakeLists.txt)
     set(FETCHCONTENT_SOURCE_DIR_SDL3 ${REPO}/out/android/deps/SDL)
 endif()
 FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git GIT_TAG release-3.4.16 GIT_SHALLOW TRUE)
-FetchContent_MakeAvailable(tomlplusplus imgui stb xxhash SDL3)
+FetchContent_MakeAvailable(zydis tomlplusplus imgui stb xxhash SDL3)
 
 include(cmake/vkd3d.cmake)
 
@@ -93,8 +100,9 @@ target_compile_definitions(main PRIVATE XBE_CODE_LIBRARY NOMINMAX WIDL_EXPLICIT_
 target_compile_options(main PRIVATE -fno-strict-aliasing -fconstexpr-steps=8388608 -Wno-nontrivial-memcall)
 target_link_libraries(main PRIVATE tomlplusplus::tomlplusplus SDL3::SDL3-shared vkd3d_headers vkd3d vkd3d_utils
                       vkd3d_shader vulkan GLESv3 EGL android log dl)
-# what the game code calls, exported (as -rdynamic does for the Linux executable)
-target_link_options(main PRIVATE -Wl,--export-dynamic -Wl,--gc-sections -Wl,-z,max-page-size=16384)
+# what the game code calls, exported (as -rdynamic does for the Linux executable), and global (-z global): looked up
+# before the game code's own names, so those it overrides bind to it, as to the executable on Linux
+target_link_options(main PRIVATE -Wl,--export-dynamic -Wl,--gc-sections -Wl,-z,max-page-size=16384 -Wl,-z,global)
 
 # the names libmain.so overrides (the SDK's cmake/xbe_hooks.cmake): the version script a game code library for this
 # runtime is linked with, here or on the player's PC (Castlevania.hooks goes with the PC release)
@@ -105,11 +113,37 @@ add_custom_command(OUTPUT ${CODE_MAP}
     DEPENDS main ${XBE_SDK}/cmake/xbe_hooks.cmake VERBATIM)
 add_custom_target(Castlevania_hooks ALL DEPENDS ${CODE_MAP})
 
+# what Gradle packages besides the libraries it builds (app/build.gradle): the programs, in out/android/jniLibs, and
+# the compiler files, in out/android/assets
+set(CV_JNILIBS ${REPO}/out/android/jniLibs/arm64-v8a)
+set(CV_ASSETS ${REPO}/out/android/assets)
+
+# the recompiler
+file(GLOB RECOMP_SOURCES CONFIGURE_DEPENDS ${XBE_SDK}/tools/recomp/*.cpp)
+add_executable(xbe_recomp ${RECOMP_SOURCES})
+target_include_directories(xbe_recomp PRIVATE ${RT} ${XBE_SDK}/tools/recomp)
+target_link_libraries(xbe_recomp PRIVATE Zydis tomlplusplus::tomlplusplus)
+target_link_options(xbe_recomp PRIVATE -Wl,-z,max-page-size=16384)
+add_custom_command(TARGET xbe_recomp POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CV_JNILIBS}
+    COMMAND ${CMAKE_STRIP} -o ${CV_JNILIBS}/libxbe_recomp.so $<TARGET_FILE:xbe_recomp> VERBATIM)
+
+file(GLOB CV_CONFIGS CONFIGURE_DEPENDS ${REPO}/config/*.toml)
+file(GLOB CV_FREESTANDING CONFIGURE_DEPENDS ${RT}/cpu/freestanding/*)
+set(CV_SYSLIB ${CMAKE_SYSROOT}/usr/lib/${CMAKE_LIBRARY_ARCHITECTURE}/${ANDROID_PLATFORM_LEVEL})
+add_custom_command(OUTPUT ${CV_ASSETS}/compiler/files.txt
+    COMMAND ${CMAKE_COMMAND} -DOUT=${CV_ASSETS}/compiler -DSDK=${XBE_SDK} "-DCONFIGS=${CV_CONFIGS}"
+            -DHOOKS=${CMAKE_BINARY_DIR}/Castlevania.hooks -DSYSLIB=${CV_SYSLIB}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/compiler_assets.cmake
+    DEPENDS ${CODE_MAP} ${CV_CONFIGS} ${CV_FREESTANDING} ${RT}/cpu/x86_ops.h ${RT}/cpu/x86_context.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/cmake/compiler_assets.cmake VERBATIM)
+add_custom_target(compiler_assets ALL DEPENDS ${CV_ASSETS}/compiler/files.txt)
+
 # The game code, for testing on your own phone only (CV_GAME_CODE, Gradle's -PcvGameCode=true): an APK with it holds
-# code made from the game and is never published. A published APK has none: the player's own is built from their copy
-# and imported (runtime/linux/game_code.cpp). Built as on the player's PC: nothing linked but its version script, its
-# names (the runtime's, the C++ runtime's, the unwinder's through x86_unwind_resume) found in libmain.so, which the
-# runtime makes global first, and in Android's libc and libm
+# code made from the game and is never published. A published APK has none: the phone builds the player's own from
+# their copy (runtime/linux/game_code.cpp). Built as there: nothing linked but its version script and Android's libc
+# and libm, its other names (the runtime's, the C++ runtime's, the unwinder's through x86_unwind_resume) found in
+# libmain.so, which is global
 option(CV_GAME_CODE "also build libCastlevania_code.so from CV_GENERATED: for testing, never to publish" OFF)
 if(CV_GAME_CODE)
     file(GLOB CODE_SOURCES CONFIGURE_DEPENDS ${CV_GENERATED}/x86_recomp.*.cpp)
@@ -123,4 +157,5 @@ if(CV_GAME_CODE)
     add_dependencies(Castlevania_code Castlevania_hooks)
     target_link_options(Castlevania_code PRIVATE -nostdlib -Wl,--version-script=${CODE_MAP} -Wl,--undefined-version
                         -Wl,-z,undefs -Wl,-z,max-page-size=16384)
+    target_link_libraries(Castlevania_code PRIVATE c m)
 endif()

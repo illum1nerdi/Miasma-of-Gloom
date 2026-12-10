@@ -9,6 +9,9 @@ def fromRepo = { String p -> new File(p).isAbsolute() ? p : new File(repo, p).ca
 // it holds code made from the game. A published one has none, and the player imports their own (docs/android.md)
 def gameCode = project.findProperty('cvGameCode') == 'true'
 def sdlJava = new File(repo, 'out/android/deps/SDL/android-project/app/src/main/java')
+if (!new File(repo, 'out/android/jniLibs/arm64-v8a/libllvm.so').exists()) {
+    throw new GradleException("no clang for Android in out/android/jniLibs: run tools/android/llvm.bat first (docs/android.md)")
+}
 if (!sdlJava.exists()) {
     throw new GradleException("no SDL in out/android/deps: run tools/android/deps.sh first (docs/android.md)")
 }
@@ -36,7 +39,8 @@ android {
                           "-DCV_GENERATED=${fromRepo(project.property('cvGenerated'))}",
                           "-DCV_XBE=${fromRepo(project.property('cvXbe'))}",
                           "-DCV_GAME_CODE=${gameCode ? 'ON' : 'OFF'}"
-                targets(*(gameCode ? ['main', 'Castlevania_hooks', 'Castlevania_code'] : ['main', 'Castlevania_hooks']))
+                def nativeTargets = ['main', 'Castlevania_hooks', 'xbe_recomp', 'compiler_assets']
+                targets(*(gameCode ? nativeTargets + ['Castlevania_code'] : nativeTargets))
             }
         }
     }
@@ -49,6 +53,9 @@ android {
     sourceSets {
         main {
             java.srcDirs += sdlJava
+            // the programs and compiler files android/CMakeLists.txt and tools/android/llvm.bat write
+            jniLibs.srcDirs += new File(repo, 'out/android/jniLibs')
+            assets.srcDirs += new File(repo, 'out/android/assets')
         }
     }
     buildTypes {
@@ -62,11 +69,17 @@ android {
     }
     packaging {
         jniLibs {
-            // stored, not compressed: loaded from the APK as they are
-            useLegacyPackaging = false
+            // extracted at install (the manifest's extractNativeLibs): the compiler's programs are started from there
+            useLegacyPackaging = true
         }
     }
     lint {
         abortOnError = false
     }
+}
+
+// the compiler files are written by the CMake build (android/CMakeLists.txt's compiler_assets), so it runs first
+tasks.matching { it.name ==~ /merge(\w+)Assets/ }.configureEach { t ->
+    def variant = (t.name =~ /merge(\w+)Assets/)[0][1]
+    dependsOn tasks.matching { it.name == "externalNativeBuild${variant}" }
 }
