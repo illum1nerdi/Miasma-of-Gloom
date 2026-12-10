@@ -4660,12 +4660,11 @@ private:
         Segmented<uint32_t>("signal", settings_.crt_signal, {0, 1, 2, 3, 4},
                             {"RF", "RCA", "S-Video", T("Component"), "RGB"});
         EndSetting();
-        BeginSetting(T("Black frame insertion"), T("A black frame between the game's frames, so motion looks as sharp "
-                                                   "as on a CRT, with some flicker and a darker picture. 120 Hz is "
-                                                   "recommended; it runs on any multiple of 60 from 120 Hz, with "
-                                                   "V-Sync on."));
+        BeginSetting(T("Black frame insertion"), T("A black frame between the game's frames, for motion as sharp as "
+                                                   "on a CRT, with some flicker and a dimmer picture. Needs V-Sync."));
         ToggleRight("bfi", settings_.bfi);
-        ControlNote(kMuted, T("120 Hz recommended"));
+        ControlNote(kMuted, T("Only for displays at 120 Hz or above. The refresh rate drops to the nearest multiple "
+                              "of 60 to prevent judder."));
         EndSetting();
         // the CRT's own, shown while it is on (as HDR's brightness levels)
         if (settings_.crt) {

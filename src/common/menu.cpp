@@ -678,15 +678,18 @@ void GraphicsTab(bool& save) {
         save |= Choice<uint32_t>("##signal", g_crt_signal, {0, 1, 2, 3, 4},
                                  {Raw("RF"), Raw("RCA"), Raw("S-Video"), Name("Component"), Raw("RGB")});
     }
-    Row(T("Black frame insertion"), T("A black frame between the game's frames, so motion looks as sharp as on a CRT, "
-                                      "with some flicker and a darker picture. 120 Hz is recommended; it runs on any "
-                                      "multiple of 60 from 120 Hz, with V-Sync on."));
+    static std::string bfi_help;
+    bfi_help = std::string(T("A black frame between the game's frames, for motion as sharp as on a CRT, with some "
+                             "flicker and a dimmer picture. Needs V-Sync.")) + " " +
+               T("Only for displays at 120 Hz or above. The refresh rate drops to the nearest multiple of 60 to "
+                 "prevent judder.");
+    Row(T("Black frame insertion"), bfi_help.c_str());
     save |= Check("##bfi", &g_bfi);
     {
         uint32_t hz = gpu::g_bfi_running.load(std::memory_order_relaxed);
-        if (!g_bfi) Note(T("120 Hz recommended"));
+        if (!g_bfi) Note(T("120 Hz or above only"));
         else if (hz) Note(F("on at {} Hz", {std::to_string(hz)}).c_str());
-        else Note(T("needs 120 Hz and V-Sync"));
+        else Note(T("needs 120 Hz or above and V-Sync"));
     }
     // the CRT's own, shown while it is on (as the launcher's)
     if (g_crt) {
