@@ -2752,7 +2752,7 @@ index 7e6507d..d3c271d 100644
      va_list ap;
      va_start(ap, fmt);
 diff --git a/runtime/cpu/dispatch.cpp b/runtime/cpu/dispatch.cpp
-index c810896..1075a30 100644
+index c810896..634156e 100644
 --- a/runtime/cpu/dispatch.cpp
 +++ b/runtime/cpu/dispatch.cpp
 @@ -6,6 +6,8 @@
@@ -2823,7 +2823,7 @@ index c810896..1075a30 100644
      g_lo = X86CodeBase;
      g_hi = X86CodeEnd;
  #endif
-@@ -137,6 +163,19 @@ uint32_t KernelThunkAddress(uint32_t ordinal) { return kKernelThunkBase + ordina
+@@ -137,6 +163,29 @@ uint32_t KernelThunkAddress(uint32_t ordinal) { return kKernelThunkBase + ordina
  
  }  // namespace dispatch
  
@@ -2840,11 +2840,21 @@ index c810896..1075a30 100644
 +}
 +#endif
 +
++#if defined(__ANDROID__)
++#include <unwind.h>
++// Android: the game code library has no C++ runtime of its own and takes it from the app's library, but the NDK's
++// unwinder is hidden in it. The game code's cleanups resume unwinding here instead (its link's
++// cpu/x86_ops.h's _Unwind_Resume), a tail call, so the unwinder sees the cleanup's own frame
++extern "C" __attribute__((visibility("default"))) void x86_unwind_resume(_Unwind_Exception* e) {
++    [[clang::musttail]] return _Unwind_Resume(e);
++}
++#endif
++
  void x86_icall(X86Context& ctx, uint8_t* base, uint32_t target) {
      ctx.last_icall = target;
      if (target >= g_lo && target < g_hi && g_continuation[target - g_lo]) throw X86Resume{target, ctx.esp};
 diff --git a/runtime/cpu/x86_ops.h b/runtime/cpu/x86_ops.h
-index 09562e7..8916ddc 100644
+index 09562e7..65e7dd3 100644
 --- a/runtime/cpu/x86_ops.h
 +++ b/runtime/cpu/x86_ops.h
 @@ -23,16 +23,29 @@ typedef double __attribute__((aligned(1), may_alias)) x86_f64u;
@@ -2878,6 +2888,22 @@ index 09562e7..8916ddc 100644
  #else
  // the headless harness links the generated code into its executable
  #define X86_HOST_API
+@@ -41,6 +54,15 @@ extern "C" __attribute__((used)) inline int _fltused = 0;
+     extern "C" __attribute__((weak, noinline)) void name(X86Context& __restrict ctx, uint8_t* base) { impl(ctx, base); }
+ #endif
+ 
++#if defined(X86_GAME_CODE) && defined(__ANDROID__)
++// Android: the game code's cleanups resume unwinding through the app library's unwinder, which the NDK hides in it
++// (cpu/dispatch.cpp, x86_unwind_resume); weak in each partition, one kept
++extern "C" void x86_unwind_resume(void* exception);
++extern "C" __attribute__((weak, visibility("hidden"))) void _Unwind_Resume(void* exception) {
++    [[clang::musttail]] return x86_unwind_resume(exception);
++}
++#endif
++
+ #define X86_FUNC(name) extern "C" X86_HOST_EXPORT void name(X86Context& __restrict ctx, uint8_t* base)
+ #define X86_EXTERN_FUNC(name) extern "C" void name(X86Context& __restrict ctx, uint8_t* base)
+ // [xbe] trace: logs the caller and arguments on entry, eax on return
 diff --git a/runtime/gpu/backend.h b/runtime/gpu/backend.h
 index c82ae36..7581aa4 100644
 --- a/runtime/gpu/backend.h

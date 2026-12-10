@@ -7,6 +7,6 @@ import org.libsdl.app.SDLActivity;
 public class GameActivity extends SDLActivity {
     @Override
     protected String[] getLibraries() {
-        return new String[] {"c++_shared", "SDL3", "main"};
+        return new String[] {"SDL3", "main"};
     }
 }

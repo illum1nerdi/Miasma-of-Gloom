@@ -96,26 +96,31 @@ target_link_libraries(main PRIVATE tomlplusplus::tomlplusplus SDL3::SDL3-shared 
 # what the game code calls, exported (as -rdynamic does for the Linux executable)
 target_link_options(main PRIVATE -Wl,--export-dynamic -Wl,--gc-sections -Wl,-z,max-page-size=16384)
 
-# the game code: compiled as cmake/XbeRecomp.cmake compiles it for Linux, for ARMv8.2 (inline atomics)
-file(GLOB CODE_SOURCES CONFIGURE_DEPENDS ${CV_GENERATED}/x86_recomp.*.cpp)
-add_library(Castlevania_code SHARED ${CODE_SOURCES} ${CV_GENERATED}/x86_func_mapping.cpp)
-target_include_directories(Castlevania_code PRIVATE ${RT} ${CV_GENERATED})
-target_include_directories(Castlevania_code SYSTEM PRIVATE ${RT}/cpu/freestanding)
-target_compile_definitions(Castlevania_code PRIVATE X86_GAME_CODE NDEBUG)
-target_compile_options(Castlevania_code PRIVATE -O2 -march=armv8.2-a -fno-strict-aliasing -nostdinc -nostdinc++ -w)
-set_target_properties(Castlevania_code PROPERTIES CXX_EXTENSIONS OFF)
-# the names libmain.so overrides stay global, to bind to it once it is made global (runtime/linux/game_code.cpp);
-# every other name local, so the game calls its own bodies directly (the SDK's cmake/xbe_hooks.cmake)
+# the names libmain.so overrides (the SDK's cmake/xbe_hooks.cmake): the version script a game code library for this
+# runtime is linked with, here or on the player's PC (Castlevania.hooks goes with the PC release)
 set(CODE_MAP ${CMAKE_BINARY_DIR}/code.map)
 add_custom_command(OUTPUT ${CODE_MAP}
     COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DEXE=$<TARGET_FILE:main> -DHOOKS=${CMAKE_BINARY_DIR}/Castlevania.hooks
             -DMAP=${CODE_MAP} -P ${XBE_SDK}/cmake/xbe_hooks.cmake
     DEPENDS main ${XBE_SDK}/cmake/xbe_hooks.cmake VERBATIM)
-add_custom_target(Castlevania_hooks DEPENDS ${CODE_MAP})
-add_dependencies(Castlevania_code Castlevania_hooks)
-set_target_properties(Castlevania_code PROPERTIES LINK_DEPENDS ${CODE_MAP})
-target_link_options(Castlevania_code PRIVATE -Wl,--version-script=${CODE_MAP} -Wl,--undefined-version
-                    -Wl,-z,max-page-size=16384)
-# the runtime's services from libmain.so (already loaded when the game code is): resolved at link time, so Android's
-# own check of a library's undefined names passes
-target_link_libraries(Castlevania_code PRIVATE main)
+add_custom_target(Castlevania_hooks ALL DEPENDS ${CODE_MAP})
+
+# The game code, for testing on your own phone only (CV_GAME_CODE, Gradle's -PcvGameCode=true): an APK with it holds
+# code made from the game and is never published. A published APK has none: the player's own is built from their copy
+# and imported (runtime/linux/game_code.cpp). Built as on the player's PC: nothing linked but its version script, its
+# names (the runtime's, the C++ runtime's, the unwinder's through x86_unwind_resume) found in libmain.so, which the
+# runtime makes global first, and in Android's libc and libm
+option(CV_GAME_CODE "also build libCastlevania_code.so from CV_GENERATED: for testing, never to publish" OFF)
+if(CV_GAME_CODE)
+    file(GLOB CODE_SOURCES CONFIGURE_DEPENDS ${CV_GENERATED}/x86_recomp.*.cpp)
+    add_library(Castlevania_code SHARED ${CODE_SOURCES} ${CV_GENERATED}/x86_func_mapping.cpp)
+    target_include_directories(Castlevania_code PRIVATE ${RT} ${CV_GENERATED})
+    target_include_directories(Castlevania_code SYSTEM PRIVATE ${RT}/cpu/freestanding)
+    target_compile_definitions(Castlevania_code PRIVATE X86_GAME_CODE NDEBUG)
+    # ARMv8.2: the game's locked instructions as inline atomics
+    target_compile_options(Castlevania_code PRIVATE -O2 -march=armv8.2-a -fno-strict-aliasing -nostdinc -nostdinc++ -w)
+    set_target_properties(Castlevania_code PROPERTIES CXX_EXTENSIONS OFF LINK_DEPENDS ${CODE_MAP})
+    add_dependencies(Castlevania_code Castlevania_hooks)
+    target_link_options(Castlevania_code PRIVATE -nostdlib -Wl,--version-script=${CODE_MAP} -Wl,--undefined-version
+                        -Wl,-z,undefs -Wl,-z,max-page-size=16384)
+endif()
