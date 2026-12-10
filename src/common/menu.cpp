@@ -86,6 +86,8 @@ bool g_crt = false;
 uint32_t g_crt_bloom = 30, g_crt_curvature = 30, g_crt_mask = 50, g_crt_halation = 20, g_crt_brightness = 100;
 // black frame insertion, with the CRT or without it (gpu::g_bfi)
 bool g_bfi = false;
+// supersample and downsample: the frame shrunk to 480 lines (gpu::g_downsample)
+bool g_downsample = false;
 extern bool g_menu_spread;       // widescreen.cpp: the pause menu's columns toward the screen's sides
 extern std::string g_translation;  // translation.cpp: a fan translation's folder in mods, empty none
 extern bool g_translation_dub;     // translation.cpp: its voices too
@@ -523,6 +525,12 @@ void DisplayTab(bool& save) {
     // no frame rate cap here: the game's logic steps once a frame, so it is held at the 60 it was made for
     Row("V-Sync", T("Off can tear and lowers input latency a little. The game runs at 60 FPS either way."));
     save |= Check("##vsync", &s.vsync);
+    Row(T("Supersample + downsample"), T("The game drawn at the screen's resolution (or the render scale's), then "
+                                         "shrunk to 480 lines as the Xbox output it, for smooth edges at the "
+                                         "original's sharpness. Shown scaled up crisply, or through the CRT shader "
+                                         "when it is on."));
+    save |= Check("##downsample", &g_downsample);
+    Note(T("Downsamples to 480p"));
     ImGui::EndTable();
     if (Section(T("WIDESCREEN"), "wide")) WidescreenRows(save);
     if (Section("HDR", "hdr")) {
@@ -1125,6 +1133,7 @@ void Defaults() {
     g_crt_halation = 20;
     g_crt_brightness = 100;
     g_bfi = false;
+    g_downsample = false;
     g_volume = g_music_volume = g_effects_volume = 100;
     g_rt_quality = 3;
     g_translation_dub = true;  // the translation itself kept, a language as the game's
@@ -1547,6 +1556,7 @@ void MenuToRenderer() {
     gpu::g_crt_halation.store(std::min<uint32_t>(g_crt_halation, 100), std::memory_order_relaxed);
     gpu::g_crt_brightness.store(std::clamp<uint32_t>(g_crt_brightness, 50, 150), std::memory_order_relaxed);
     gpu::g_bfi.store(g_bfi, std::memory_order_relaxed);
+    gpu::g_downsample.store(g_downsample, std::memory_order_relaxed);
     // and the SDK's mixer
     audio::g_volume.store(float(std::min<uint32_t>(g_volume, 200)) / 100.0f, std::memory_order_relaxed);
     audio::g_stream_volume.store(float(std::min<uint32_t>(g_music_volume, 200)) / 100.0f, std::memory_order_relaxed);

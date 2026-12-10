@@ -66,6 +66,7 @@ extern uint32_t g_rt_quality;                 // menu.cpp, read by the SDK's ren
 extern uint32_t g_crt_signal, g_crt_bloom, g_crt_curvature, g_crt_mask, g_crt_halation, g_crt_brightness;  // menu.cpp
 extern bool g_crt;                            // menu.cpp, read by the SDK's renderer (gpu::g_crt)
 extern bool g_bfi;                            // menu.cpp, read by the SDK's renderer (gpu::g_bfi)
+extern bool g_downsample;                     // menu.cpp, read by the SDK's renderer (gpu::g_downsample)
 extern std::string g_translation;             // translation.cpp: the translation's folder in mods, empty none
 extern bool g_translation_dub;                // translation.cpp: its voices too
 void GameInit();                              // setup.cpp
@@ -183,6 +184,7 @@ const app::GameInfo app::kGame = {
                 {"crt_halation", nullptr, &g_crt_halation},
                 {"crt_brightness", nullptr, &g_crt_brightness},
                 {"black_frame_insertion", &g_bfi, nullptr},
+                {"downsample_480p", &g_downsample, nullptr},
                 {"translation_dub", &g_translation_dub, nullptr}},
     .load = SettingsLoad,                 // reads more from the settings file's toml::table: its version, migrated
     .save = SettingsSave,                 // writes more into it: the version
