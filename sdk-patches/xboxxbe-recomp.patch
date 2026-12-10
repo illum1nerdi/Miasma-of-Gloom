@@ -48,10 +48,10 @@ index d4d3144..9929e42 100644
 +COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 +OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 diff --git a/cmake/XbeRecomp.cmake b/cmake/XbeRecomp.cmake
-index 22e033f..3495213 100644
+index 22e033f..798ba49 100644
 --- a/cmake/XbeRecomp.cmake
 +++ b/cmake/XbeRecomp.cmake
-@@ -22,6 +22,11 @@ set(SDL_GPU OFF CACHE BOOL "" FORCE)
+@@ -22,6 +22,18 @@ set(SDL_GPU OFF CACHE BOOL "" FORCE)
  set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
  FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git GIT_TAG release-3.4.16 GIT_SHALLOW TRUE)
  FetchContent_MakeAvailable(zydis tomlplusplus imgui SDL3)
@@ -60,10 +60,17 @@ index 22e033f..3495213 100644
 +    FetchContent_Declare(stb GIT_REPOSITORY https://github.com/nothings/stb.git GIT_TAG d14d46f6b44456eb88beac58cba833a4135d4c89)
 +    FetchContent_MakeAvailable(stb)
 +endif()
++# the generated code's target CPU: x86-64-v2 on PCs; ARMv8.2 on ARM64 (Android phones, ARM Linux), whose LSE atomics
++# the game's lock prefixed instructions become inline
++if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
++    set(XBE_CODE_ARCH_FLAGS -march=armv8.2-a)
++else()
++    set(XBE_CODE_ARCH_FLAGS -march=x86-64-v2)
++endif()
  
  # What the game needs to build its code on the player's PC (runtime/app/game_code.cpp), beside the executables: the
  # recompiler, clang and lld from the toolchain building this, the game's configs, the XDK layouts they include and the
-@@ -39,15 +44,34 @@ foreach(layout ${XBE_LAYOUTS})
+@@ -39,15 +51,34 @@ foreach(layout ${XBE_LAYOUTS})
      list(APPEND XBE_COPY_LAYOUTS COMMAND ${CMAKE_COMMAND} -E make_directory ${XBE_COMPILER_DIR}/xdk/${build}
           COMMAND ${CMAKE_COMMAND} -E copy_if_different ${layout} ${XBE_COMPILER_DIR}/xdk/${build})
  endforeach()
@@ -100,7 +107,7 @@ index 22e033f..3495213 100644
      VERBATIM)
  
  # x86 to C++ recompiler
-@@ -69,12 +93,77 @@ set(XBE_IMGUI_SOURCES
+@@ -69,12 +100,77 @@ set(XBE_IMGUI_SOURCES
      ${imgui_SOURCE_DIR}/imgui_draw.cpp
      ${imgui_SOURCE_DIR}/imgui_tables.cpp
      ${imgui_SOURCE_DIR}/imgui_widgets.cpp
@@ -181,7 +188,7 @@ index 22e033f..3495213 100644
  
  # One executable per recompiled image: the SDK runtime, XBE_HOST_SOURCES shared by every image of the game, and
  # src/<game_dir> hooks only this image has. The image's code goes to <target>.dll beside it, which the executable delay
-@@ -82,20 +171,38 @@ set_source_files_properties(${XBE_SDK_DIR}/runtime/core/input.cpp PROPERTIES INC
+@@ -82,20 +178,38 @@ set_source_files_properties(${XBE_SDK_DIR}/runtime/core/input.cpp PROPERTIES INC
  # release leaves it out and the executable builds it from the player's xbe (runtime/app/game_code.cpp, which compiles
  # with the same flags). Expects assets/<xbe> and the config's out = "generated/<game_dir>". At run time the game may be
  # a disc image instead.
@@ -224,7 +231,7 @@ index 22e033f..3495213 100644
          COMMAND ${CMAKE_COMMAND} -E touch ${GEN}/codegen.stamp
          DEPENDS xbe_recomp ${configs} ${CMAKE_CURRENT_SOURCE_DIR}/assets/${xbe}
          WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-@@ -107,34 +214,122 @@ function(add_xbe_image target xbe config partitions game_dir)
+@@ -107,34 +221,122 @@ function(add_xbe_image target xbe config partitions game_dir)
      set(xbe_file ${CMAKE_CURRENT_SOURCE_DIR}/assets/${xbe})
      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${xbe_file})
      file(SHA1 ${xbe_file} xbe_sha1)
@@ -318,7 +325,7 @@ index 22e033f..3495213 100644
 +        target_link_options(${target}_code PRIVATE -fuse-ld=lld -Wl,/noentry,/nodefaultlib,/opt:noicf
 +            -Wl,/def:${GEN}/exports.def)
 +    else()
-+        target_compile_options(${target}_code PRIVATE -O2 -march=x86-64-v2 -fno-strict-aliasing -nostdinc -nostdinc++ -w)
++        target_compile_options(${target}_code PRIVATE -O2 ${XBE_CODE_ARCH_FLAGS} -fno-strict-aliasing -nostdinc -nostdinc++ -w)
 +        # the names the executable overrides, from its exports once linked: global in the library's version script,
 +        # so they bind to the executable's, and every other name is local (cmake/xbe_hooks.cmake)
 +        # (<target>_hooks: a release builds it for the list it ships)
@@ -394,10 +401,23 @@ index 0000000..a683533
 +string(REPLACE "    \n" "" map "${map}")
 +file(WRITE ${MAP} "${map}")  # written each time: the build's step for it is done once it is newer than the executable
 diff --git a/harness/build.sh b/harness/build.sh
-index 15f8ab1..5379649 100644
+index 15f8ab1..e835306 100644
 --- a/harness/build.sh
 +++ b/harness/build.sh
-@@ -31,7 +31,7 @@ ls "$GEN"/x86_recomp.*.cpp "$GEN"/x86_func_mapping.cpp | xargs -P "$JOBS" -I{} s
+@@ -21,7 +21,11 @@ REPO=$(realpath "$REPO"); GEN=$(realpath "$GEN"); mkdir -p "$OUT"; OUT=$(realpat
+ EXE=${EXE:-$(basename "$GEN")}; GEN_OBJ=${GEN_OBJ:-$OUT/gen}; mkdir -p "$GEN_OBJ" "$OUT/host"
+ H=$(dirname "$(realpath "$0")"); RT=$REPO/sdk/runtime
+ CXX=${CXX:-clang++}; JOBS=${JOBS:-$(nproc)}
+-BASE="-std=c++20 -march=x86-64-v2 -fno-strict-aliasing"
++case "${ARCH:-$(uname -m)}" in
++    aarch64|arm64) MARCH=-march=armv8.2-a ;;  # ARM64 (Android, ARM Linux): LSE atomics inline
++    *) MARCH=-march=x86-64-v2 ;;
++esac
++BASE="-std=c++20 $MARCH -fno-strict-aliasing"
+ HOST="$BASE -O1 -g -I$REPO/src -I$RT -I$GEN -I$H -I$H/compat -DXBE_RAW_VERTICES=0 -DXBE_RENDER_THREAD=0"
+ 
+ # generated code, an object rebuilt only when its partition is newer
+@@ -31,7 +35,7 @@ ls "$GEN"/x86_recomp.*.cpp "$GEN"/x86_func_mapping.cpp | xargs -P "$JOBS" -I{} s
      $CXX $BASE -O1 -g0 -w -I"$RT" -I"$GEN" -c {} -o "$o.tmp" && mv "$o.tmp" "$o"'
  
  others=$(ls "$GEN/.." | grep -vx "$(basename "$GEN")" | paste -sd'|' -)
@@ -1870,7 +1890,7 @@ index a22aaa0..55e38df 100644
 +}  // namespace app
 +#endif
 diff --git a/runtime/app/system_info.cpp b/runtime/app/system_info.cpp
-index a739de7..41b16c4 100644
+index a739de7..2eb357b 100644
 --- a/runtime/app/system_info.cpp
 +++ b/runtime/app/system_info.cpp
 @@ -1,4 +1,5 @@
@@ -1879,13 +1899,18 @@ index a739de7..41b16c4 100644
  #ifndef WIN32_LEAN_AND_MEAN
  #define WIN32_LEAN_AND_MEAN
  #endif
-@@ -98,3 +99,67 @@ void LogSystem() {
+@@ -98,3 +99,100 @@ void LogSystem() {
  }
  
  }  // namespace app
 +#else
 +// Linux: the distribution, kernel, processor and memory; the graphics card is the renderer's line (vkd3d's device)
++#if defined(__x86_64__)
 +#include <cpuid.h>
++#endif
++#if defined(__ANDROID__)
++#include <sys/system_properties.h>
++#endif
 +#include <sys/utsname.h>
 +#include <unistd.h>
 +
@@ -1902,7 +1927,19 @@ index a739de7..41b16c4 100644
 +
 +namespace {
 +
++#if defined(__ANDROID__)
++std::string Property(const char* key) {
++    char v[PROP_VALUE_MAX] = {};
++    __system_property_get(key, v);
++    return v;
++}
++#endif
++
 +std::string OsVersion() {
++#if defined(__ANDROID__)
++    std::string name = "Android " + Property("ro.build.version.release") + " (API " + Property("ro.build.version.sdk") +
++                       ", " + Property("ro.product.manufacturer") + " " + Property("ro.product.model") + ")";
++#else
 +    std::string name = "Linux";
 +    std::ifstream f("/etc/os-release");
 +    for (std::string line; std::getline(f, line);)
@@ -1910,12 +1947,27 @@ index a739de7..41b16c4 100644
 +            name = line.substr(12);
 +            if (name.size() >= 2 && name.front() == '"') name = name.substr(1, name.size() - 2);
 +        }
++#endif
 +    utsname u{};
 +    if (uname(&u) == 0) name += std::string(" (kernel ") + u.release + ")";
 +    return name;
 +}
 +
 +std::string CpuName() {
++#if !defined(__x86_64__)
++    // ARM64: the chip's name as Android 12 and later tell it, else /proc/cpuinfo's
++#if defined(__ANDROID__)
++    std::string soc = Property("ro.soc.model");
++    if (!soc.empty()) return Property("ro.soc.manufacturer") + " " + soc;
++#endif
++    std::ifstream f("/proc/cpuinfo");
++    for (std::string line; std::getline(f, line);)
++        if (line.rfind("Hardware", 0) == 0 || line.rfind("model name", 0) == 0) {
++            size_t colon = line.find(':');
++            if (colon != std::string::npos && colon + 2 <= line.size()) return line.substr(colon + 2);
++        }
++    return "ARM64";
++#else
 +    unsigned r[4] = {};
 +    if (!__get_cpuid(0x80000000u, &r[0], &r[1], &r[2], &r[3]) || r[0] < 0x80000004u) return "unknown";
 +    char brand[49] = {};
@@ -1927,6 +1979,7 @@ index a739de7..41b16c4 100644
 +    s.erase(0, s.find_first_not_of(' '));
 +    s.erase(s.find_last_not_of(' ') + 1);
 +    return s;
++#endif
 +}
 +
 +}  // namespace
@@ -2699,7 +2752,7 @@ index 7e6507d..d3c271d 100644
      va_list ap;
      va_start(ap, fmt);
 diff --git a/runtime/cpu/dispatch.cpp b/runtime/cpu/dispatch.cpp
-index c810896..e23e763 100644
+index c810896..1075a30 100644
 --- a/runtime/cpu/dispatch.cpp
 +++ b/runtime/cpu/dispatch.cpp
 @@ -6,6 +6,8 @@
@@ -2711,6 +2764,15 @@ index c810896..e23e763 100644
  #endif
  
  #include <atomic>
+@@ -23,7 +25,7 @@
+ 
+ #ifdef _WIN32
+ #include <intrin.h>
+-#else
++#elif defined(__x86_64__)
+ #include <x86intrin.h>
+ #endif
+ 
 @@ -53,8 +55,8 @@ namespace {
  std::vector<X86Func*> g_table;  // one slot per code byte
  std::vector<bool> g_continuation;
@@ -19232,10 +19294,10 @@ index 0000000..03053b4
 +}  // namespace gpu::linux_fsr
 diff --git a/runtime/linux/game_code.cpp b/runtime/linux/game_code.cpp
 new file mode 100644
-index 0000000..d3e0560
+index 0000000..1f12760
 --- /dev/null
 +++ b/runtime/linux/game_code.cpp
-@@ -0,0 +1,719 @@
+@@ -0,0 +1,724 @@
 +// Linux: the recompiled game code built on the player's PC (app/game_code.cpp's, on Windows). xbe_recomp translates
 +// each xbe of GameInfo::images to C++, clang compiles that and ld.lld links it into <exe>.so beside the executables,
 +// all from the compiler folder: the library has no C runtime of its own, and the names the executable overrides
@@ -19288,7 +19350,12 @@ index 0000000..d3e0560
 +};
 +
 +// as the CMake build compiles the library (cmake/XbeRecomp.cmake)
++#if defined(__aarch64__)
++// ARM64 (Android, ARM Linux): ARMv8.2's atomics inline, as every 64 bit Android phone since 2018 has them
++constexpr const char* kClangFlags[] = {"-target", "aarch64-linux-gnu", "-std=c++20", "-O2", "-march=armv8.2-a", "-fPIC",
++#else
 +constexpr const char* kClangFlags[] = {"-target", "x86_64-linux-gnu", "-std=c++20", "-O2", "-march=x86-64-v2", "-fPIC",
++#endif
 +                                       "-fno-strict-aliasing", "-DNDEBUG", "-DX86_GAME_CODE", "-nostdinc", "-nostdinc++",
 +                                       "-w"};
 +constexpr uint64_t kJobMemory = 512ull << 20;  // a compiler's peak on the biggest file is about half of this
@@ -19371,7 +19438,7 @@ index 0000000..d3e0560
 +    uint64_t size = fs::file_size(path, ec);
 +    if (ec) return false;
 +    auto time = fs::last_write_time(path, ec).time_since_epoch().count();
-+    stamp = std::to_string(size) + " " + std::to_string(time) + " " + Sha1(xbe);
++    stamp = std::to_string(size) + " " + std::to_string((long long)time) + " " + Sha1(xbe);  // libc++'s count is 128 bit
 +    return true;
 +}
 +
@@ -20384,15 +20451,17 @@ index 0000000..08dbd97
 +#endif
 diff --git a/runtime/linux/main.cpp b/runtime/linux/main.cpp
 new file mode 100644
-index 0000000..cb86ae3
+index 0000000..e961dc5
 --- /dev/null
 +++ b/runtime/linux/main.cpp
-@@ -0,0 +1,398 @@
+@@ -0,0 +1,402 @@
 +// Linux: the host's window and main loop (app/main.cpp's), on SDL. The main thread takes SDL's events: ImGui's input,
 +// the window messages GameInfo::message knows, controllers plugged in or out, the display settings; the game and
 +// the renderer run on threads of their own as on Windows.
 +#ifndef _WIN32
++#if !defined(__ANDROID__) || __ANDROID_API__ >= 33
 +#include <execinfo.h>
++#endif
 +#include <pthread.h>
 +#include <signal.h>
 +#include <unistd.h>
@@ -20467,10 +20536,12 @@ index 0000000..cb86ae3
 +        } else {
 +            LOGE("signal %d", sig);
 +        }
++#if !defined(__ANDROID__) || __ANDROID_API__ >= 33
 +        void* frames[64];
 +        int n = backtrace(frames, 64);
 +        char** names = backtrace_symbols(frames, n);
 +        for (int i = 0; names && i < n; i++) LOGE("  %s", names[i]);
++#endif  // older Android has no backtrace(): its own crash report (logcat, tombstone) has the host stack
 +        logx::Flush();
 +    }
 +    signal(sig, SIG_DFL);
@@ -27254,3 +27325,68 @@ index dadfc8e..8ff7df0 100644
      std::string stats = F("functions %zu\ninstructions %zu\n", funcs.size(), insn_count_);
      for (auto& [k, v] : unimpl_) stats += F("unimplemented %s %zu\n", k.c_str(), v);
      WriteIfChanged(out_ / "x86_recomp_stats.txt", stats);
+diff --git a/harness/app_headless.cpp b/harness/app_headless.cpp
+index f078aff..6b84901 100644
+--- a/harness/app_headless.cpp
++++ b/harness/app_headless.cpp
+@@ -14,7 +14,7 @@ Settings& Get() {
+     return s;
+ }
+ void Load() {}
+-void Save() {}
++SaveStatus Save() { return {}; }
+ void ApplyDisplay() {}
+ Mode Desktop() { return {1280, 720}; }
+ Mode Output() { return Desktop(); }
+diff --git a/runtime/gpu/render_thread.cpp b/runtime/gpu/render_thread.cpp
+index 85adbb4..57ad0c3 100644
+--- a/runtime/gpu/render_thread.cpp
++++ b/runtime/gpu/render_thread.cpp
+@@ -9,7 +9,11 @@
+ #define NOMINMAX
+ #endif
+ #include <windows.h>
++#if defined(__SSE4_1__)
+ #include <smmintrin.h>
++#elif defined(__ARM_NEON)
++#include <arm_neon.h>
++#endif
+ 
+ #include <algorithm>
+ #include <bit>
+@@ -85,11 +89,18 @@ std::vector<Range> StateRanges() {
+ // equal bytes, 16 at a time: most of the state is compared on every draw
+ bool Same(const uint8_t* a, const uint8_t* b, size_t n) {
+     size_t i = 0;
++#if defined(__SSE4_1__)
+     __m128i diff = _mm_setzero_si128();
+     for (; i + 16 <= n; i += 16)
+         diff = _mm_or_si128(diff, _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i)),
+                                                 _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i))));
+     if (!_mm_testz_si128(diff, diff)) return false;
++#elif defined(__ARM_NEON)
++    // ARM64 (Android): the same, the lanes' largest byte telling whether any differed
++    uint8x16_t diff = vdupq_n_u8(0);
++    for (; i + 16 <= n; i += 16) diff = vorrq_u8(diff, veorq_u8(vld1q_u8(a + i), vld1q_u8(b + i)));
++    if (vmaxvq_u8(diff)) return false;
++#endif
+     return i == n || !std::memcmp(a + i, b + i, n - i);
+ }
+ 
+diff --git a/runtime/kernel/memory.cpp b/runtime/kernel/memory.cpp
+index be024fa..b26fa71 100644
+--- a/runtime/kernel/memory.cpp
++++ b/runtime/kernel/memory.cpp
+@@ -13,6 +13,12 @@
+ #include <windows.h>
+ #else
+ #include <sys/mman.h>
++#include <unistd.h>
++#if defined(__ANDROID__) && __ANDROID_API__ < 30
++#include <sys/syscall.h>
++// Android before 11 has the system call but not its wrapper
++static int memfd_create(const char* name, unsigned flags) { return int(syscall(__NR_memfd_create, name, flags)); }
++#endif
+ #endif
+ 
+ namespace mem {

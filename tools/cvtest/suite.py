@@ -378,6 +378,7 @@ PATH_AREAS = {
     "sdk-patches/": RENDER, "config/": RELEASE_TIER, "CMakeLists.txt": RELEASE_TIER, "CMakePresets.json": RELEASE_TIER,
     "build.bat": RELEASE_TIER, "release.bat": ("install-update", "launcher", "discs"),
     "tools/release/": ("install-update",), "tools/linux/": ("install-update", "render-aa-upscale"),
+    "tools/android/": (),  # the Android port's build, no Windows test covers it yet
     "tools/xbe_icon.cpp": ("boot", "launcher"), "tools/extract_iso.ps1": ("discs", "install-update"),
     "tools/cvtest/cvtest.py": ("runner",), "tools/cvtest/suite.py": ("runner",), "tools/cvtest/judge.py": ("runner",),
     "tools/cvtest/title_loads.py": ("boot", "input-pad", "saves"),
