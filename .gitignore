@@ -50,3 +50,7 @@ release_build_log.txt
 
 # Python
 __pycache__/
+
+# Miasma of Gloom: your own game copy goes in ISO (assets is a local junction to it), never committed
+/ISO/*
+!/ISO/.gitkeep
