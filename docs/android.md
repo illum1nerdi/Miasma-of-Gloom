@@ -40,7 +40,11 @@ vkd3d, SDL audio) compiled for ARM64, with an Android app around it.
 6. **A second screen** (in progress): on a dual-screen handheld, or any display Android offers for a presentation,
    the area's map, zoomed out to the whole area (its rooms' floors from the disc's `data\stmap_*.dar`, after
    Neguchads' minimap), or the last enemy struck; a tap on it switches (`common/second_screen.cpp`,
-   `GameActivity.java`). The enemy's details are to come from the game's bestiary: ???? until the player knows them.
+   `GameActivity.java`). The enemy is shown as the game's own Bestiary page has it: its number, name, level, HP, EXP,
+   weaknesses and tolerances (the game's element icons from `data\global.dar`), its drops and steal, how many slain,
+   its description and its picture (`data\book*.dar`), all read from the player's disc and the game's memory. As in
+   the game, it all waits for the Bestiary item, the stats for a first kill and each item for its first drop or steal:
+   ??????? until then. Not yet run on a phone with a second display.
 7. **Audio, input, files**: SDL audio, a touch overlay and Bluetooth pads, the game's files picked through Android's
    storage.
 8. **Packaging and speed**: a signed release APK on GitHub Releases (never an app store), then performance on mid
