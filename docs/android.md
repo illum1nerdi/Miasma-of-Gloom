@@ -37,9 +37,13 @@ vkd3d, SDL audio) compiled for ARM64, with an Android app around it.
    uses Android's fonts and hides what has no use there (the window mode, HDR, the graphics card, opening folders,
    updates, shortcuts). A pad moves through all of it: the d-pad or left stick between controls and between the
    sidebar and the page, A to press, B back to the sidebar, L1 and R1 to change pages, the d-pad stepping sliders.
-6. **Audio, input, files**: SDL audio, a touch overlay and Bluetooth pads, the game's files picked through Android's
+6. **A second screen** (in progress): on a dual-screen handheld, or any display Android offers for a presentation,
+   the area's map, zoomed out to the whole area (its rooms' floors from the disc's `data\stmap_*.dar`, after
+   Neguchads' minimap), or the last enemy struck; a tap on it switches (`common/second_screen.cpp`,
+   `GameActivity.java`). The enemy's details are to come from the game's bestiary: ???? until the player knows them.
+7. **Audio, input, files**: SDL audio, a touch overlay and Bluetooth pads, the game's files picked through Android's
    storage.
-7. **Packaging and speed**: a signed release APK on GitHub Releases (never an app store), then performance on mid
+8. **Packaging and speed**: a signed release APK on GitHub Releases (never an app store), then performance on mid
    range phones.
 
 ## Risks
