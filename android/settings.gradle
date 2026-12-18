@@ -1,0 +1,18 @@
+// The Android app (docs/android.md): Gradle builds the native libraries with android/CMakeLists.txt and packs them
+// with SDL3's activity into an APK
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "MiasmaOfGloom"
+include ':app'

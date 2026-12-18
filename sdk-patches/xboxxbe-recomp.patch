@@ -48,10 +48,10 @@ index d4d3144..9929e42 100644
 +COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 +OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 diff --git a/cmake/XbeRecomp.cmake b/cmake/XbeRecomp.cmake
-index 22e033f..3495213 100644
+index 22e033f..798ba49 100644
 --- a/cmake/XbeRecomp.cmake
 +++ b/cmake/XbeRecomp.cmake
-@@ -22,6 +22,11 @@ set(SDL_GPU OFF CACHE BOOL "" FORCE)
+@@ -22,6 +22,18 @@ set(SDL_GPU OFF CACHE BOOL "" FORCE)
  set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
  FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git GIT_TAG release-3.4.16 GIT_SHALLOW TRUE)
  FetchContent_MakeAvailable(zydis tomlplusplus imgui SDL3)
@@ -60,10 +60,17 @@ index 22e033f..3495213 100644
 +    FetchContent_Declare(stb GIT_REPOSITORY https://github.com/nothings/stb.git GIT_TAG d14d46f6b44456eb88beac58cba833a4135d4c89)
 +    FetchContent_MakeAvailable(stb)
 +endif()
++# the generated code's target CPU: x86-64-v2 on PCs; ARMv8.2 on ARM64 (Android phones, ARM Linux), whose LSE atomics
++# the game's lock prefixed instructions become inline
++if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
++    set(XBE_CODE_ARCH_FLAGS -march=armv8.2-a)
++else()
++    set(XBE_CODE_ARCH_FLAGS -march=x86-64-v2)
++endif()
  
  # What the game needs to build its code on the player's PC (runtime/app/game_code.cpp), beside the executables: the
  # recompiler, clang and lld from the toolchain building this, the game's configs, the XDK layouts they include and the
-@@ -39,15 +44,34 @@ foreach(layout ${XBE_LAYOUTS})
+@@ -39,15 +51,34 @@ foreach(layout ${XBE_LAYOUTS})
      list(APPEND XBE_COPY_LAYOUTS COMMAND ${CMAKE_COMMAND} -E make_directory ${XBE_COMPILER_DIR}/xdk/${build}
           COMMAND ${CMAKE_COMMAND} -E copy_if_different ${layout} ${XBE_COMPILER_DIR}/xdk/${build})
  endforeach()
@@ -100,7 +107,7 @@ index 22e033f..3495213 100644
      VERBATIM)
  
  # x86 to C++ recompiler
-@@ -69,12 +93,77 @@ set(XBE_IMGUI_SOURCES
+@@ -69,12 +100,77 @@ set(XBE_IMGUI_SOURCES
      ${imgui_SOURCE_DIR}/imgui_draw.cpp
      ${imgui_SOURCE_DIR}/imgui_tables.cpp
      ${imgui_SOURCE_DIR}/imgui_widgets.cpp
@@ -181,7 +188,7 @@ index 22e033f..3495213 100644
  
  # One executable per recompiled image: the SDK runtime, XBE_HOST_SOURCES shared by every image of the game, and
  # src/<game_dir> hooks only this image has. The image's code goes to <target>.dll beside it, which the executable delay
-@@ -82,20 +171,38 @@ set_source_files_properties(${XBE_SDK_DIR}/runtime/core/input.cpp PROPERTIES INC
+@@ -82,20 +178,38 @@ set_source_files_properties(${XBE_SDK_DIR}/runtime/core/input.cpp PROPERTIES INC
  # release leaves it out and the executable builds it from the player's xbe (runtime/app/game_code.cpp, which compiles
  # with the same flags). Expects assets/<xbe> and the config's out = "generated/<game_dir>". At run time the game may be
  # a disc image instead.
@@ -224,7 +231,7 @@ index 22e033f..3495213 100644
          COMMAND ${CMAKE_COMMAND} -E touch ${GEN}/codegen.stamp
          DEPENDS xbe_recomp ${configs} ${CMAKE_CURRENT_SOURCE_DIR}/assets/${xbe}
          WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-@@ -107,34 +214,122 @@ function(add_xbe_image target xbe config partitions game_dir)
+@@ -107,34 +221,122 @@ function(add_xbe_image target xbe config partitions game_dir)
      set(xbe_file ${CMAKE_CURRENT_SOURCE_DIR}/assets/${xbe})
      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${xbe_file})
      file(SHA1 ${xbe_file} xbe_sha1)
@@ -318,7 +325,7 @@ index 22e033f..3495213 100644
 +        target_link_options(${target}_code PRIVATE -fuse-ld=lld -Wl,/noentry,/nodefaultlib,/opt:noicf
 +            -Wl,/def:${GEN}/exports.def)
 +    else()
-+        target_compile_options(${target}_code PRIVATE -O2 -march=x86-64-v2 -fno-strict-aliasing -nostdinc -nostdinc++ -w)
++        target_compile_options(${target}_code PRIVATE -O2 ${XBE_CODE_ARCH_FLAGS} -fno-strict-aliasing -nostdinc -nostdinc++ -w)
 +        # the names the executable overrides, from its exports once linked: global in the library's version script,
 +        # so they bind to the executable's, and every other name is local (cmake/xbe_hooks.cmake)
 +        # (<target>_hooks: a release builds it for the list it ships)
@@ -394,10 +401,23 @@ index 0000000..a683533
 +string(REPLACE "    \n" "" map "${map}")
 +file(WRITE ${MAP} "${map}")  # written each time: the build's step for it is done once it is newer than the executable
 diff --git a/harness/build.sh b/harness/build.sh
-index 15f8ab1..5379649 100644
+index 15f8ab1..e835306 100644
 --- a/harness/build.sh
 +++ b/harness/build.sh
-@@ -31,7 +31,7 @@ ls "$GEN"/x86_recomp.*.cpp "$GEN"/x86_func_mapping.cpp | xargs -P "$JOBS" -I{} s
+@@ -21,7 +21,11 @@ REPO=$(realpath "$REPO"); GEN=$(realpath "$GEN"); mkdir -p "$OUT"; OUT=$(realpat
+ EXE=${EXE:-$(basename "$GEN")}; GEN_OBJ=${GEN_OBJ:-$OUT/gen}; mkdir -p "$GEN_OBJ" "$OUT/host"
+ H=$(dirname "$(realpath "$0")"); RT=$REPO/sdk/runtime
+ CXX=${CXX:-clang++}; JOBS=${JOBS:-$(nproc)}
+-BASE="-std=c++20 -march=x86-64-v2 -fno-strict-aliasing"
++case "${ARCH:-$(uname -m)}" in
++    aarch64|arm64) MARCH=-march=armv8.2-a ;;  # ARM64 (Android, ARM Linux): LSE atomics inline
++    *) MARCH=-march=x86-64-v2 ;;
++esac
++BASE="-std=c++20 $MARCH -fno-strict-aliasing"
+ HOST="$BASE -O1 -g -I$REPO/src -I$RT -I$GEN -I$H -I$H/compat -DXBE_RAW_VERTICES=0 -DXBE_RENDER_THREAD=0"
+ 
+ # generated code, an object rebuilt only when its partition is newer
+@@ -31,7 +35,7 @@ ls "$GEN"/x86_recomp.*.cpp "$GEN"/x86_func_mapping.cpp | xargs -P "$JOBS" -I{} s
      $CXX $BASE -O1 -g0 -w -I"$RT" -I"$GEN" -c {} -o "$o.tmp" && mv "$o.tmp" "$o"'
  
  others=$(ls "$GEN/.." | grep -vx "$(basename "$GEN")" | paste -sd'|' -)
@@ -407,7 +427,7 @@ index 15f8ab1..5379649 100644
  SRC="$SRC $(ls "$H"/*.cpp) ${EXTRA[*]}"
  for x in "${EXCL[@]}"; do SRC=$(echo $SRC | tr ' ' '\n' | grep -Ev -- "$x"); done
 diff --git a/runtime/app/app.h b/runtime/app/app.h
-index e1c1254..4c899bc 100644
+index e1c1254..bcb793d 100644
 --- a/runtime/app/app.h
 +++ b/runtime/app/app.h
 @@ -1,5 +1,6 @@
@@ -546,7 +566,7 @@ index e1c1254..4c899bc 100644
      std::vector<Option> options;
      // the settings file's toml::table, for what options cannot hold
      void (*load)(const void* table);
-@@ -98,10 +180,34 @@ struct GameInfo {
+@@ -98,10 +180,37 @@ struct GameInfo {
      void (*ui)(double fps);        // each frame inside the ImGui frame, UiLock held
      void (*pad)(int port, input::Pad& pad);  // a polled pad before the game gets it
      void (*rumble)(int port, uint16_t& left, uint16_t& right);
@@ -557,6 +577,9 @@ index e1c1254..4c899bc 100644
 +    // release has none of): made from the game's files once they are found, its xbe's bytes given, as size x size
 +    // BGRA with straight alpha; false for none (icon.cpp)
 +    bool (*icon)(const std::vector<uint8_t>& xbe, std::vector<uint8_t>& bgra, int& size);
++    // Android: the game's launcher, in the app before the game at each start (a PC's is a program of its own); false:
++    // the player left it without playing, and the app closes
++    bool (*launcher)();
  };
  extern const GameInfo kGame;
  
@@ -1870,7 +1893,7 @@ index a22aaa0..55e38df 100644
 +}  // namespace app
 +#endif
 diff --git a/runtime/app/system_info.cpp b/runtime/app/system_info.cpp
-index a739de7..41b16c4 100644
+index a739de7..2eb357b 100644
 --- a/runtime/app/system_info.cpp
 +++ b/runtime/app/system_info.cpp
 @@ -1,4 +1,5 @@
@@ -1879,13 +1902,18 @@ index a739de7..41b16c4 100644
  #ifndef WIN32_LEAN_AND_MEAN
  #define WIN32_LEAN_AND_MEAN
  #endif
-@@ -98,3 +99,67 @@ void LogSystem() {
+@@ -98,3 +99,100 @@ void LogSystem() {
  }
  
  }  // namespace app
 +#else
 +// Linux: the distribution, kernel, processor and memory; the graphics card is the renderer's line (vkd3d's device)
++#if defined(__x86_64__)
 +#include <cpuid.h>
++#endif
++#if defined(__ANDROID__)
++#include <sys/system_properties.h>
++#endif
 +#include <sys/utsname.h>
 +#include <unistd.h>
 +
@@ -1902,7 +1930,19 @@ index a739de7..41b16c4 100644
 +
 +namespace {
 +
++#if defined(__ANDROID__)
++std::string Property(const char* key) {
++    char v[PROP_VALUE_MAX] = {};
++    __system_property_get(key, v);
++    return v;
++}
++#endif
++
 +std::string OsVersion() {
++#if defined(__ANDROID__)
++    std::string name = "Android " + Property("ro.build.version.release") + " (API " + Property("ro.build.version.sdk") +
++                       ", " + Property("ro.product.manufacturer") + " " + Property("ro.product.model") + ")";
++#else
 +    std::string name = "Linux";
 +    std::ifstream f("/etc/os-release");
 +    for (std::string line; std::getline(f, line);)
@@ -1910,12 +1950,27 @@ index a739de7..41b16c4 100644
 +            name = line.substr(12);
 +            if (name.size() >= 2 && name.front() == '"') name = name.substr(1, name.size() - 2);
 +        }
++#endif
 +    utsname u{};
 +    if (uname(&u) == 0) name += std::string(" (kernel ") + u.release + ")";
 +    return name;
 +}
 +
 +std::string CpuName() {
++#if !defined(__x86_64__)
++    // ARM64: the chip's name as Android 12 and later tell it, else /proc/cpuinfo's
++#if defined(__ANDROID__)
++    std::string soc = Property("ro.soc.model");
++    if (!soc.empty()) return Property("ro.soc.manufacturer") + " " + soc;
++#endif
++    std::ifstream f("/proc/cpuinfo");
++    for (std::string line; std::getline(f, line);)
++        if (line.rfind("Hardware", 0) == 0 || line.rfind("model name", 0) == 0) {
++            size_t colon = line.find(':');
++            if (colon != std::string::npos && colon + 2 <= line.size()) return line.substr(colon + 2);
++        }
++    return "ARM64";
++#else
 +    unsigned r[4] = {};
 +    if (!__get_cpuid(0x80000000u, &r[0], &r[1], &r[2], &r[3]) || r[0] < 0x80000004u) return "unknown";
 +    char brand[49] = {};
@@ -1927,6 +1982,7 @@ index a739de7..41b16c4 100644
 +    s.erase(0, s.find_first_not_of(' '));
 +    s.erase(s.find_last_not_of(' ') + 1);
 +    return s;
++#endif
 +}
 +
 +}  // namespace
@@ -2699,19 +2755,37 @@ index 7e6507d..d3c271d 100644
      va_list ap;
      va_start(ap, fmt);
 diff --git a/runtime/cpu/dispatch.cpp b/runtime/cpu/dispatch.cpp
-index c810896..e23e763 100644
+index c810896..b62f84c 100644
 --- a/runtime/cpu/dispatch.cpp
 +++ b/runtime/cpu/dispatch.cpp
-@@ -6,6 +6,8 @@
+@@ -6,6 +6,17 @@
  #define NOMINMAX
  #endif
  #include <windows.h>
 +#elif defined(XBE_CODE_LIBRARY)
 +#include <dlfcn.h>
++#if defined(__ANDROID__)
++#include <android/dlext.h>
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <sys/sendfile.h>
++#include <sys/stat.h>
++#include <sys/syscall.h>
++#include <unistd.h>
++#endif
  #endif
  
  #include <atomic>
-@@ -53,8 +55,8 @@ namespace {
+@@ -23,7 +34,7 @@
+ 
+ #ifdef _WIN32
+ #include <intrin.h>
+-#else
++#elif defined(__x86_64__)
+ #include <x86intrin.h>
+ #endif
+ 
+@@ -53,8 +64,8 @@ namespace {
  std::vector<X86Func*> g_table;  // one slot per code byte
  std::vector<bool> g_continuation;
  uint32_t g_lo = 0, g_hi = 0;
@@ -2722,7 +2796,7 @@ index c810896..e23e763 100644
  const X86FuncMapping* g_mappings = nullptr;
  const uint32_t* g_continuations = nullptr;
  uint32_t g_entry = 0;
-@@ -95,13 +97,37 @@ bool Load(const std::filesystem::path& dll) {
+@@ -95,13 +106,69 @@ bool Load(const std::filesystem::path& dll) {
      g_entry = *entry;
      return true;
  }
@@ -2732,8 +2806,40 @@ index c810896..e23e763 100644
 +}
 +
 +// the game code library and its tables; the executable's stubs find the bodies they call in it (x86_code_symbol)
++#if defined(__ANDROID__)
++// Android: an app may not map code from its own files (SELinux, from target SDK 29), so a library the phone built
++// is loaded from a copy in memory (the APK's own, built for testing, the same way), else from the file
++void* OpenFromMemory(const std::filesystem::path& library) {
++    int file = open(library.c_str(), O_RDONLY | O_CLOEXEC);
++    if (file < 0) return nullptr;
++    struct stat st{};
++    int mem = fstat(file, &st) == 0 ? int(syscall(__NR_memfd_create, library.filename().c_str(), MFD_CLOEXEC)) : -1;
++    bool copied = mem >= 0;
++    for (off_t done = 0; copied && done < st.st_size;) {
++        ssize_t n = sendfile(mem, file, &done, size_t(st.st_size - done));
++        copied = n > 0;
++    }
++    close(file);
++    if (!copied) {
++        if (mem >= 0) close(mem);
++        return nullptr;
++    }
++    android_dlextinfo info{};
++    info.flags = ANDROID_DLEXT_USE_LIBRARY_FD;
++    info.library_fd = mem;
++    void* handle = android_dlopen_ext(library.filename().c_str(), RTLD_NOW | RTLD_LOCAL, &info);
++    close(mem);
++    return handle;
++}
++#endif
++
 +bool Load(const std::filesystem::path& library) {
++#if defined(__ANDROID__)
++    g_library = OpenFromMemory(library);
++    if (!g_library) g_library = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
++#else
 +    g_library = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
++#endif
 +    if (!g_library) {
 +        LOGE("dispatch: %s", dlerror());
 +        return false;
@@ -2761,7 +2867,7 @@ index c810896..e23e763 100644
      g_lo = X86CodeBase;
      g_hi = X86CodeEnd;
  #endif
-@@ -137,6 +163,19 @@ uint32_t KernelThunkAddress(uint32_t ordinal) { return kKernelThunkBase + ordina
+@@ -137,6 +204,29 @@ uint32_t KernelThunkAddress(uint32_t ordinal) { return kKernelThunkBase + ordina
  
  }  // namespace dispatch
  
@@ -2778,11 +2884,21 @@ index c810896..e23e763 100644
 +}
 +#endif
 +
++#if defined(__ANDROID__)
++#include <unwind.h>
++// Android: the game code library has no C++ runtime of its own and takes it from the app's library, but the NDK's
++// unwinder is hidden in it. The game code's cleanups resume unwinding here instead (its link's
++// cpu/x86_ops.h's _Unwind_Resume), a tail call, so the unwinder sees the cleanup's own frame
++extern "C" __attribute__((visibility("default"))) void x86_unwind_resume(_Unwind_Exception* e) {
++    [[clang::musttail]] return _Unwind_Resume(e);
++}
++#endif
++
  void x86_icall(X86Context& ctx, uint8_t* base, uint32_t target) {
      ctx.last_icall = target;
      if (target >= g_lo && target < g_hi && g_continuation[target - g_lo]) throw X86Resume{target, ctx.esp};
 diff --git a/runtime/cpu/x86_ops.h b/runtime/cpu/x86_ops.h
-index 09562e7..8916ddc 100644
+index 09562e7..65e7dd3 100644
 --- a/runtime/cpu/x86_ops.h
 +++ b/runtime/cpu/x86_ops.h
 @@ -23,16 +23,29 @@ typedef double __attribute__((aligned(1), may_alias)) x86_f64u;
@@ -2816,6 +2932,22 @@ index 09562e7..8916ddc 100644
  #else
  // the headless harness links the generated code into its executable
  #define X86_HOST_API
+@@ -41,6 +54,15 @@ extern "C" __attribute__((used)) inline int _fltused = 0;
+     extern "C" __attribute__((weak, noinline)) void name(X86Context& __restrict ctx, uint8_t* base) { impl(ctx, base); }
+ #endif
+ 
++#if defined(X86_GAME_CODE) && defined(__ANDROID__)
++// Android: the game code's cleanups resume unwinding through the app library's unwinder, which the NDK hides in it
++// (cpu/dispatch.cpp, x86_unwind_resume); weak in each partition, one kept
++extern "C" void x86_unwind_resume(void* exception);
++extern "C" __attribute__((weak, visibility("hidden"))) void _Unwind_Resume(void* exception) {
++    [[clang::musttail]] return x86_unwind_resume(exception);
++}
++#endif
++
+ #define X86_FUNC(name) extern "C" X86_HOST_EXPORT void name(X86Context& __restrict ctx, uint8_t* base)
+ #define X86_EXTERN_FUNC(name) extern "C" void name(X86Context& __restrict ctx, uint8_t* base)
+ // [xbe] trace: logs the caller and arguments on entry, eax on return
 diff --git a/runtime/gpu/backend.h b/runtime/gpu/backend.h
 index c82ae36..42001bf 100644
 --- a/runtime/gpu/backend.h
@@ -18286,16 +18418,21 @@ index bec6e36..088429d 100644
              W32(value + 0x58, 0x00400100);            // factory video standard
 diff --git a/runtime/linux/audio.cpp b/runtime/linux/audio.cpp
 new file mode 100644
-index 0000000..1898f36
+index 0000000..ec2bfcd
 --- /dev/null
 +++ b/runtime/linux/audio.cpp
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,74 @@
 +// Linux: mixer output through SDL's audio (PipeWire, PulseAudio or ALSA, whichever the system has)
 +#ifndef _WIN32
 +#include <SDL3/SDL.h>
 +
 +#include <algorithm>
++#include <cstdlib>
 +#include <vector>
++
++#if defined(__ANDROID__)
++#include <sys/system_properties.h>
++#endif
 +
 +#include "audio/audio.h"
 +#include "core/log.h"
@@ -18340,6 +18477,17 @@ index 0000000..1898f36
 +    if (!stream) {
 +        LOGE("audio: no output device (%s), no sound", SDL_GetError());
 +        return;
++    }
++    // XBE_MUTE: played as ever, heard by no one (a test while someone else listens), as XAudio2's on Windows. Android
++    // has no environment adb can set for an app: there the property debug.xbe.mute (adb shell setprop debug.xbe.mute 1)
++    bool mute = std::getenv("XBE_MUTE") != nullptr;
++#if defined(__ANDROID__)
++    char prop[PROP_VALUE_MAX] = {};
++    if (__system_property_get("debug.xbe.mute", prop) > 0 && prop[0] != '0') mute = true;
++#endif
++    if (mute) {
++        SDL_SetAudioStreamGain(stream, 0.0f);
++        LOGI("audio: muted (XBE_MUTE)");
 +    }
 +    SDL_ResumeAudioStreamDevice(stream);
 +    LOGI("audio: %s through SDL (%s)", SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(stream)),
@@ -18400,12 +18548,23 @@ index 0000000..7cb4018
 +#endif
 diff --git a/runtime/linux/dlss_vk.cpp b/runtime/linux/dlss_vk.cpp
 new file mode 100644
-index 0000000..6a23d2f
+index 0000000..d037524
 --- /dev/null
 +++ b/runtime/linux/dlss_vk.cpp
-@@ -0,0 +1,518 @@
+@@ -0,0 +1,529 @@
 +// Linux: NVIDIA DLSS on Vulkan through NVIDIA's NGX (linux/dlss_vk.h)
-+#ifndef _WIN32
++#if defined(__ANDROID__)
++// Android: no DLSS, NGX being NVIDIA's desktop driver's; the settings do not offer it
++#include "linux/dlss_vk.h"
++
++namespace gpu::linux_dlss {
++bool Load() { return false; }
++bool Loaded() { return false; }
++void InstanceExtensions(std::vector<const char*>&) {}
++void DeviceExtensions(VkInstance, VkPhysicalDevice, std::vector<const char*>&) {}
++std::unique_ptr<framegen::AntiAlias> MakeDlss(ID3D12Device*, ID3D12CommandQueue*) { return nullptr; }
++}  // namespace gpu::linux_dlss
++#elif !defined(_WIN32)
 +#include "linux/dlss_vk.h"
 +
 +#include <dlfcn.h>
@@ -19305,16 +19464,17 @@ index 0000000..03053b4
 +}  // namespace gpu::linux_fsr
 diff --git a/runtime/linux/game_code.cpp b/runtime/linux/game_code.cpp
 new file mode 100644
-index 0000000..d3e0560
+index 0000000..69be5cd
 --- /dev/null
 +++ b/runtime/linux/game_code.cpp
-@@ -0,0 +1,719 @@
+@@ -0,0 +1,853 @@
 +// Linux: the recompiled game code built on the player's PC (app/game_code.cpp's, on Windows). xbe_recomp translates
 +// each xbe of GameInfo::images to C++, clang compiles that and ld.lld links it into <exe>.so beside the executables,
 +// all from the compiler folder: the library has no C runtime of its own, and the names the executable overrides
 +// (compiler/<exe>.hooks, written as it was built) bind to the executable's as it is loaded. The first start does this
 +// behind a progress window; finished objects are kept, so a closed window or a crash loses only the files in progress.
 +#ifndef _WIN32
++#include <dlfcn.h>
 +#include <fcntl.h>
 +#include <signal.h>
 +#include <sys/file.h>
@@ -19329,6 +19489,7 @@ index 0000000..d3e0560
 +#include <chrono>
 +#include <cstring>
 +#include <fstream>
++#include <sstream>
 +#include <string_view>
 +#include <thread>
 +
@@ -19361,7 +19522,16 @@ index 0000000..d3e0560
 +};
 +
 +// as the CMake build compiles the library (cmake/XbeRecomp.cmake)
++#if defined(__ANDROID__)
++// Android's target, so the library has the Android shims of cpu/x86_ops.h; ARMv8.2's atomics inline, as every
++// 64 bit Android phone since 2018 has them
++constexpr const char* kClangFlags[] = {"-target", "aarch64-linux-android30", "-std=c++20", "-O2", "-march=armv8.2-a",
++                                       "-fPIC",
++#elif defined(__aarch64__)
++constexpr const char* kClangFlags[] = {"-target", "aarch64-linux-gnu", "-std=c++20", "-O2", "-march=armv8.2-a", "-fPIC",
++#else
 +constexpr const char* kClangFlags[] = {"-target", "x86_64-linux-gnu", "-std=c++20", "-O2", "-march=x86-64-v2", "-fPIC",
++#endif
 +                                       "-fno-strict-aliasing", "-DNDEBUG", "-DX86_GAME_CODE", "-nostdinc", "-nostdinc++",
 +                                       "-w"};
 +constexpr uint64_t kJobMemory = 512ull << 20;  // a compiler's peak on the biggest file is about half of this
@@ -19390,6 +19560,40 @@ index 0000000..d3e0560
 +    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 +}
 +
++#if defined(__ANDROID__)
++// Android: the app's own folder, as the shared one (ExeDir) is slower; the tools are the APK's, as an app may only
++// start the programs it was installed with: in its library folder, named as libraries (lib<name>.so), clang and
++// ld.lld both of the LLVM driver (libllvm.so), which takes the tool's name first
++fs::path CompilerDir() {
++    const char* own = SDL_GetAndroidInternalStoragePath();
++    return fs::path(own ? own : ExeDir().c_str()) / "compiler";
++}
++
++// the folder libmain.so is in, which the APK's libraries are extracted to (extractNativeLibs)
++fs::path LibraryDir() {
++    Dl_info self{};
++    if (dladdr(reinterpret_cast<void*>(&LibraryDir), &self) && self.dli_fname) return fs::path(self.dli_fname).parent_path();
++    return {};
++}
++
++std::string Tool(const char* name) {
++    std::string_view n(name);
++    return (LibraryDir() / (n == "clang" || n == "ld.lld" ? "libllvm.so" : "lib" + std::string(n) + ".so")).string();
++}
++
++std::vector<std::string> ToolCommand(const char* name) {
++    std::string_view n(name);
++    if (n == "clang" || n == "ld.lld") return {Tool(name), name};
++    return {Tool(name)};
++}
++
++// the library the game code is linked against, as an executable on Linux
++fs::path HostBinary(const std::string&) {
++    Dl_info self{};
++    if (dladdr(reinterpret_cast<void*>(&LibraryDir), &self) && self.dli_fname) return self.dli_fname;
++    return {};
++}
++#else
 +fs::path CompilerDir() { return ExeDir() / "compiler"; }
 +
 +// the compiler folder's tool, else the PATH's (a build from source links the library itself, and has clang there)
@@ -19398,6 +19602,14 @@ index 0000000..d3e0560
 +    fs::path own = CompilerDir() / name;
 +    return fs::exists(own, ec) ? own.string() : std::string(name);
 +}
++
++std::vector<std::string> ToolCommand(const char* name) {
++    if (std::string_view(name) == "xbe_recomp") return {(CompilerDir() / name).string()};
++    return {Tool(name)};
++}
++
++fs::path HostBinary(const std::string& exe) { return ExeDir() / exe; }
++#endif
 +
 +fs::path ConfigFor(const std::string& xbe, const std::string& exe) {
 +    std::error_code ec;
@@ -19421,7 +19633,11 @@ index 0000000..d3e0560
 +}
 +
 +fs::path WorkDir(const Image& image) { return CompilerDir() / "work" / image.exe; }
++#if defined(__ANDROID__)
++fs::path CodeLibrary(const Image& image) { return CompilerDir() / (image.exe + ".so"); }
++#else
 +fs::path CodeLibrary(const Image& image) { return ExeDir() / (image.exe + ".so"); }
++#endif
 +fs::path StampFile(const Image& image) { return WorkDir(image) / "built.txt"; }
 +fs::path CompileLog() { return ExeDir() / "logs" / "compile.log"; }
 +
@@ -19440,11 +19656,11 @@ index 0000000..d3e0560
 +// a library serves the executable it was linked against and the xbe it was translated from
 +bool StampFor(const Image& image, const std::vector<uint8_t>& xbe, std::string& stamp) {
 +    std::error_code ec;
-+    fs::path path = ExeDir() / image.exe;
++    fs::path path = HostBinary(image.exe);
 +    uint64_t size = fs::file_size(path, ec);
 +    if (ec) return false;
 +    auto time = fs::last_write_time(path, ec).time_since_epoch().count();
-+    stamp = std::to_string(size) + " " + std::to_string(time) + " " + Sha1(xbe);
++    stamp = std::to_string(size) + " " + std::to_string((long long)time) + " " + Sha1(xbe);  // libc++'s count is 128 bit
 +    return true;
 +}
 +
@@ -19455,7 +19671,7 @@ index 0000000..d3e0560
 +    fs::file_time_type built = fs::last_write_time(CodeLibrary(*target.image), ec);
 +    if (ec) return false;
 +    std::ifstream f(StampFile(*target.image));
-+    if (!f) return built >= fs::last_write_time(ExeDir() / target.image->exe, ec);
++    if (!f) return built >= fs::last_write_time(HostBinary(target.image->exe), ec);
 +    std::string line;
 +    return std::getline(f, line) && line == target.stamp;
 +}
@@ -19627,9 +19843,11 @@ index 0000000..d3e0560
 +        fs::path work = WorkDir(*target.image);
 +        fs::path xbe = work / target.image->xbe;
 +        std::ofstream(xbe, std::ios::binary).write(reinterpret_cast<const char*>(target.xbe.data()), target.xbe.size());
-+        pid_t pid = run.Start({(CompilerDir() / "xbe_recomp").string(), target.image->config.string(), xbe.string(),
-+                               work.string(), "--xdk", (CompilerDir() / "xdk").string()},
-+                              work);
++        std::vector<std::string> args = ToolCommand("xbe_recomp");
++        for (std::string a : {target.image->config.string(), xbe.string(), work.string(), std::string("--xdk"),
++                              (CompilerDir() / "xdk").string()})
++            args.push_back(a);
++        pid_t pid = run.Start(args, work);
 +        if (!pid) return RecordFailure("xbe_recomp could not be started.");
 +        pids.push_back(pid);
 +    }
@@ -19643,7 +19861,7 @@ index 0000000..d3e0560
 +
 +std::vector<std::string> CompileCommand(const Job& job) {
 +    fs::path include = CompilerDir() / "include";
-+    std::vector<std::string> args{Tool("clang")};
++    std::vector<std::string> args = ToolCommand("clang");
 +    args.insert(args.end(), std::begin(kClangFlags), std::end(kClangFlags));
 +    for (std::string a : {std::string("-isystem"), (include / "freestanding").string(), "-I" + include.string(),
 +                          std::string("-c"), job.source.filename().string(), std::string("-o"),
@@ -19722,9 +19940,18 @@ index 0000000..d3e0560
 +    if (!WriteVersionScript(image, work / "code.map")) return false;
 +    fs::path temp = CodeLibrary(image);
 +    temp += ".tmp";
-+    std::vector<std::string> args{Tool("ld.lld"), "-shared", "-z", "noexecstack", "--version-script=code.map", "--undefined-version", "-o",
-+                                  temp.string(), "x86_func_mapping.o"};
++    std::vector<std::string> args = ToolCommand("ld.lld");
++    for (std::string a : {"-shared", "-z", "noexecstack", "--version-script=code.map", "--undefined-version", "-o",
++                          temp.c_str(), "x86_func_mapping.o"})
++        args.push_back(a);
 +    for (uint32_t i = 0; i < PartitionCount(image); i++) args.push_back("x86_recomp." + std::to_string(i) + ".o");
++#if defined(__ANDROID__)
++    // Android's 16 KB pages, and the C library by name (the NDK's stubs, in the compiler folder), as the app's
++    // namespace finds it for a library that needs it, not otherwise
++    for (std::string a : {std::string("-z"), std::string("max-page-size=16384"),
++                          (CompilerDir() / "lib" / "libc.so").string(), (CompilerDir() / "lib" / "libm.so").string()})
++        args.push_back(a);
++#endif
 +    std::vector<pid_t> pid{run.Start(args, work)};
 +    if (!pid[0]) return RecordFailure("ld.lld could not be started.");
 +    std::vector<int> codes;
@@ -19753,9 +19980,14 @@ index 0000000..d3e0560
 +
 +std::string Blocker(const std::vector<Target>& targets) {
 +    std::error_code ec;
++#if defined(__ANDROID__)
++    for (const char* tool : {"clang", "xbe_recomp"})
++        if (!fs::exists(Tool(tool), ec)) return "The app is missing its compiler. Install the whole app again.";
++#else
 +    for (const char* tool : {"clang", "ld.lld", "xbe_recomp"})
 +        if (!fs::exists(CompilerDir() / tool, ec) && Tool(tool) == (CompilerDir() / tool).string())
 +            return "The compiler folder is missing files. Extract the whole release again, then start the game.";
++#endif
 +    for (const Target& target : targets) {
 +        if (target.image->config.empty() || !fs::exists(CompilerDir() / (target.image->exe + ".hooks"), ec))
 +            return "The compiler folder is missing files. Extract the whole release again, then start the game.";
@@ -19915,6 +20147,9 @@ index 0000000..d3e0560
 +    // 520 x 130 at the display's scale, as the Windows window is at its DPI
 +    SDL_DisplayID display = SDL_GetPrimaryDisplay();
 +    float scale = std::max(1.0f, SDL_GetDisplayContentScale(display));
++#if defined(__ANDROID__)
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
++#endif
 +    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
 +    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 +    SDL_Window* window = SDL_CreateWindow(linuxapp::Utf8(kGame.title).c_str(), int(520 * scale), int(130 * scale),
@@ -19935,7 +20170,11 @@ index 0000000..d3e0560
 +    io.IniFilename = nullptr;
 +    float unit = 10.0f * scale * SDL_GetWindowPixelDensity(window);
 +    linuxapp::LoadUiFont(io, unit * 1.5f);
++#if defined(__ANDROID__)
++    ImGui_ImplOpenGL3_Init("#version 300 es");
++#else
 +    ImGui_ImplOpenGL3_Init("#version 130");
++#endif
 +    linuxapp::ImGuiInit(window);
 +
 +    bool ok = false, done = false;
@@ -20005,9 +20244,63 @@ index 0000000..d3e0560
 +    return ok && choice == 1;
 +}
 +
++#if defined(__ANDROID__)
++// the APK's compiler files (assets/compiler, listed in its files.txt after a line naming their version) into the
++// compiler folder, when that has another version: the built objects and library are then out of date, as the
++// headers they were compiled with are newer
++bool ExtractCompiler() {
++    size_t size = 0;
++    char* list = static_cast<char*>(SDL_LoadFile("compiler/files.txt", &size));
++    if (!list) return RecordFailure(std::string("The app has no compiler files: ") + SDL_GetError());
++    std::string files(list, size);
++    SDL_free(list);
++    fs::path dir = CompilerDir();
++    std::ifstream have(dir / "files.txt", std::ios::binary);
++    if (have && std::string(std::istreambuf_iterator<char>(have), {}) == files) return true;
++    LOGR("Game code: extracting the compiler files");
++    std::error_code ec;
++    for (auto& e : fs::directory_iterator(dir, ec))
++        if (e.path().filename() != "work") fs::remove_all(e.path(), ec);
++    std::istringstream lines(files);
++    std::string line;
++    std::getline(lines, line);  // the version
++    while (std::getline(lines, line)) {
++        if (line.empty()) continue;
++        void* data = SDL_LoadFile(("compiler/" + line).c_str(), &size);
++        if (!data) return RecordFailure("The app's compiler file " + line + " could not be read.");
++        fs::path out = dir / line;
++        fs::create_directories(out.parent_path(), ec);
++        bool written = bool(std::ofstream(out, std::ios::binary).write(static_cast<const char*>(data), std::streamsize(size)));
++        SDL_free(data);
++        if (!written) return RecordFailure("Saving the compiler file " + line + " failed.");
++    }
++    return bool(std::ofstream(dir / "files.txt", std::ios::binary) << files);
++}
++#endif
++
 +}  // namespace
 +
 +bool PrepareGameCode(const GameFiles& game) {
++#if defined(__ANDROID__)
++    // Android: the app's library global first, so the names it overrides bind to it, as an executable's do on Linux
++    // (it is linked with -z global too). An APK built for testing carries the game code, built on a PC; else the
++    // phone builds it, from the APK's compiler
++    Dl_info self{};
++    if (dladdr(reinterpret_cast<void*>(&PrepareGameCode), &self) && self.dli_fname)
++        dlopen(self.dli_fname, RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD);
++    for (auto& [xbe, exe] : kGame.images)
++        if (std::string_view(xbe) == IMAGE_XBE && fs::exists(LibraryDir() / ("lib" + std::string(exe) + "_code.so")) &&
++            dispatch::Load(LibraryDir() / ("lib" + std::string(exe) + "_code.so")))
++            return true;
++    {
++        std::error_code ec;
++        fs::create_directories(CompilerDir(), ec);
++    }
++    if (!ExtractCompiler()) {
++        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, linuxapp::Utf8(kGame.title).c_str(), g_failure.c_str(), nullptr);
++        return false;
++    }
++#endif
 +    // one build at a time: a second copy of the game started meanwhile waits for it, then finds the library current
 +    std::error_code ec;
 +    fs::create_directories(CompilerDir() / "work", ec);
@@ -20457,15 +20750,17 @@ index 0000000..08dbd97
 +#endif
 diff --git a/runtime/linux/main.cpp b/runtime/linux/main.cpp
 new file mode 100644
-index 0000000..cb86ae3
+index 0000000..02a4ca6
 --- /dev/null
 +++ b/runtime/linux/main.cpp
-@@ -0,0 +1,398 @@
+@@ -0,0 +1,419 @@
 +// Linux: the host's window and main loop (app/main.cpp's), on SDL. The main thread takes SDL's events: ImGui's input,
 +// the window messages GameInfo::message knows, controllers plugged in or out, the display settings; the game and
 +// the renderer run on threads of their own as on Windows.
 +#ifndef _WIN32
++#if !defined(__ANDROID__) || __ANDROID_API__ >= 33
 +#include <execinfo.h>
++#endif
 +#include <pthread.h>
 +#include <signal.h>
 +#include <unistd.h>
@@ -20474,11 +20769,16 @@ index 0000000..cb86ae3
 +#include <atomic>
 +#include <chrono>
 +#include <condition_variable>
++#include <cstdlib>
 +#include <cstring>
 +#include <mutex>
 +#include <thread>
 +
 +#include <imgui.h>
++#if defined(__ANDROID__)
++// Android: SDL's activity calls SDL_main in the app's library, which this header makes of main
++#include <SDL3/SDL_main.h>
++#endif
 +
 +#include "app/app.h"
 +#include "core/input.h"
@@ -20540,10 +20840,12 @@ index 0000000..cb86ae3
 +        } else {
 +            LOGE("signal %d", sig);
 +        }
++#if !defined(__ANDROID__) || __ANDROID_API__ >= 33
 +        void* frames[64];
 +        int n = backtrace(frames, 64);
 +        char** names = backtrace_symbols(frames, n);
 +        for (int i = 0; names && i < n; i++) LOGE("  %s", names[i]);
++#endif  // older Android has no backtrace(): its own crash report (logcat, tombstone) has the host stack
 +        logx::Flush();
 +    }
 +    signal(sig, SIG_DFL);
@@ -20698,8 +21000,15 @@ index 0000000..cb86ae3
 +
 +std::filesystem::path ExeDir() {
 +    static const std::filesystem::path dir = [] {
++#if defined(__ANDROID__)
++        // Android: the app's folder on shared storage (Android/data/<package>/files), which a PC reaches over USB, in
++        // place of the executable's: the game's files (assets), saves (hdd), settings, logs and texture packs
++        if (const char* ext = SDL_GetAndroidExternalStoragePath()) return std::filesystem::path(ext);
++        return std::filesystem::path(SDL_GetAndroidInternalStoragePath());
++#else
 +        std::error_code ec;
 +        return std::filesystem::read_symlink("/proc/self/exe", ec).parent_path();
++#endif
 +    }();
 +    return dir;
 +}
@@ -20773,6 +21082,11 @@ index 0000000..cb86ae3
 +int main(int argc, char** argv) {
 +    app::g_argc = argc;
 +    app::g_argv = argv;
++#if defined(__ANDROID__)
++    // before the settings load: the launcher writes them. Left without playing, the app's process ends as the game's
++    // does (kernel::Shutdown), so the next start is a new one, launcher first: Android then closes the app
++    if (app::kGame.launcher && !app::kGame.launcher()) std::_Exit(0);
++#endif
 +    struct sigaction sa{};
 +    sa.sa_sigaction = app::Crash;
 +    sa.sa_flags = SA_SIGINFO;
@@ -27327,3 +27641,68 @@ index dadfc8e..8ff7df0 100644
      std::string stats = F("functions %zu\ninstructions %zu\n", funcs.size(), insn_count_);
      for (auto& [k, v] : unimpl_) stats += F("unimplemented %s %zu\n", k.c_str(), v);
      WriteIfChanged(out_ / "x86_recomp_stats.txt", stats);
+diff --git a/harness/app_headless.cpp b/harness/app_headless.cpp
+index f078aff..6b84901 100644
+--- a/harness/app_headless.cpp
++++ b/harness/app_headless.cpp
+@@ -14,7 +14,7 @@ Settings& Get() {
+     return s;
+ }
+ void Load() {}
+-void Save() {}
++SaveStatus Save() { return {}; }
+ void ApplyDisplay() {}
+ Mode Desktop() { return {1280, 720}; }
+ Mode Output() { return Desktop(); }
+diff --git a/runtime/gpu/render_thread.cpp b/runtime/gpu/render_thread.cpp
+index 85adbb4..57ad0c3 100644
+--- a/runtime/gpu/render_thread.cpp
++++ b/runtime/gpu/render_thread.cpp
+@@ -9,7 +9,11 @@
+ #define NOMINMAX
+ #endif
+ #include <windows.h>
++#if defined(__SSE4_1__)
+ #include <smmintrin.h>
++#elif defined(__ARM_NEON)
++#include <arm_neon.h>
++#endif
+ 
+ #include <algorithm>
+ #include <bit>
+@@ -85,11 +89,18 @@ std::vector<Range> StateRanges() {
+ // equal bytes, 16 at a time: most of the state is compared on every draw
+ bool Same(const uint8_t* a, const uint8_t* b, size_t n) {
+     size_t i = 0;
++#if defined(__SSE4_1__)
+     __m128i diff = _mm_setzero_si128();
+     for (; i + 16 <= n; i += 16)
+         diff = _mm_or_si128(diff, _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i)),
+                                                 _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i))));
+     if (!_mm_testz_si128(diff, diff)) return false;
++#elif defined(__ARM_NEON)
++    // ARM64 (Android): the same, the lanes' largest byte telling whether any differed
++    uint8x16_t diff = vdupq_n_u8(0);
++    for (; i + 16 <= n; i += 16) diff = vorrq_u8(diff, veorq_u8(vld1q_u8(a + i), vld1q_u8(b + i)));
++    if (vmaxvq_u8(diff)) return false;
++#endif
+     return i == n || !std::memcmp(a + i, b + i, n - i);
+ }
+ 
+diff --git a/runtime/kernel/memory.cpp b/runtime/kernel/memory.cpp
+index be024fa..b26fa71 100644
+--- a/runtime/kernel/memory.cpp
++++ b/runtime/kernel/memory.cpp
+@@ -13,6 +13,12 @@
+ #include <windows.h>
+ #else
+ #include <sys/mman.h>
++#include <unistd.h>
++#if defined(__ANDROID__) && __ANDROID_API__ < 30
++#include <sys/syscall.h>
++// Android before 11 has the system call but not its wrapper
++static int memfd_create(const char* name, unsigned flags) { return int(syscall(__NR_memfd_create, name, flags)); }
++#endif
+ #endif
+ 
+ namespace mem {
