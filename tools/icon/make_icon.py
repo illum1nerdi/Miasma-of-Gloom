@@ -91,12 +91,10 @@ def picture():
 
 
 def silhouette():
-    """Android's themed icon: one colour, the wings' bones left out of it, the cross parted from them by a gap"""
-    k = []
-    for side in (-1, 1):
-        k += [wing(side, "#ffffff", None)[0]]
-    cross = [group([path(arm_outline(n), "#ffffff")], rotate=a) for a, n, _, _ in ARMS]
-    return group(k, 54, 45.5), group(cross, 54, 43.5)
+    """Android's themed icon, where only the opacity counts: the cross solid, the wings behind it fainter"""
+    wings = [wing(side, "#73ffffff", None)[0] for side in (-1, 1)]
+    cross = [group([path(arm_outline(n), "#ffffffff")], rotate=a) for a, n, _, _ in ARMS]
+    return [group(wings, 54, 45.5), group(cross, 54, 43.5)]
 
 
 def svg_of(items):
@@ -198,7 +196,7 @@ def android():
     files = {
         "drawable/ic_launcher_background.xml": drawable(background, ' xmlns:aapt="http://schemas.android.com/aapt"'),
         "drawable/ic_launcher_foreground.xml": drawable(vector(inset(picture()))),
-        "drawable/ic_launcher_monochrome.xml": drawable(vector(inset(list(silhouette())))),
+        "drawable/ic_launcher_monochrome.xml": drawable(vector(inset(silhouette()))),
         "mipmap-anydpi/ic_launcher.xml": (
             '<?xml version="1.0" encoding="utf-8"?>\n<!-- written by tools/icon/make_icon.py -->\n'
             '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'

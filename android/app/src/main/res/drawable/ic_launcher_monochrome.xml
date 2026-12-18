@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- written by tools/icon/make_icon.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="3.24" android:translateY="3.24" android:rotation="0" android:scaleX="0.94" android:scaleY="0.94">
+        <group android:translateX="54" android:translateY="45.5" android:rotation="0" android:scaleX="1" android:scaleY="1">
+            <path android:pathData="M0 -4C-6 -5 -10 -9 -13 -17L-15 -21.5L-16.5 -17.5C-24 -16.5 -31 -9 -33.5 5C-30 1.5 -27 2.5 -25.2 10C-22 5 -18 6.5 -16.2 14C-13 9 -8 9 0 15Z" android:fillColor="#73ffffff" />
+            <path android:pathData="M0 -4C6 -5 10 -9 13 -17L15 -21.5L16.5 -17.5C24 -16.5 31 -9 33.5 5C30 1.5 27 2.5 25.2 10C22 5 18 6.5 16.2 14C13 9 8 9 0 15Z" android:fillColor="#73ffffff" />
+        </group>
+        <group android:translateX="54" android:translateY="43.5" android:rotation="0" android:scaleX="1" android:scaleY="1">
+            <group android:translateX="0" android:translateY="0" android:rotation="0" android:scaleX="1" android:scaleY="1">
+                <path android:pathData="M0 0L3.2 -3.2L3.2 -6.9Q3.45 -10.7 7.6 -12.5Q2.432 -15.38 0 -21.5Q-2.432 -15.38 -7.6 -12.5Q-3.45 -10.7 -3.2 -6.9L-3.2 -3.2Z" android:fillColor="#ffffffff" />
+            </group>
+            <group android:translateX="0" android:translateY="0" android:rotation="90" android:scaleX="1" android:scaleY="1">
+                <path android:pathData="M0 0L3.2 -3.2L3.2 -5.9Q3.45 -9.7 7.6 -11.5Q2.432 -14.38 0 -20.5Q-2.432 -14.38 -7.6 -11.5Q-3.45 -9.7 -3.2 -5.9L-3.2 -3.2Z" android:fillColor="#ffffffff" />
+            </group>
+            <group android:translateX="0" android:translateY="0" android:rotation="180" android:scaleX="1" android:scaleY="1">
+                <path android:pathData="M0 0L3.2 -3.2L3.2 -26.9Q3.45 -30.7 7.6 -32.5Q2.432 -35.38 0 -41.5Q-2.432 -35.38 -7.6 -32.5Q-3.45 -30.7 -3.2 -26.9L-3.2 -3.2Z" android:fillColor="#ffffffff" />
+            </group>
+            <group android:translateX="0" android:translateY="0" android:rotation="-90" android:scaleX="1" android:scaleY="1">
+                <path android:pathData="M0 0L3.2 -3.2L3.2 -5.9Q3.45 -9.7 7.6 -11.5Q2.432 -14.38 0 -20.5Q-2.432 -14.38 -7.6 -11.5Q-3.45 -9.7 -3.2 -5.9L-3.2 -3.2Z" android:fillColor="#ffffffff" />
+            </group>
+        </group>
+    </group>
+</vector>
