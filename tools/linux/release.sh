@@ -82,7 +82,7 @@ B=/work/build
 LINK="-Wl,--disable-new-dtags"
 cmake -S $SRC -B $B -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-march=x86-64-v2 -DCMAKE_CXX_FLAGS=-march=x86-64-v2 \
     -DCMAKE_EXE_LINKER_FLAGS="$LINK" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DXBE_VKD3D_DIR=/work/vkd3d \
-    -DCV_FFMPEG_DIR=/work/ffmpeg -DCV_GAME_ICON=OFF -DXBE_FSR_VK_DIR=/cache/fidelityfx \
+    -DCV_FFMPEG_DIR=/work/ffmpeg -DXBE_FSR_VK_DIR=/cache/fidelityfx \
     > /work/release_build_log.txt 2>&1 || { echo "      configuring failed, see $CV_WORK/release_build_log.txt"; exit 1; }
 cmake --build $B --target Castlevania CastlevaniaEU CastlevaniaLauncher xbe_recomp Castlevania_hooks CastlevaniaEU_hooks \
     -- -k 0 >> /work/release_build_log.txt 2>&1 ||

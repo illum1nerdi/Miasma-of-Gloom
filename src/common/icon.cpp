@@ -1,5 +1,5 @@
-// The game windows' icon (the taskbar's, the title bar's), for an executable without one of its own: a release, which
-// packs nothing of the game. Made from the player's own files as the launcher's crest is (crest.h): the HD texture
+// The game windows' icon (the taskbar's, the title bar's), for an executable without one of its own: Linux's (on
+// Windows the exes carry tools/icon/icon.ico). Made from the player's own files as the launcher's crest is (crest.h): the HD texture
 // pack's picture of the crest in its ring of runes, else the xbe's title image (the crest on the Xbox dashboard). The
 // SDK makes the windows' icon from it (GameInfo::icon, runtime/app/icon.cpp).
 #ifdef _WIN32

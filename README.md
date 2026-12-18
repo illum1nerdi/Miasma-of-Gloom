@@ -373,16 +373,14 @@ other's executable; without it each plays its own release, the USA one by defaul
 `--page controls` (or home, display, graphics, view, textures, game, files) opens it on that page. It looks like the game's menus: navy with fog
 and a teal band, page names on orange banners, the chosen option on a green bar, boxes framed in light blue, Palatino
 for the game's serif. Its home page has the title logo from your HD texture pack (else the name in gold), the game's
-crest (made from your own copy, as the icon below is: on Linux and in a release, which have no icon, the launcher
-makes it itself), and under **Play** the pack's row: how many pictures the `textures` folder has, with the switch for them,
+crest (which the launcher makes from your own copy), and under **Play** the pack's row: how many pictures the `textures` folder has, with the switch for them,
 or a button that opens the folder when it has none. The files are looked at again whenever the launcher comes back to
 the front, so a pack copied in meanwhile shows.
 
-**Desktop shortcut** (the Game page's **Create**, from 1.14.1) puts a shortcut to the launcher on your desktop with the
-game's crest as its icon. A release's programs have no icon in them, as they pack nothing of the game, so the icon is
-a file the launcher makes from your own copy, beside itself: `castlevania.ico` on Windows; on Linux `castlevania.png`,
-with an entry in the applications menu (`~/.local/share/applications`) and a copy on the desktop where there is a
-Desktop folder.
+**Desktop shortcut** (the Game page's **Create**, from 1.14.1) puts a shortcut to the launcher on your desktop. On
+Windows its icon is the programs' own. On Linux it is the game's crest, a file the launcher makes from your own copy,
+beside itself: `castlevania.png`, with an entry in the applications menu (`~/.local/share/applications`) and a copy on
+the desktop where there is a Desktop folder.
 
 The launcher speaks English (the default), German, Spanish, French, Italian, Brazilian Portuguese and Russian: the
 dropdown with the globe at the bottom of its sidebar switches it at once (`launcher_language` in `castlevania.toml`:
@@ -908,16 +906,15 @@ its SHA-1 and its code; `config\game_eu.toml` is its config). To play it from th
 
 ### 4. Build the Project
 Run `build.bat`. The first build recompiles the game and takes a while. `Castlevania.exe` and
-`CastlevaniaLauncher.exe` are written to `out\build\release`, with the game code built in. Their icon, made by
-`tools\xbe_icon.cpp`, is the game's crest in white on a black disc. It comes from your HD texture pack's 512x512
-picture of it (the PS2 menu's, with its ring of runes at the larger sizes), or else from the crest on the Xbox
-dashboard, 128x128 in your `default.xbe`. A release has no icon, as it packs nothing of the game; its launcher makes
-the same crest from your files when it starts (`src/common/crest.h`, which the icon is made with too), from the pack's
-picture or your copy's `default.xbe` (in `assets`, or in a disc image there), as the Linux launcher does.
+`CastlevaniaLauncher.exe` are written to `out\build\release`, with the game code built in. Their icon, a
+silver cross with bat wings, is this project's own picture (`tools\icon\icon.ico`, drawn by `tools\icon\make_icon.py`),
+so a release has it too. The crest on the launcher's home page is the game's, made when it starts from your files
+(`src/common/crest.h`): your HD texture pack's 512x512 picture of it (the PS2 menu's, with its ring of runes), or else
+the crest on the Xbox dashboard, 128x128 in your `default.xbe` (in `assets`, or in a disc image there).
 
 ### 5. Make a Release
 `release.bat 1.0.0` writes `out\release\CastlevaniaCOD-PC-1.0.0.zip`: `Castlevania.exe`, `CastlevaniaEU.exe` and the
-launcher, built in `out\build\package` (the `package` preset: no icon, and no DLL, the game code), the `compiler`
+launcher, built in `out\build\package` (the `package` preset: no DLL, the game code), the `compiler`
 folder the exe's first start builds the game code with on the player's PC (without its `work` folder; both releases'
 configs and import libraries), and the Visual C++ runtime. It checks that nothing of the game went into the package. `tools\cvtest\install.py` then tests the zip as
 a player would install it (see [tools/cvtest/TESTING.md](tools/cvtest/TESTING.md)).

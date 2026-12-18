@@ -21,8 +21,8 @@
          "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}},
         {"name": "relwithdebinfo", "displayName": "RelWithDebInfo", "inherits": "base",
          "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo"}},
-        {"name": "package", "displayName": "Release for a package (release.bat): no icon made from the game",
-         "inherits": "base", "cacheVariables": {"CMAKE_BUILD_TYPE": "Release", "CV_GAME_ICON": "OFF"}}
+        {"name": "package", "displayName": "Release for a package (release.bat)",
+         "inherits": "base", "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}}
     ],
     "buildPresets": [
         {"name": "debug", "configurePreset": "debug"},

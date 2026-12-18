@@ -1,5 +1,5 @@
-// The game's crest, white on a black disc, made from the player's own files: the build's icon (tools/xbe_icon.cpp) and
-// the launcher's home page (on Linux, and in a release, which packs nothing of the game). An HD texture pack has it at
+// The game's crest, white on a black disc, made from the player's own files: the
+// launcher's home page, and on Linux, where a program carries no icon, the windows' and the shortcut's. An HD texture pack has it at
 // 512x512, the PS2 menu texture drawn with three palettes: the crest in blue, which gives the white, and its ring of
 // runes in green, put around it. Without a pack, the xbe's title image, the crest on the Xbox dashboard: its
 // $$XTIMAGE section, an XPR0 file holding one 128x128 DXT1 texture, gold on black. Errors are thrown as std::string.

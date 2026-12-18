@@ -72,7 +72,6 @@ extern char** environ;
 
 #include "app/app.h"
 #include "app/settings_file.h"
-#include "app/window_icon.h"
 #include "kernel/disc.h"
 #include "../common/crest.h"
 #include "../common/keys.h"
@@ -285,72 +284,14 @@ fs::path ExeDir() {
 }
 
 // --- a desktop shortcut (issue 33) -------------------------------------------------------------------------------
-// A shortcut to the launcher with the game's crest as its icon. A release's programs carry no icon of their own (they
-// pack nothing of the game), so the icon is a file made here, beside the launcher, from the crest the launcher makes
-// of the player's own files (MakeCrest): castlevania.ico on Windows, the shortcut a .lnk on the desktop; on Linux
-// castlevania.png and a desktop entry in the applications menu's folder, and a copy on the desktop where there is a
-// Desktop folder. CV_SHORTCUT_DIR, for tests: that folder stands for the desktop (and its "applications" for the
-// menu's), so a run leaves the PC's own alone.
+// A shortcut to the launcher. On Windows a .lnk on the desktop, its icon the launcher's own (tools/icon/icon.ico). On
+// Linux, where a program carries no icon, it is the game's crest, a file made here beside the launcher from the
+// player's own files (MakeCrest): castlevania.png, and a desktop entry in the applications menu's folder, and a copy
+// on the desktop where there is a Desktop folder. CV_SHORTCUT_DIR, for tests: that folder stands for the desktop (and
+// its "applications" for the menu's), so a run leaves the PC's own alone.
 
-// an .ico of a square 32-bit picture (BGRA, top row first) at 256, 48, 32 and 16 pixels: each an uncompressed bitmap,
-// bottom row first, with its mask of no bits after it
-bool WriteIco(const fs::path& to, const std::vector<uint8_t>& bgra, int size) {
-    if (size <= 0 || bgra.size() < size_t(size) * size * 4) return false;
-    constexpr int kSizes[] = {256, 48, 32, 16};
-    auto put = [](std::vector<uint8_t>& out, uint32_t v, int bytes) {
-        for (int i = 0; i < bytes; i++) out.push_back(uint8_t(v >> (8 * i)));
-    };
-    std::vector<std::vector<uint8_t>> images;
-    for (int n : kSizes) {
-        std::vector<uint8_t> img;
-        put(img, 40, 4);
-        put(img, uint32_t(n), 4);
-        put(img, uint32_t(n * 2), 4);  // the picture's rows and the mask's
-        put(img, 1, 2);
-        put(img, 32, 2);
-        for (int i = 0; i < 6; i++) put(img, 0, 4);
-        for (int y = n - 1; y >= 0; y--)
-            for (int x = 0; x < n; x++) {
-                // the mean of the pixels this one covers
-                int x0 = x * size / n, x1 = std::max((x + 1) * size / n, x0 + 1), y0 = y * size / n,
-                    y1 = std::max((y + 1) * size / n, y0 + 1);
-                uint32_t sum[4] = {}, count = 0, alpha = 0;
-                for (int sy = y0; sy < y1; sy++)
-                    for (int sx = x0; sx < x1; sx++) {
-                        const uint8_t* p = &bgra[(size_t(sy) * size + sx) * 4];
-                        for (int c = 0; c < 3; c++) sum[c] += uint32_t(p[c]) * p[3];
-                        alpha += p[3];
-                        count++;
-                    }
-                for (int c = 0; c < 3; c++) img.push_back(alpha ? uint8_t(sum[c] / alpha) : 0);
-                img.push_back(uint8_t(alpha / count));
-            }
-        img.insert(img.end(), size_t((n + 31) / 32 * 4) * n, 0);
-        images.push_back(std::move(img));
-    }
-    std::vector<uint8_t> out;
-    put(out, 0, 2);
-    put(out, 1, 2);
-    put(out, uint32_t(std::size(kSizes)), 2);
-    uint32_t at = 6 + 16 * uint32_t(std::size(kSizes));
-    for (size_t i = 0; i < images.size(); i++) {
-        out.push_back(uint8_t(kSizes[i] & 0xFF));  // 0 stands for 256
-        out.push_back(uint8_t(kSizes[i] & 0xFF));
-        put(out, 0, 2);
-        put(out, 1, 2);
-        put(out, 32, 2);
-        put(out, uint32_t(images[i].size()), 4);
-        put(out, at, 4);
-        at += uint32_t(images[i].size());
-    }
-    for (const auto& img : images) out.insert(out.end(), img.begin(), img.end());
-    std::ofstream f(to, std::ios::binary | std::ios::trunc);
-    f.write(reinterpret_cast<const char*>(out.data()), std::streamsize(out.size()));
-    return bool(f);
-}
-
-// the shortcut made: to this launcher, in its folder, its icon the crest's pixels (256 across; none: the program's own)
-bool MakeShortcut(const std::vector<uint8_t>& crest) {
+// the shortcut made: to this launcher, in its folder, on Linux its icon the crest's pixels (256 across)
+bool MakeShortcut([[maybe_unused]] const std::vector<uint8_t>& crest) {
     std::error_code ec;
     fs::path dir = ExeDir();
 #ifdef _WIN32
@@ -375,8 +316,6 @@ bool MakeShortcut(const std::vector<uint8_t>& crest) {
         if (exe.size() >= 32768) return false;
         exe.resize(exe.size() * 2);
     }
-    fs::path icon = dir / L"castlevania.ico";
-    bool own_icon = !crest.empty() && WriteIco(icon, crest, 256);
     HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     bool made = false;
     IShellLinkW* link = nullptr;
@@ -384,7 +323,6 @@ bool MakeShortcut(const std::vector<uint8_t>& crest) {
                                    reinterpret_cast<void**>(&link))) && link) {
         bool aimed = SUCCEEDED(link->SetPath(exe.c_str())) && SUCCEEDED(link->SetWorkingDirectory(dir.c_str()));
         link->SetDescription(L"Castlevania: Curse of Darkness");
-        if (own_icon) link->SetIconLocation(icon.c_str(), 0);
         IPersistFile* file = nullptr;
         if (aimed && SUCCEEDED(link->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&file))) && file) {
             made = SUCCEEDED(file->Save((desktop / L"Castlevania Curse of Darkness.lnk").c_str(), TRUE));
@@ -3603,52 +3541,17 @@ Picture LoadLogo(const fs::path& file, uint32_t max_w) {
     return Upload(out, tw, th);
 }
 
-// the crest the build put in the launcher's icon (resource 1), at its largest; none in a release (MakeCrest then)
-Picture LoadCrest() {
 #ifndef _WIN32
-    return {};  // Linux: an executable has no icon resource
-#else
-    HICON icon = HICON(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, 256, 256, 0));
-    if (!icon) return {};
-    Picture p;
-    ICONINFO ii{};
-    if (GetIconInfo(icon, &ii)) {
-        BITMAPINFO bi{};
-        bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        bi.bmiHeader.biWidth = 256;
-        bi.bmiHeader.biHeight = -256;  // the top row first
-        bi.bmiHeader.biPlanes = 1;
-        bi.bmiHeader.biBitCount = 32;
-        bi.bmiHeader.biCompression = BI_RGB;
-        std::vector<uint8_t> px(256 * 256 * 4);
-        HDC dc = GetDC(nullptr);
-        if (ii.hbmColor && GetDIBits(dc, ii.hbmColor, 0, 256, px.data(), &bi, DIB_RGB_COLORS) == 256) p = Upload(px, 256, 256);
-        ReleaseDC(nullptr, dc);
-        if (ii.hbmColor) DeleteObject(ii.hbmColor);
-        if (ii.hbmMask) DeleteObject(ii.hbmMask);
-    }
-    DestroyIcon(icon);
-    return p;
-#endif
-}
-
-// the launcher window's icon (the taskbar's, the title bar's) from the crest made from the player's files, for a
-// launcher without one of its own (a release, Linux)
+// the launcher window's icon (the taskbar's, the title bar's) from the crest made from the player's files: a Linux
+// program carries none of its own
 void SetWindowIcon(const std::vector<uint8_t>& px, int size) {
-#ifdef _WIN32
-    static HICON big = nullptr, little = nullptr;
-    HICON old_big = big, old_little = little;
-    app::icon::Set(g_hwnd, px, size, &big, &little);
-    if (old_big) DestroyIcon(old_big);
-    if (old_little) DestroyIcon(old_little);
-#else
     std::vector<uint8_t> copy = px;
     SDL_Surface* s = SDL_CreateSurfaceFrom(size, size, SDL_PIXELFORMAT_BGRA32, copy.data(), size * 4);
     if (!s) return;
     SDL_SetWindowIcon(g_window, s);
     SDL_DestroySurface(s);
-#endif
 }
+#endif
 
 // a progress bar with its text still, in its middle: ImGui's own moves the text along with the fill
 void Progress(float fraction, ImVec2 size, const char* text) {
@@ -3658,10 +3561,9 @@ void Progress(float fraction, ImVec2 size, const char* text) {
                                         ImGui::GetColorU32(ImGuiCol_Text), text);
 }
 
-// the crest made from the player's own files, for a launcher without the icon (Linux, a release): as the build makes
-// the icon (src/common/crest.h), the HD pack's picture of it in its ring of runes, else the xbe's title image (assets'
-// default.xbe, or a disc image's); at the icon's largest size, 256. None without either. bgra: its pixels too, for the
-// window's icon
+// the crest made from the player's own files (src/common/crest.h): the HD pack's picture of it in its ring of runes,
+// else the xbe's title image (assets' default.xbe, or a disc image's); 256 across. None without either. bgra: its
+// pixels too, for the window's icon on Linux
 Picture MakeCrest(const Files& f, std::vector<uint8_t>* bgra = nullptr) {
     try {
         crest::Image art;
@@ -4958,16 +4860,17 @@ private:
         ToggleRight("keep", settings_.keep_open);
         EndSetting();
         BeginSetting(T("Desktop shortcut"),
-                     T(CV_WIN_LINUX("Puts a shortcut to this launcher on your desktop, with the game's crest as its icon. The icon is made from your own game files.",
+                     T(CV_WIN_LINUX("Puts a shortcut to this launcher on your desktop.",
                                     "Adds this launcher to your applications menu, and to your desktop if it has a Desktop folder, with the game's crest as its icon. The icon is made from your own game files.")));
         {
             const char* create = T("Create");
             float bw = g_italic->CalcTextSizeA(g_italic->FontSize, FLT_MAX, 0, create).x + S(48);
             ImGui::SetCursorPosX(ImGui::GetContentRegionMax().x - bw);
             if (Button(create, {bw, S(34)}, Kind::Secondary)) {
-                // the crest as the window's icon has it: a dev build's own icon needs no file
                 std::vector<uint8_t> px;
-                if (!icon_) MakeCrest(files_, &px).Release();
+#ifndef _WIN32
+                MakeCrest(files_, &px).Release();
+#endif
                 shortcut_ = MakeShortcut(px) ? 1 : 2;
             }
             g_marks.Mark("shortcut");
@@ -5351,21 +5254,18 @@ private:
         rescan_ = true;
     }
 
-    // the player's own pictures: the pack's logo; the crest of the icon a Windows dev build has, else the one made
-    // from the player's files (MakeCrest), made again when what it is made from changes
+    // the player's own pictures: the pack's logo, and the crest made from the player's files (MakeCrest), made again
+    // when what it is made from changes
     void LoadArt() {
-        if (!icon_tried_) {
-            icon_tried_ = true;
-            crest_ = LoadCrest();
-            icon_ = crest_.view != nullptr;
-        }
         fs::path from = files_.crest.empty() ? files_.title : files_.crest;
-        if (!icon_ && from != crest_from_) {
+        if (from != crest_from_) {
             crest_.Release();
             crest_from_ = from;
             std::vector<uint8_t> px;
             crest_ = MakeCrest(files_, &px);
+#ifndef _WIN32
             if (!px.empty()) SetWindowIcon(px, 256);  // the taskbar's too
+#endif
         }
         if (files_.logo == logo_file_) return;
         logo_.Release();
@@ -5380,7 +5280,6 @@ private:
     Picture logo_, crest_;
     fs::path logo_file_;
     fs::path crest_from_;                    // what crest_ was made from (MakeCrest)
-    bool icon_tried_ = false, icon_ = false;  // the icon looked for; crest_ is the icon's
     Import import_;
 #ifndef _WIN32
     std::mutex picked_lock_;

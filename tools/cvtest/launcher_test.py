@@ -28,8 +28,8 @@ and the game on a virtual X display of their own), with each disc linked into it
   - the update row in every language (CV_UPDATE_SHOW: a release on offer, and its update failed): the words end
     before the Release notes and Update buttons and wrap under themselves, the note under both
   - the Desktop shortcut row (Game; CV_SHORTCUT_DIR stands for the desktop): Create makes a shortcut to the
-    launcher in its folder, its icon the crest made from the game's files (castlevania.ico, four sizes; on Linux
-    castlevania.png and a desktop entry in the applications folder and on the desktop)
+    launcher in its folder, its icon the launcher's own (on Linux the crest made from the game's files,
+    castlevania.png, and a desktop entry in the applications folder and on the desktop)
   - the Game files page: each copy's verdict (the USA release's patched xiso, the European one, another release's
     with --other, a file that is no Xbox disc)
   - no graphics that run the game (CV_NO_D3D12=1): the home page says so
@@ -773,12 +773,12 @@ def main():
     results.append(result("the update row in every language: its words end before its buttons, on offer and failed "
                           "(update-<language>.png)", errors))
 
-    # the Desktop shortcut row: a shortcut to this launcher, its icon made from the game's own files
+    # the Desktop shortcut row: a shortcut to this launcher, its icon the launcher's own, on Linux made from the game's files
     errors = []
     desk = pkg / "shortcut-test"
     shutil.rmtree(desk, ignore_errors=True)
     desk.mkdir()
-    icon = pkg / ("castlevania.png" if LINUX else "castlevania.ico")
+    icon = pkg / "castlevania.png"
     icon.unlink(missing_ok=True)
     made = desk / ("castlevania-cod-pc.desktop" if LINUX else "Castlevania Curse of Darkness.lnk")
     la = Launcher(pkg, env, out, ["--page", "game"], more_env={"CV_SHORTCUT_DIR": str(desk)})
@@ -787,7 +787,6 @@ def main():
     la.shot("shortcut")
     la.close()
     launcher_exe = pkg / ("CastlevaniaLauncher" + EXE)
-    own_icon = release.is_dir() and not LINUX  # a Windows dev build's programs have the crest in them
     if made.is_file() and LINUX:
         entry = dict(l.split("=", 1) for l in made.read_text(encoding="utf-8").splitlines() if "=" in l)
         menu = desk / "applications" / made.name
@@ -810,31 +809,14 @@ def main():
         same = lambda a, b: os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(str(b)))  # noqa: E731
         if not same(got[0], launcher_exe) or not same(got[1], pkg):
             errors.append(f"the shortcut starts {got[0]} in {got[1]}, not the launcher in its folder")
-        if not own_icon and not same(got[2].rsplit(",", 1)[0], icon):
-            errors.append(f"the shortcut's icon is {got[2]}, not {icon}")
-        data = icon.read_bytes() if icon.is_file() else b""
-        if not own_icon:
-            count = int.from_bytes(data[4:6], "little") if data[:4] == bytes([0, 0, 1, 0]) and len(data) >= 6 else 0
-            if len(data) < 6 + 16 * count:  # the list of pictures cut short
-                count = 0
-            sizes = [data[6 + 16 * i] or 256 for i in range(count)]
-            if sizes != [256, 48, 32, 16]:
-                errors.append(f"{icon.name} has the sizes {sizes}, not 256, 48, 32 and 16")
-            else:
-                at = int.from_bytes(data[6 + 12:6 + 16], "little")
-                head = data[at:at + 40]
-                width, height, bits = (int.from_bytes(head[4:8], "little"), int.from_bytes(head[8:12], "little"),
-                                       int.from_bytes(head[14:16], "little"))
-                pixels = data[at + 40:at + 40 + 256 * 256 * 4]
-                seen = sum(1 for a in pixels[3::4] if a > 128)
-                if (width, height, bits) != (256, 512, 32) or len(pixels) != 256 * 256 * 4:
-                    errors.append(f"{icon.name}'s first picture is {width} x {height} at {bits} bits")
-                elif not 256 * 256 // 5 < seen:
-                    errors.append(f"{icon.name}'s picture is all but empty ({seen} pixels that show)")
-                elif len(set(pixels[0::64])) < 8:
-                    errors.append(f"{icon.name}'s picture is one flat colour")
-    results.append(result("the Desktop shortcut row: a shortcut to the launcher, its icon the crest from the game's "
-                          "files (shortcut.png)", errors))
+        location = got[2].rsplit(",", 1)[0]  # empty: the icon of the program it starts
+        if location and not same(location, launcher_exe):
+            errors.append(f"the shortcut's icon is {got[2]}, not the launcher's own")
+        import ctypes
+        if ctypes.windll.shell32.ExtractIconExW(str(launcher_exe), -1, None, None, 0) < 1:
+            errors.append(f"{launcher_exe.name} has no icon in it")
+    results.append(result("the Desktop shortcut row: a shortcut to the launcher, its icon the launcher's own, on "
+                          "Linux the crest from the game's files (shortcut.png)", errors))
 
     # the Game files page's verdicts
     errors = []
