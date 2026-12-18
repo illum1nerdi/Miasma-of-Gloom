@@ -2,6 +2,7 @@ package io.github.illum1nerdi.miasma;
 
 import android.app.Presentation;
 import android.content.Context;
+import android.content.Intent;
 import android.hardware.display.DisplayManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -28,6 +29,21 @@ public class GameActivity extends SDLActivity {
 
     static native void secondSurface(Object surface, int width, int height, float density);
     static native void secondTap(float x, float y);
+
+    // the launcher's Game files page (launcher.cpp): the player's copy of the game, a folder or a disc image
+    void pickGame(boolean folder, String assets) {
+        GameImport.pick(this, folder, assets);
+    }
+
+    void stopImport() {
+        GameImport.stop();
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request == GameImport.REQUEST) GameImport.picked(this, result, data);
+        else super.onActivityResult(request, result, data);
+    }
 
     private DisplayManager displays;
     private SecondScreen second;

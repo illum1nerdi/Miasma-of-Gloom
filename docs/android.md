@@ -31,12 +31,15 @@ vkd3d, SDL audio) compiled for ARM64, with an Android app around it.
    (`gpu::Backend`) if phone drivers lack what vkd3d needs. Android leaves out AMD FSR, NVIDIA DLSS, frame
    generation, ray tracing (lighting, reflections, ambient occlusion), HDR, the graphics card choice and the window
    size (it is fullscreen, with render scale).
-5. **The launcher at each start** (done, not yet tried on a phone): the PC's launcher (`src/launcher/launcher.cpp`)
+5. **The launcher at each start** (done): the PC's launcher (`src/launcher/launcher.cpp`)
    is compiled into `libmain.so` and shown fullscreen every time the app opens, before the settings load
    (`GameInfo::launcher`); Play starts the game in the same app, and leaving it closes the app. It scales to the screen,
    uses Android's fonts and hides what has no use there (the window mode, HDR, the graphics card, opening folders,
    updates, shortcuts). A pad moves through all of it: the d-pad or left stick between controls and between the
    sidebar and the page, A to press, B back to the sidebar, L1 and R1 to change pages, the d-pad stepping sliders.
+   Its Game files page opens Android's file picker for the player's own copy, a disc image (.iso) or the folder of an
+   extracted disc, on the device or an SD card, and copies it into the app's `assets` folder (`GameImport.java`): a
+   stopped folder copy goes on where it was when the same folder is chosen again.
 6. **A second screen** (in progress): on a dual-screen handheld, or any display Android offers for a presentation,
    the area's map, zoomed out to the whole area (its rooms' floors from the disc's `data\stmap_*.dar`, after
    Neguchads' minimap), or the last enemy struck; a tap on it switches (`common/second_screen.cpp`,
@@ -71,8 +74,8 @@ Visual Studio with its clang (for LLVM's build tools), and `generated/game` from
 2. Once: `tools\android\llvm.bat` (LLVM's clang and lld for Android into `out/android/jniLibs`; about an hour).
 3. `android/local.properties`: `sdk.dir=C\:/Users/<you>/AppData/Local/Android/Sdk`.
 4. In `android`: `gradlew assembleDebug`. The APK is `android/app/build/outputs/apk/debug/app-debug.apk`.
-5. Install it (`adb install`), start it once, then copy your game's files into
-   `Android/data/io.github.illum1nerdi.miasma/files/assets` on the phone. The next start builds the game code.
+5. Install it (`adb install`), start it and choose your copy of the game on the Game files page (or copy it over USB
+   into `Android/data/io.github.illum1nerdi.miasma/files/assets`). Play then builds the game code the first time.
 
 `gradlew assembleDebug -PcvGameCode=true` also puts the game code built on the PC in the APK, to test without the
 phone's build: such an APK holds code made from the game, so keep it to yourself and never publish it.

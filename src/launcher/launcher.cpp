@@ -68,6 +68,7 @@ extern char** environ;
 #include <backends/imgui_impl_opengl3.h>
 #if defined(__ANDROID__)
 #include <GLES3/gl3.h>
+#include <jni.h>
 #else
 #include <backends/imgui_impl_opengl3_loader.h>
 #endif
@@ -899,6 +900,68 @@ struct Files {
     bool Playable() const { return !Releases().empty(); }
 };
 
+#if defined(__ANDROID__)
+// Android: the player's copy chosen in its file picker and copied into assets by the app (GameImport.java), which
+// tells how far it is from its own threads; the launcher takes it each frame (Poll)
+enum ImportState : int { kNone, kCopying, kDone, kCancelled, kNoSpace, kNotDisc, kNoGame, kFailed };  // GameImport's
+std::mutex g_import_lock;
+int g_import_state = kNone;
+float g_import_progress = 0;
+std::string g_import_text;  // the image's name, or the error
+
+// GameActivity's pickGame(folder, assets) and stopImport()
+bool CallActivity(const char* method, const char* signature, bool folder, const std::string& assets) {
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) return false;
+    jclass type = env->GetObjectClass(activity);
+    jmethodID id = env->GetMethodID(type, method, signature);
+    if (id) {
+        jstring path = env->NewStringUTF(assets.c_str());
+        jvalue args[2]{};
+        args[0].z = folder;
+        args[1].l = path;
+        env->CallVoidMethodA(activity, id, args);  // stopImport takes none of them
+        env->DeleteLocalRef(path);
+    }
+    bool ok = id && !env->ExceptionCheck();
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(type);
+    env->DeleteLocalRef(activity);
+    return ok;
+}
+
+struct Import {
+    bool running = false, folder = false;
+    float progress = 0;
+    std::string result;   // a copy done, for the note
+    std::string problem;  // why there is none, on the page until the next try
+
+    void Pick(bool pick_folder, const fs::path& assets) {
+        if (running) return;
+        folder = pick_folder;
+        problem.clear();
+        if (!CallActivity("pickGame", "(ZLjava/lang/String;)V", pick_folder, assets.string()))
+            problem = F("Could not copy the game (error {}).", {"JNI"});
+    }
+    void Stop() { CallActivity("stopImport", "()V", false, {}); }
+    // true once a copy has ended, with its result to show
+    bool Poll() {
+        std::lock_guard lock(g_import_lock);
+        int state = std::exchange(g_import_state, g_import_state == kCopying ? int(kCopying) : int(kNone));
+        progress = g_import_progress;
+        if (state == kNone) return false;
+        running = state == kCopying;
+        if (running) return false;
+        if (state == kDone) result = T("Your game files are in place.");
+        else if (state == kNoSpace) problem = T("Not enough free space for the game files.");
+        else if (state == kNotDisc) problem = T("That file is not an Xbox disc image.");
+        else if (state == kNoGame) problem = T("No game in that folder: choose the one with default.xbe and its data folder.");
+        else if (state == kFailed) problem = F("Could not copy the game (error {}).", {g_import_text});
+        return true;
+    }
+};
+#else
 // a disc image into assets: a hard link on the same drive, a copy with progress otherwise
 struct Import {
     std::atomic<bool> running{false};
@@ -911,38 +974,6 @@ struct Import {
                                   HANDLE, HANDLE, LPVOID self) {
         static_cast<Import*>(self)->progress = total.QuadPart ? float(double(done.QuadPart) / double(total.QuadPart)) : 0;
         return PROGRESS_CONTINUE;
-    }
-#elif defined(__ANDROID__)
-    // Android: the file dialog's answer is a content:// address, which SDL reads; a copy in 4 MB pieces, its progress
-    // as it goes; false with the error
-    bool Copy(const fs::path& from, const fs::path& to, std::string& error) {
-        std::error_code ec;
-        if (fs::exists(to, ec)) {
-            error = "exists";
-            return false;
-        }
-        SDL_IOStream* in = SDL_IOFromFile(from.c_str(), "rb");
-        if (!in) {
-            error = SDL_GetError();
-            return false;
-        }
-        Sint64 total = SDL_GetIOSize(in);
-        uint64_t done = 0;
-        std::ofstream out(to, std::ios::binary);
-        std::vector<char> buf(4 << 20);
-        for (size_t n; out && (n = SDL_ReadIO(in, buf.data(), buf.size())) > 0;) {
-            out.write(buf.data(), std::streamsize(n));
-            done += n;
-            progress = total > 0 ? float(double(done) / double(total)) : 0;
-        }
-        SDL_CloseIO(in);
-        if (!out || (total > 0 && done != uint64_t(total))) {
-            error = out ? "read" : std::strerror(errno);
-            out.close();
-            fs::remove(to, ec);
-            return false;
-        }
-        return true;
     }
 #else
     // Linux: a copy in 4 MB pieces, its progress as it goes; false with the error
@@ -1006,6 +1037,7 @@ struct Import {
         if (worker.joinable()) worker.join();
     }
 };
+#endif
 
 // The European release's languages, as the console's (XGetLanguage), each by its name in itself; the USA release
 // plays English
@@ -3887,7 +3919,9 @@ public:
 
     // false: the launcher closes
     bool Frame() {
-#ifndef _WIN32
+#if defined(__ANDROID__)
+        if (import_.Poll()) rescan_ = true;
+#elif !defined(_WIN32)
         Picked();  // a disc image the file dialog chose since the frame before
 #endif
         ShowLanguage();
@@ -3903,6 +3937,7 @@ public:
             packs_ = cv::TranslationPacks(cv::ModsFolder(ExeDir()));
             LoadArt();
             if (!import_.result.empty()) Note(import_.result);
+            if (kAndroid) import_.result.clear();  // said once: coming back to the app scans again
         }
         // a controller's shoulder buttons: the page before and after, as a console's menus turn theirs (not while a list
         // is open, or a key is waited for)
@@ -5345,7 +5380,11 @@ private:
     void FilesPage() {
         PageTitle(T("Game files"), T("Your own copy of the game: the USA (NTSC-U) or European (PAL) release, as a disc image or extracted."));
         BeginCard("status");
-        if (files_.assets.empty()) {
+        if (kAndroid && files_.xbe.release == Release::Missing && files_.isos.empty()) {
+            Status(kIconWarn, kAmber, T("Game files needed"));
+            Wrapped(g_small, kMuted, T("Choose your disc image (.iso), or the folder of your extracted disc: default.xbe with "
+                                       "its data, movie and sound folders. It is copied into the app."));
+        } else if (files_.assets.empty()) {
             Status(kIconWarn, kRed, T("No assets folder found"));
         } else {
             if (files_.xbe.release != Release::Missing) CopyStatus(kIconCheck, kXbe, files_.xbe);
@@ -5359,26 +5398,44 @@ private:
         if (!files_.exe)
             Status(kIconWarn, kRed, T(CV_WIN_LINUX("Castlevania.exe is not beside the launcher",
                                                    "Castlevania is not beside the launcher")));
-        if (!files_.assets.empty() && files_.xbe.release == Release::Missing && files_.isos.empty())
+        if (!kAndroid && !files_.assets.empty() && files_.xbe.release == Release::Missing && files_.isos.empty())
             Wrapped(g_small, kMuted, T("Add your disc image (.iso), or extract the disc into the assets folder: default.xbe "
                                        "with its data, movie and sound folders."));
         if (!files_.assets.empty()) Wrapped(g_small, kMuted, Utf8(files_.assets.wstring()).c_str());
         ImGui::Dummy({0, S(6)});
+#if defined(__ANDROID__)
+        if (!import_.problem.empty()) {
+            Wrapped(g_semi, kRed, import_.problem.c_str());
+            ImGui::Dummy({0, S(4)});
+        }
+        if (import_.running) {
+            Progress(import_.progress, {-FLT_MIN, S(36)}, import_.folder ? T("Copying game files...") : T("Copying disc image..."));
+            if (Button(T("Cancel"), {0, 0}, Kind::Secondary)) import_.Stop();
+        } else {
+            fs::path assets = files_.assets.empty() ? ExeDir() / "assets" : files_.assets;
+            if (Button(T("Choose disc image (.iso)"), {0, 0}, Kind::Primary)) import_.Pick(false, assets);
+            ImGui::SameLine();
+            if (Button(T("Choose game folder"), {0, 0}, Kind::Primary)) import_.Pick(true, assets);
+            ImGui::SameLine();
+            if (Button(T("Check again"), {0, 0}, Kind::Secondary)) rescan_ = true;
+        }
+#else
         if (import_.running) {
             Progress(import_.progress, {-FLT_MIN, S(36)}, T("Copying disc image..."));
         } else {
             if (Button(T("Add disc image"), {0, 0}, Kind::Primary)) AddImage();
             ImGui::SameLine();
-            if (!kAndroid && Button(T("Open folder"), {0, 0}, Kind::Secondary)) {
+            if (Button(T("Open folder"), {0, 0}, Kind::Secondary)) {
                 fs::path a = files_.assets.empty() ? ExeDir() / "assets" : files_.assets;
                 std::error_code ec;
                 fs::create_directories(a, ec);
                 Open(a);
                 rescan_ = true;
             }
-            if (!kAndroid) ImGui::SameLine();
+            ImGui::SameLine();
             if (Button(T("Check again"), {0, 0}, Kind::Secondary)) rescan_ = true;
         }
+#endif
         EndCard();
         BeginCard("folders");
         Text(g_semi, kText, T("Saves and logs"));
@@ -5469,7 +5526,9 @@ private:
 #endif
     }
 
-#ifndef _WIN32
+#if defined(__ANDROID__)
+    // Android: Import::Pick
+#elif !defined(_WIN32)
     // Linux: SDL's file dialog (the desktop's portal, else zenity) answers later, from another thread perhaps;
     // the frame after takes the file (Picked)
     void AddImage() {
@@ -5485,8 +5544,7 @@ private:
                 std::lock_guard lock(l->picked_lock_);
                 if (files && files[0]) l->picked_ = files[0];
             },
-            // Android's picker filters by MIME type, which few phones give an .iso: every file there
-            this, g_window, kAndroid ? nullptr : filters, kAndroid ? 0 : 2, nullptr, false);
+            this, g_window, filters, 2, nullptr, false);
     }
 
     void Picked() {
@@ -5517,32 +5575,10 @@ private:
     }
 #endif
 
-    // the name the image takes in assets: its own; on Android a content:// address's last part, its escapes undone
-    // (".../document/primary%3ADownload%2FGame.iso": Game.iso)
-    static fs::path ImportName(const fs::path& from) {
-#if defined(__ANDROID__)
-        std::string s = from.string(), name;
-        if (s.rfind("content://", 0) == 0) {
-            std::string decoded;
-            for (size_t i = 0; i < s.size(); i++) {
-                if (s[i] == '%' && i + 2 < s.size()) {
-                    decoded += char(std::strtol(s.substr(i + 1, 2).c_str(), nullptr, 16));
-                    i += 2;
-                } else {
-                    decoded += s[i];
-                }
-            }
-            size_t cut = decoded.find_last_of("/:");
-            name = cut == std::string::npos ? decoded : decoded.substr(cut + 1);
-            return name.empty() ? fs::path("game.iso") : fs::path(name);
-        }
-#endif
-        return from.filename();
-    }
-
+#if !defined(__ANDROID__)
     void ImportFrom(const fs::path& from) {
         fs::path assets = files_.assets.empty() ? ExeDir() / "assets" : files_.assets;
-        fs::path to = assets / ImportName(from);
+        fs::path to = assets / from.filename();
         std::error_code ec;
         if (fs::equivalent(from.parent_path(), assets, ec)) {
             Note(T("That image is already in the assets folder"));
@@ -5552,6 +5588,7 @@ private:
         import_.Start(from, to);
         rescan_ = true;
     }
+#endif
 
     // the player's own pictures: the pack's logo; the crest of the icon a Windows dev build has, else the one made
     // from the player's files (MakeCrest), made again when what it is made from changes
@@ -5584,7 +5621,7 @@ private:
     fs::path crest_from_;                    // what crest_ was made from (MakeCrest)
     bool icon_tried_ = false, icon_ = false;  // the icon looked for; crest_ is the icon's
     Import import_;
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__ANDROID__)
     std::mutex picked_lock_;
     fs::path picked_;  // the dialog's file, for the next frame (Picked)
 #endif
@@ -5950,6 +5987,16 @@ int main(int argc, char** argv) {
 }
 
 #if defined(__ANDROID__)
+extern "C" JNIEXPORT void JNICALL Java_io_github_illum1nerdi_miasma_GameImport_report(JNIEnv* env, jclass, jint state,
+                                                                                      jfloat progress, jstring text) {
+    const char* chars = text ? env->GetStringUTFChars(text, nullptr) : nullptr;
+    std::lock_guard lock(g_import_lock);
+    g_import_state = state;
+    g_import_progress = progress;
+    g_import_text = chars ? chars : "";
+    if (chars) env->ReleaseStringUTFChars(text, chars);
+}
+
 // the SDK's GameInfo::launcher (common/game_info.cpp): the launcher at each start; false when it was left without Play
 bool AndroidLauncher() {
     g_play = false;
