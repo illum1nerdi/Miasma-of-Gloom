@@ -37,6 +37,7 @@ vkd3d, SDL audio) compiled for ARM64, with an Android app around it.
    uses Android's fonts and hides what has no use there (the window mode, HDR, the graphics card, opening folders,
    updates, shortcuts). A pad moves through all of it: the d-pad or left stick between controls and between the
    sidebar and the page, A to press, B back to the sidebar, L1 and R1 to change pages, the d-pad stepping sliders.
+   The right stick scrolls the page (or the open list) wherever the focus is, and so does a finger swiped up or down.
    Its Game files page opens Android's file picker for the player's own copy, a disc image (.iso) or the folder of an
    extracted disc, on the device or an SD card, and copies it into the app's `assets` folder (`GameImport.java`): a
    stopped folder copy goes on where it was when the same folder is chosen again.

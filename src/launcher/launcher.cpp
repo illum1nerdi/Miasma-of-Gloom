@@ -2888,8 +2888,22 @@ ImGuiWindow* g_nav_first_window = nullptr;
 ImGuiID g_nav_first = 0;
 ImGuiID g_nav_pending = 0;  // the control CrossNav moves the focus to, as it is drawn next
 
+// the page's controls this frame that take the focus, for PanelScroll: the focus kept on one in view
+struct NavSpot {
+    ImGuiID id;
+    ImGuiWindow* window;
+    ImRect rect;
+};
+std::vector<NavSpot> g_nav_spots;
+void KeepSpot() {  // the control just drawn
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    if (g_nav_page && window->RootWindowForNav == g_nav_page && !(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled))
+        g_nav_spots.push_back({ImGui::GetItemID(), window, ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax())});
+}
+
 bool NavButton(const char* id, ImVec2 size, ImGuiButtonFlags flags = 0) {
     bool pressed = ImGui::InvisibleButton(id, size, flags);
+    KeepSpot();
     ImGui::RenderNavHighlight(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::GetItemID());
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     if (!g_nav_first && g_nav_page && window->RootWindowForNav == g_nav_page &&
@@ -2905,6 +2919,152 @@ bool NavButton(const char* id, ImVec2 size, ImGuiButtonFlags flags = 0) {
     }
     return pressed;
 }
+
+// What scrolls a panel besides the pointer's wheel: a controller's right stick, always, wherever the focus is; and a
+// finger swiped up or down anywhere, the panel going on a little when it is let go. The panel is the open list, else
+// the page (the sidebar under the finger, if it has more than it shows). A finger is a pointer to ImGui, which presses
+// what is under it at once, so a swipe would move the sliders it starts on: the press waits here until it is known for
+// a tap or a drag to the side (a slider's), and a swipe never becomes one.
+class PanelScroll {
+public:
+    // the first finger's, in the window's pixels; seconds
+    void Down(ImVec2 p, double t) {
+        bool stopped = std::abs(speed_) > S(60);  // a finger put on a panel still going stops it, and presses nothing
+        speed_ = 0;
+        state_ = stopped ? kStopped : kWaiting;
+        start_ = at_ = p;
+        time_ = t;
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+        if (!stopped) io.AddMousePosEvent(p.x, p.y);
+    }
+    void Move(ImVec2 p, double t) {
+        if (state_ == kWaiting || state_ == kStopped) {
+            ImVec2 d = p - start_;
+            if (std::max(std::abs(d.x), std::abs(d.y)) < S(8)) return;
+            if (state_ == kStopped || std::abs(d.y) >= std::abs(d.x)) {
+                state_ = kSwiping;
+                at_ = p;  // from here: the panel does not jump by the way it took to know
+                time_ = t;
+                begin_ = true;
+                ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+                return;
+            }
+            state_ = kDragging;
+            ImGui::GetIO().AddMouseButtonEvent(0, true);
+        }
+        if (state_ == kDragging) ImGui::GetIO().AddMousePosEvent(p.x, p.y);
+        if (state_ != kSwiping) return;
+        float dy = at_.y - p.y, dt = float(t - time_);
+        moved_ += dy;
+        if (dt > 0.0005f) {
+            float now = dy / dt, part = std::min(1.0f, dt / 0.04f);  // the speed of the last few hundredths of a second
+            speed_ += (now - speed_) * part;
+            time_ = t;
+            at_ = p;
+        } else {
+            at_.y = p.y;
+        }
+    }
+    void Up(double t) {
+        ImGuiIO& io = ImGui::GetIO();
+        if (state_ == kWaiting) io.AddMouseButtonEvent(0, true);  // a tap: pressed and let go where it was put down
+        if (state_ == kWaiting || state_ == kDragging) {
+            io.AddMouseButtonEvent(0, false);
+            io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);  // no finger, nothing under it
+        }
+        if (state_ != kSwiping || t - time_ > 0.08) speed_ = 0;  // held still before it was let go
+        speed_ = std::clamp(speed_, -S(3500), S(3500));
+        state_ = kNone;
+    }
+
+    // each frame, before the windows are drawn; side: the sidebar
+    void Frame(ImGuiWindow* side) {
+        ImGuiContext& g = *ImGui::GetCurrentContext();
+        float dt = std::min(g.IO.DeltaTime, 0.05f);
+        ImGuiWindow* list = g.OpenPopupStack.Size ? g.OpenPopupStack.back().Window : nullptr;
+        ImGuiWindow* panel = g.OpenPopupStack.Size ? list : g_nav_page;
+        float stick = ImGui::GetKeyData(ImGuiKey_GamepadRStickDown)->AnalogValue -
+                      ImGui::GetKeyData(ImGuiKey_GamepadRStickUp)->AnalogValue;
+        if (std::abs(stick) > 0.1f) {
+            speed_ = 0;
+            Scroll(panel, stick * std::abs(stick) * S(1300) * dt);  // gentle near the middle
+        }
+        if (begin_) {
+            begin_ = false;
+            touched_ = panel;
+            if (!g.OpenPopupStack.Size && side && side->ScrollMax.y > 0 && side->Rect().Contains(start_)) touched_ = side;
+        }
+        float by = std::exchange(moved_, 0.0f);
+        if (state_ == kNone && speed_ != 0) {
+            by += speed_ * dt;
+            speed_ *= std::exp(-dt * 3.2f);
+            if (std::abs(speed_) < S(20)) speed_ = 0;
+        }
+        if (touched_ != side && touched_ != panel) {  // the list closed, or one opened
+            touched_ = nullptr;
+            speed_ = 0;
+        }
+        if (by != 0 && !Scroll(touched_, by) && state_ == kNone) speed_ = 0;  // at its end
+    }
+    // another page: it opens at its top
+    void Stop() {
+        speed_ = moved_ = rest_ = 0;
+    }
+
+private:
+    // false at the end it goes to
+    bool Scroll(ImGuiWindow* window, float by) {
+        if (!window || window->ScrollMax.y <= 0) return false;
+        rest_ += by;
+        float whole = std::trunc(rest_);  // ImGui's scroll is in whole pixels
+        rest_ -= whole;
+        float to = std::clamp(window->Scroll.y + whole, 0.0f, window->ScrollMax.y);
+        if (to == window->Scroll.y) return whole == 0;
+        float by_now = to - window->Scroll.y;
+        ImGui::SetScrollY(window, to);
+        if (window == g_nav_page) KeepFocus(by_now);
+        return true;
+    }
+
+    // the focus goes with the page: from a control scrolled out of view to the nearest one in it, or the next press of
+    // the d-pad would bring the page back to where it was
+    void KeepFocus(float by) {
+        ImGuiContext& g = *ImGui::GetCurrentContext();
+        ImRect view = g_nav_page->InnerRect;
+        const NavSpot* from = nullptr;
+        for (const NavSpot& s : g_nav_spots)
+            if (s.id == g.NavId && s.window == g.NavWindow) from = &s;
+        if (!from) return;
+        auto in = [&](const ImRect& r) { return r.Min.y - by >= view.Min.y && r.Max.y - by <= view.Max.y; };
+        if (in(from->rect)) return;
+        ImVec2 c = from->rect.GetCenter();
+        const NavSpot* to = nullptr;
+        float best = FLT_MAX;
+        for (const NavSpot& s : g_nav_spots) {
+            if (!in(s.rect)) continue;
+            ImVec2 d = s.rect.GetCenter() - c;
+            float away = std::abs(d.y) * 4 + std::abs(d.x);
+            if (away < best) {
+                best = away;
+                to = &s;
+            }
+        }
+        if (!to) return;
+        bool hidden = g.NavDisableHighlight;  // SetFocusID hides the frame around the focus: left as it was
+        ImGui::SetFocusID(to->id, to->window);
+        g.NavDisableHighlight = hidden;
+        to->window->NavRectRel[ImGuiNavLayer_Main] = ImGui::WindowRectAbsToRel(to->window, to->rect);
+    }
+
+    enum State { kNone, kWaiting, kSwiping, kDragging, kStopped } state_ = kNone;
+    ImVec2 start_, at_;
+    double time_ = 0;
+    float moved_ = 0, speed_ = 0, rest_ = 0;  // pixels down the panel, pixels a second, the part of a pixel left
+    bool begin_ = false;
+    ImGuiWindow* touched_ = nullptr;
+};
+PanelScroll g_panel_scroll;
 
 // an on/off switch; true when flipped
 // CV_LAUNCHER_STATE=<file>, for tests (tools/cvtest/launcher_test.py): where the controls are, a switch, list or
@@ -3058,6 +3218,7 @@ void Combo(const char* id, T& value, const std::vector<T>& values, const std::ve
     ImGui::SetNextItemWidth(-FLT_MIN);
     std::string name = id + (id[0] == '#' && id[1] == '#' ? 2 : 0);
     bool open = ImGui::BeginCombo(id, names[cur].c_str());
+    if (!open) KeepSpot();  // open, the item is its list
     g_marks.Mark(name);
     if (open) {
         for (size_t i = 0; i < values.size(); i++) {
@@ -3847,6 +4008,9 @@ public:
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) page_ = (page_ + kPageCount - 1) % kPageCount;
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) page_ = (page_ + 1) % kPageCount;
         }
+        if (page_ != page_scrolled_) g_panel_scroll.Stop();
+        else g_panel_scroll.Frame(side_window_);
+        g_nav_spots.clear();
         ImGuiIO& io = ImGui::GetIO();
         ImDrawList* bg = ImGui::GetBackgroundDrawList();
         Backdrop(bg, io.DisplaySize, S(232));
@@ -5829,7 +5993,22 @@ int main(int argc, char** argv) {
     while (running) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
-            linuxapp::ImGuiEvent(e);
+            // a finger (the first, which SDL makes a mouse of): PanelScroll's, which tells ImGui of its taps
+            bool button = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP;
+            if ((button && e.button.which == SDL_TOUCH_MOUSEID) ||
+                (e.type == SDL_EVENT_MOUSE_MOTION && e.motion.which == SDL_TOUCH_MOUSEID)) {
+                int ww = 0, wh = 0, pw = 0, ph = 0;
+                SDL_GetWindowSize(g_window, &ww, &wh);
+                SDL_GetWindowSizeInPixels(g_window, &pw, &ph);
+                ImVec2 p = button ? ImVec2(e.button.x, e.button.y) : ImVec2(e.motion.x, e.motion.y);
+                if (ww > 0 && wh > 0) p = {p.x * float(pw) / float(ww), p.y * float(ph) / float(wh)};
+                double t = double(e.common.timestamp) / 1e9;
+                if (!button) g_panel_scroll.Move(p, t);
+                else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) g_panel_scroll.Down(p, t);
+                else g_panel_scroll.Up(t);
+            } else {
+                linuxapp::ImGuiEvent(e);
+            }
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) running = false;
             if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) g_activated = true;
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) g_key_pressed = uint32_t(linuxapp::VirtualKey(e.key.scancode));
