@@ -1498,7 +1498,8 @@ std::string MenuFont() {
         "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf",
         "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        "/usr/share/fonts/liberation-sans/LiberationSans-Regular.ttf"};
+        "/usr/share/fonts/liberation-sans/LiberationSans-Regular.ttf",
+        "/system/fonts/RobotoStatic-Regular.ttf", "/system/fonts/Roboto-Regular.ttf"};  // Android's
     std::error_code ec;
     for (const char* f : kFonts)
         if (std::filesystem::exists(f, ec)) return f;

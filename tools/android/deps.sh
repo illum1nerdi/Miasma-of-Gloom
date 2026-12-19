@@ -31,6 +31,14 @@ if [ ! -f "$SRC/.version" ] || [ "$(cat "$SRC/.version")" != "$VKD3D" ]; then
     printf '#define VKD3D_VCS_ID ""\n' > "$SRC/include/private/vkd3d_version.h"
     echo "$VKD3D" > "$SRC/.version"
 fi
+# draw parameters are part of Vulkan 1.1, and some Android drivers no longer list the extension they came from (the
+# emulator's, for one), which vkd3d asks every device for: enabled where it is listed, not required
+V=$SRC/libs/vkd3d
+if ! grep -q 'bool KHR_shader_draw_parameters;' "$V/vkd3d_private.h"; then
+    sed -i 's/^    bool KHR_shader_float_controls;/    bool KHR_shader_draw_parameters;\n&/' "$V/vkd3d_private.h"
+    sed -i -e '/^    VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME,/d' \
+        -e 's/^    VK_EXTENSION(KHR_SHADER_FLOAT_CONTROLS,/    VK_EXTENSION(KHR_SHADER_DRAW_PARAMETERS, KHR_shader_draw_parameters),\n&/' "$V/device.c"
+fi
 echo "vkd3d $VKD3D ready in $SRC"
 
 if [ "$(git -C SDL describe --tags 2>/dev/null)" != "$SDL_TAG" ]; then
