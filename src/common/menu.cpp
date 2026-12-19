@@ -28,6 +28,7 @@
 #endif
 
 #include "app/app.h"
+#include "common/display_modes.h"
 #include "common/keys.h"
 #include "common/marks.h"
 #include "common/release.h"
@@ -89,7 +90,7 @@ uint32_t g_rt_quality = 3;
 // curvature, shadow mask and halation 0 to 100 percent, its brightness 50 to 150 (100 made up for its darkening)
 uint32_t g_crt_signal = 4;
 bool g_crt = false;
-uint32_t g_crt_bloom = 30, g_crt_curvature = 30, g_crt_mask = 50, g_crt_halation = 20, g_crt_brightness = 100;
+uint32_t g_crt_bloom = 5, g_crt_curvature = 30, g_crt_mask = 50, g_crt_halation = 20, g_crt_brightness = 100;
 // black frame insertion, with the CRT or without it (gpu::g_bfi)
 bool g_bfi = false;
 // supersample and downsample: the frame shrunk to 480 lines (gpu::g_downsample)
@@ -200,34 +201,17 @@ std::string KeyText(uint32_t vk);  // and empty for a key with no name
 void SetInputKeys(int input, uint32_t first, uint32_t second);  // an input's keys, at once (KeyCapture)
 std::string KeysText(int input);   // an input's keys so (keys.h), "K / Space"
 
-struct Res {
-    uint32_t w, h;
-};
+using cv::Res;
 
-// the window's monitor's modes, largest first, with 0x0 for the desktop's own, and 1920x1200 for a 16:10 window
-// (or a 16:10 screen streamed to) on a monitor without that mode
-std::vector<Res> Resolutions() {
-    std::vector<Res> list{{0, 0}};
-    auto add = [&](uint32_t w, uint32_t h) {
-        bool seen = false;
-        for (const Res& r : list) seen |= r.w == w && r.h == h;
-        if (!seen) list.push_back({w, h});
-    };
+// the sizes of the display the game window is on
+cv::DisplaySizes Resolutions() {
 #ifndef _WIN32
-    for (app::Mode mode : app::DisplayModes())
-        if (mode.width >= 640 && mode.height >= 480) add(mode.width, mode.height);
+    std::vector<Res> sizes;
+    for (app::Mode mode : app::DisplayModes()) sizes.push_back({mode.width, mode.height});
+    return cv::SizesUpTo(sizes, {0, 0});
 #else
-    MONITORINFOEXW mi{};
-    mi.cbSize = sizeof(mi);
-    GetMonitorInfoW(MonitorFromWindow(static_cast<HWND>(app::Window()), MONITOR_DEFAULTTOPRIMARY), &mi);
-    DEVMODEW dm{};
-    dm.dmSize = sizeof(dm);
-    for (DWORD i = 0; EnumDisplaySettingsW(mi.szDevice, i, &dm); i++)
-        if (dm.dmPelsWidth >= 640 && dm.dmPelsHeight >= 480) add(dm.dmPelsWidth, dm.dmPelsHeight);
+    return cv::MonitorSizes(static_cast<HWND>(app::Window()));
 #endif
-    add(1920, 1200);
-    std::sort(list.begin() + 1, list.end(), [](Res a, Res b) { return a.w != b.w ? a.w > b.w : a.h > b.h; });
-    return list;
 }
 
 std::string ResName(Res r) {
@@ -504,17 +488,25 @@ void DisplayTab(bool& save) {
     }
     Row(T("Resolution"), T("The output size. Fullscreen switches the monitor to it; borderless always fills the "
                            "monitor."));
-    static std::vector<Res> modes = Resolutions();
+    static std::vector<Res> modes = Resolutions().list;
     {
         size_t cur = 0;
-        for (size_t i = 0; i < modes.size(); i++)
-            if (modes[i].w == s.width && modes[i].h == s.height) cur = i;
+        auto find = [&] {
+            cur = 0;
+            for (size_t i = 0; i < modes.size(); i++)
+                if (modes[i].w == s.width && modes[i].h == s.height) cur = i;
+        };
+        find();
         std::string name = ResName(modes[cur]);
         const char* preview = ComboPreview(name.c_str());
         bool open = ImGui::BeginCombo("##res", preview);
         if (preview) g_marks.Text(preview);
         Track();
         if (open) {
+            if (ImGui::IsWindowAppearing()) {  // read again as it opens: the window may be on another display now
+                modes = Resolutions().list;
+                find();
+            }
             for (size_t i = 0; i < modes.size(); i++)
                 if (ImGui::Selectable(ResName(modes[i]).c_str(), i == cur) && i != cur) {
                     s.width = modes[i].w;
@@ -1141,7 +1133,7 @@ void Defaults() {
     g_rt_lighting = 100;
     g_crt_signal = 4;
     g_crt = false;
-    g_crt_bloom = 30;
+    g_crt_bloom = 5;
     g_crt_curvature = 30;
     g_crt_mask = 50;
     g_crt_halation = 20;
@@ -1512,6 +1504,12 @@ std::string MenuFont() {
 
 // the game window is up, before the first frame: the font, sized for the monitor
 void MenuWindow() {
+    // a size kept from a larger display: the desktop's instead
+    if (app::Settings& s = app::Get(); !Resolutions().Fits(s.width, s.height)) {
+        LOGR("display: %ux%u is above what this display has, the desktop's size instead", s.width, s.height);
+        s.width = s.height = 0;
+        app::ApplyDisplay();
+    }
     std::lock_guard lock(app::UiLock());
     float scale = std::max(1.0f, app::Desktop().height / 1080.0f);
     ImGuiIO& io = ImGui::GetIO();

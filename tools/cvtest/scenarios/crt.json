@@ -36,6 +36,7 @@
       "shot": "crt-on",
       "expect": [
         "saved.crt_shader == True",
+        "saved.crt_bloom == 5",
         "'crtbloom' in menu_controls",
         "'crtcurve' in menu_controls",
         "'crtmask' in menu_controls",
