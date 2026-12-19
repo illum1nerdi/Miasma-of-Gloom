@@ -171,6 +171,8 @@ copies will play, and reads the xbe inside a disc image too.
 2. Run `Castlevania.exe`. The `assets` folder opens.
 3. Put your game in it: an `.iso` of your own disc (a whole disc dump or an xiso), or the extracted disc
    (`default.xbe` with its `data`, `movie` and `sound` folders). This project does not provide it.
+   To make an image of your own disc and check it is untouched, see
+   [Dumping Your Own Disc](docs/dumping-your-disc.md).
 4. Run `Castlevania.exe` again. The first start builds the game code from your copy, which takes a few minutes and
    shows its progress; press **Start** when it is done. After that the game starts straight away.
 5. Optional: an HD texture pack, see [HD Textures](#hd-textures), and HD movies, see [HD Movies](#hd-movies). The game
@@ -899,6 +901,8 @@ git -C XboxXBE-Recomp apply ..\CastlevaniaCOD-PC\sdk-patches\xboxxbe-recomp.patc
 Put your disc image (`.iso`) in the `assets` folder, or the extracted disc: `default.xbe` with the `data`, `movie` and
 `sound` folders beside it. With only a disc image there, `build.bat` first extracts its files into `assets`
 (`tools\extract_iso.ps1`, a minute or less), as the build reads `default.xbe`. That is the USA release's.
+`tools\rip_disc.ps1` rips your disc to an `.iso` and checks it against Redump; see
+[Dumping Your Own Disc](docs/dumping-your-disc.md) for the drive it needs.
 
 The European release's executable is built too when its `default.xbe` is in `assets\eu` (out of its disc image, for
 its SHA-1 and its code; `config\game_eu.toml` is its config). To play it from the build, put its disc image in
