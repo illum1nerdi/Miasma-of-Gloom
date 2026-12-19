@@ -20752,10 +20752,10 @@ index 0000000..08dbd97
 +#endif
 diff --git a/runtime/linux/main.cpp b/runtime/linux/main.cpp
 new file mode 100644
-index 0000000..c468687
+index 0000000..2f2022a
 --- /dev/null
 +++ b/runtime/linux/main.cpp
-@@ -0,0 +1,459 @@
+@@ -0,0 +1,469 @@
 +// Linux: the host's window and main loop (app/main.cpp's), on SDL. The main thread takes SDL's events: ImGui's input,
 +// the window messages GameInfo::message knows, controllers plugged in or out, the display settings; the game and
 +// the renderer run on threads of their own as on Windows.
@@ -20876,7 +20876,8 @@ index 0000000..c468687
 +                 (unsigned long long)(va - g));
 +            kernel::LogGuestStack(*t->ctx, 256);
 +        } else {
-+            LOGE("signal %d", sig);
++            LOGE("signal %d (%d) at %llX", sig, info ? info->si_code : 0,
++                 (unsigned long long)reinterpret_cast<uintptr_t>(info ? info->si_addr : nullptr));
 +        }
 +#if defined(__ANDROID__)
 +        logx::Flush();
@@ -20934,6 +20935,15 @@ index 0000000..c468687
 +void UpdatePixelSize() {
 +    int w = 0, h = 0;
 +    if (SDL_Window* win = linuxapp::g_window) SDL_GetWindowSizeInPixels(win, &w, &h);
++    linuxapp::g_window_w = uint32_t(std::max(w, 1));
++    linuxapp::g_window_h = uint32_t(std::max(h, 1));
++#if defined(__ANDROID__)
++    // the resolution setting: the picture that many lines high in the window's shape, never more than the window has
++    if (int lines = int(Get().height); lines > 0 && lines < h) {
++        w = int(int64_t(w) * lines / h + 1) & ~1;
++        h = lines;
++    }
++#endif
 +    linuxapp::g_pixel_w = uint32_t(std::max(w, 1));
 +    linuxapp::g_pixel_h = uint32_t(std::max(h, 1));
 +}
@@ -21636,10 +21646,10 @@ index 0000000..9218a44
 +#include <stddef.h>
 diff --git a/runtime/linux/present.cpp b/runtime/linux/present.cpp
 new file mode 100644
-index 0000000..8c10009
+index 0000000..1568b75
 --- /dev/null
 +++ b/runtime/linux/present.cpp
-@@ -0,0 +1,569 @@
+@@ -0,0 +1,593 @@
 +// Linux: the D3D12 device on Vulkan through vkd3d, and the swap chain (linux/present.h)
 +#ifndef _WIN32
 +#include "linux/present.h"
@@ -21648,7 +21658,11 @@ index 0000000..8c10009
 +#include <vkd3d.h>
 +
 +#if defined(__ANDROID__)
++#include <dlfcn.h>
 +#include <sys/system_properties.h>
++#include <unwind.h>
++
++#include <cstring>
 +#endif
 +
 +#include <algorithm>
@@ -21690,6 +21704,22 @@ index 0000000..8c10009
 +// vkd3d's messages, in the log: it writes them to stderr, which an app has none of. A first part each (the class,
 +// thread and function), then the text. The first few hundred lines: one made each frame would fill the log.
 +// `adb shell setprop debug.xbe.vkd3d warn` (or trace) has it say more
++void LogCallers() {
++    int n = 0;
++    _Unwind_Backtrace(
++        [](_Unwind_Context* c, void* n) {
++            uintptr_t pc = _Unwind_GetIP(c);
++            Dl_info d{};
++            if (dladdr(reinterpret_cast<void*>(pc), &d) && d.dli_fname) {
++                const char* name = std::strrchr(d.dli_fname, '/');
++                LOGR("  from %s+%llX", name ? name + 1 : d.dli_fname,
++                     (unsigned long long)(pc - reinterpret_cast<uintptr_t>(d.dli_fbase)));
++            }
++            return ++*static_cast<int*>(n) < 14 ? _URC_NO_REASON : _URC_END_OF_STACK;
++        },
++        &n);
++}
++
 +void Vkd3dLog(const char* fmt, va_list args) {
 +    static std::mutex m;
 +    static std::string line;
@@ -21699,7 +21729,11 @@ index 0000000..8c10009
 +    std::lock_guard lock(m);
 +    line += text;
 +    for (size_t end; (end = line.find('\n')) != std::string::npos; line.erase(0, end + 1))
-+        if (lines++ < 400) LOGR("%s", line.substr(0, end).c_str());
++        if (lines++ < 400) {
++            LOGR("%s", line.substr(0, end).c_str());
++            // whose call it was
++            if (static int stacks = 0; line.find("Failed assertion") < end && stacks++ < 12) LogCallers();
++        }
 +}
 +
 +// vkd3d's settings, as the library loads: it reads them once, at its first use, which the launcher's look for a GPU
@@ -21961,7 +21995,7 @@ index 0000000..8c10009
 +                break;
 +            }
 +    // the window's size as the main loop last saw it (Wayland leaves currentExtent to the swap chain)
-+    VkExtent2D window{linuxapp::g_pixel_w.load(), linuxapp::g_pixel_h.load()};
++    VkExtent2D window{linuxapp::g_window_w.load(), linuxapp::g_window_h.load()};
 +    extent_ = caps.currentExtent.width != UINT32_MAX ? caps.currentExtent : window;
 +    extent_.width = std::clamp(std::max(extent_.width, 1u), caps.minImageExtent.width, std::max(caps.maxImageExtent.width, 1u));
 +    extent_.height = std::clamp(std::max(extent_.height, 1u), caps.minImageExtent.height, std::max(caps.maxImageExtent.height, 1u));
@@ -22189,7 +22223,7 @@ index 0000000..8c10009
 +        slot_ = (slot_ + 1) % uint32_t(slots_.size());
 +        if (r == VK_ERROR_OUT_OF_DATE_KHR || (r == VK_SUBOPTIMAL_KHR && kRemakeSuboptimal)) stale_ = true;
 +        // the window's size changed: a swap chain of the new size from the next present
-+        if (linuxapp::g_pixel_w != extent_.width || linuxapp::g_pixel_h != extent_.height) stale_ = true;
++        if (linuxapp::g_window_w != extent_.width || linuxapp::g_window_h != extent_.height) stale_ = true;
 +        break;
 +    }
 +    next_ = (next_ + 1) % count_;
@@ -22304,10 +22338,10 @@ index 0000000..ccaf5cc
 +}  // namespace gpu::linux_present
 diff --git a/runtime/linux/sdl_app.h b/runtime/linux/sdl_app.h
 new file mode 100644
-index 0000000..832ad5b
+index 0000000..ca59f9f
 --- /dev/null
 +++ b/runtime/linux/sdl_app.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,38 @@
 +#pragma once
 +// Linux: the SDL window and keyboard the platform layer shares (linux/main.cpp, win32.cpp, imgui_sdl.cpp)
 +#include <SDL3/SDL.h>
@@ -22323,6 +22357,9 @@ index 0000000..832ad5b
 +inline std::atomic<bool> g_focused{false};
 +// the window's size in pixels as the main loop last saw it, for the render thread
 +inline std::atomic<uint32_t> g_pixel_w{0}, g_pixel_h{0};
++// the window's own: more than those above where the picture is drawn smaller and shown over all of it (Android's
++// resolution setting)
++inline std::atomic<uint32_t> g_window_w{0}, g_window_h{0};
 +
 +// a key's Win32 virtual key code, 0 for one without
 +int VirtualKey(SDL_Scancode sc);

@@ -46,6 +46,18 @@ inline DisplaySizes SizesUpTo(const std::vector<Res>& sizes, Res max) {
     return out;
 }
 
+// a screen with one mode, as Android's have: its own size, and lower ones of its shape that the picture is drawn at and
+// shown over all of it
+inline DisplaySizes SizesOfScreen(Res screen) {
+    DisplaySizes out;
+    if (!screen.w || !screen.h) return out;
+    if (screen.w < screen.h) std::swap(screen.w, screen.h);  // the game is always across it
+    out.max = screen;
+    for (uint32_t h : {2160u, 1440u, 1080u, 900u, 720u, 600u, 480u})
+        if (h < screen.h) out.list.push_back({(screen.w * h / screen.h + 1) & ~1u, h});
+    return out;
+}
+
 #ifdef _WIN32
 // a monitor's own resolution as it reports it (its preferred mode), 0x0 when Windows cannot say
 inline Res PreferredSize(const wchar_t* device) {

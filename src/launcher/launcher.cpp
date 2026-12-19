@@ -2576,6 +2576,10 @@ using cv::Res;
 #ifndef _WIN32
 // Linux: the primary display's, from SDL
 cv::DisplaySizes Resolutions() {
+#if defined(__ANDROID__)
+    const SDL_DisplayMode* d = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+    return cv::SizesOfScreen(d ? Res{uint32_t(d->w), uint32_t(d->h)} : Res{0, 0});
+#endif
     std::vector<Res> sizes;
     int n = 0;
     if (SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &n)) {
@@ -2588,6 +2592,9 @@ cv::DisplaySizes Resolutions() {
 std::string ResName(Res r) {
     if (!r.w) {
         const SDL_DisplayMode* d = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+#if defined(__ANDROID__)
+        if (d) return std::to_string(std::max(d->w, d->h)) + "x" + std::to_string(std::min(d->w, d->h));
+#endif
         return F("Desktop ({})", {d ? std::to_string(d->w) + "x" + std::to_string(d->h) : std::string("?")});
     }
     return std::to_string(r.w) + "x" + std::to_string(r.h);
@@ -4445,6 +4452,7 @@ private:
         ImGui::Dummy({0, S(2)});
         Res r{settings_.width, settings_.height};
         std::string res = r.w ? std::to_string(r.w) + " x " + std::to_string(r.h) : T("Desktop");
+        if (kAndroid) res = ResName(r);
         std::string mode = settings_.display_mode == "fullscreen" ? T("Fullscreen")
                            : settings_.display_mode == "windowed" ? T("Windowed")
                                                                   : T("Borderless");
@@ -4454,7 +4462,7 @@ private:
             const char* label;
             std::string value;
             int page;
-        } tiles[] = {{T("Display"), mode + "  |  " + res, kDisplay},
+        } tiles[] = {{T("Display"), kAndroid ? res : mode + "  |  " + res, kDisplay},
                      {T("Graphics quality"), quality, kGraphics},
                      {T("Widescreen"),
                       settings_.widescreen ? F("On ({}, Hor+)", {settings_.widescreen_aspect == 1610 ? "16:10" : "16:9"})
@@ -4592,12 +4600,15 @@ private:
         PageTitle(T("Display"), T("How the game window fills your screen, and the picture's shape on it."));
         Section(T("SCREEN"));
         BeginCard("display");
-#if !defined(__ANDROID__)  // Android: the game fills the screen, at its own size
+#if !defined(__ANDROID__)  // Android: the game always fills the screen
         BeginSetting(T("Display mode"), T("Borderless fills the monitor without changing its mode and switches away instantly."), true);
         Segmented<std::string>("mode", settings_.display_mode, {"fullscreen", "borderless", "windowed"},
                                {T("Fullscreen"), T("Borderless"), T("Windowed")});
         EndSetting();
         BeginSetting(T("Resolution"), T("The output size. Fullscreen switches the monitor to it; borderless always fills the monitor."));
+#else
+        BeginSetting(T("Resolution"), T("The size the game is drawn at, up to the screen's own. Lower is faster and softer."), true);
+#endif
         {
             size_t cur = 0;
             for (size_t i = 0; i < sizes_.list.size(); i++)
@@ -4620,9 +4631,7 @@ private:
             }
         }
         EndSetting();
-#endif
-        BeginSetting("V-Sync", T("Off can tear and lowers input latency a little. The game runs at 60 FPS either way."),
-                     kAndroid);
+        BeginSetting("V-Sync", T("Off can tear and lowers input latency a little. The game runs at 60 FPS either way."));
         ToggleRight("vsync", settings_.vsync);
         EndSetting();
         BeginSetting(T("Supersample + downsample"), T("The game drawn at the screen's resolution (or the render "

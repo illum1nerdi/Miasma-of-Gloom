@@ -205,7 +205,10 @@ using cv::Res;
 
 // the sizes of the display the game window is on
 cv::DisplaySizes Resolutions() {
-#ifndef _WIN32
+#if defined(__ANDROID__)
+    app::Mode d = app::Desktop();
+    return cv::SizesOfScreen({d.width, d.height});
+#elif !defined(_WIN32)
     std::vector<Res> sizes;
     for (app::Mode mode : app::DisplayModes()) sizes.push_back({mode.width, mode.height});
     return cv::SizesUpTo(sizes, {0, 0});
@@ -217,6 +220,9 @@ cv::DisplaySizes Resolutions() {
 std::string ResName(Res r) {
     if (!r.w) {
         app::Mode d = app::Desktop();
+#if defined(__ANDROID__)
+        return std::to_string(std::max(d.width, d.height)) + "x" + std::to_string(std::min(d.width, d.height));
+#endif
         return F("Desktop ({})", {std::to_string(d.width) + "x" + std::to_string(d.height)});
     }
     return std::to_string(r.w) + "x" + std::to_string(r.h);
@@ -478,7 +484,7 @@ void WidescreenRows(bool& save);  // below
 void DisplayTab(bool& save) {
     app::Settings& s = app::Get();
     if (!Section(T("SCREEN"), "display")) return;
-#ifndef __ANDROID__  // Android: always the whole screen, at its own resolution (Render scale sets the 3D's)
+#ifndef __ANDROID__  // Android: always the whole screen
     Row(T("Display mode"), T("Borderless fills the monitor without changing its mode and switches away instantly."));
     if (Choice("##mode", s.display_mode,
                {app::DisplayMode::Fullscreen, app::DisplayMode::Borderless, app::DisplayMode::Windowed},
@@ -488,6 +494,9 @@ void DisplayTab(bool& save) {
     }
     Row(T("Resolution"), T("The output size. Fullscreen switches the monitor to it; borderless always fills the "
                            "monitor."));
+#else
+    Row(T("Resolution"), T("The size the game is drawn at, up to the screen's own. Lower is faster and softer."));
+#endif
     static std::vector<Res> modes = Resolutions().list;
     {
         size_t cur = 0;
@@ -521,7 +530,6 @@ void DisplayTab(bool& save) {
             Track();
         }
     }
-#endif
     // no frame rate cap here: the game's logic steps once a frame, so it is held at the 60 it was made for
     Row("V-Sync", T("Off can tear and lowers input latency a little. The game runs at 60 FPS either way."));
     save |= Check("##vsync", &s.vsync);
