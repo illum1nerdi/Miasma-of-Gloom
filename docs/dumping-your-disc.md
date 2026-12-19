@@ -20,7 +20,7 @@ security sectors. A stock DVD or Blu-ray drive cannot read it, however the softw
 ### Kreon drives
 
 Old Samsung and Toshiba DVD drives from around 2006 to 2008. These models take the Kreon firmware
-(from [Redump's drive list](http://wiki.redump.org/index.php?title=Optical_Disc_Drive_Compatibility:_Xbox_(original)_%26_Xbox_360),
+(from [Redump's drive list](https://wiki.redump.info/index.php?title=Optical_Disc_Drive_Compatibility:_Xbox_(original)_%26_Xbox_360),
 which also has the firmware downloads):
 
 | Maker | Models |
@@ -41,8 +41,32 @@ which also has the firmware downloads):
 
 [OmniDrive](https://github.com/RibShark/OmniDrive) is firmware for Blu-ray drives built on the MediaTek MT1959 chip by
 Hitachi-LG, such as the **ASUS BW-16D1HT** (desktop) and the **LG BU40N** (slim). It reads Xbox discs, and redumper
-detects it and uses it on its own. It is flashed with `sdftool` from MakeMKV; follow OmniDrive's own instructions, as a
-bad flash can ruin the drive.
+detects it and uses it on its own. [Redump's OmniDrive page](https://wiki.redump.info/index.php?title=OmniDrive) lists
+the drives that take it.
+
+Buying one: the same model name can hide an older drive that cannot be flashed, so read the SVC code on its sticker.
+
+- Desktop LG drives (WH16NS40, BH16NS40 and the like) must be newer ones: SVC code NS50 or NS52, not NS40.
+- The bare slim BU40N and BU50N work.
+- The external LG BP60NB10 needs SVC code NB10 or NB12.
+- A drive made before 2015 does not work.
+
+Flashing it, which can ruin the drive if it goes wrong, so read Redump's page first:
+
+1. Get OmniDrive v1.0.4's prebuilt firmware (linked from Redump's page): the **ASUS 3.02** one for a desktop drive, the
+   **BU40N 1.00** one for a slim drive. The wrong one can brick the drive.
+2. Flash it with redumper, the copy `rip_disc.ps1` puts under `.local\redumper` or your own. For a slim drive at E:, with
+   the name of the file you downloaded:
+
+   ```powershell
+   .\redumper.exe flash::mt1959 --firmware=HL-DT-ST_BD-RE_BU40N_1.00_OmniDrive.bin --drive=E:
+   ```
+
+   Keep the drive connected and powered until it is done. If redumper refuses the drive's model, stop and ask on Redump's
+   forum: do not add `--force-flash`. (OmniDrive's own page still names `sdftool` from MakeMKV for flashing, and says
+   redumper cannot put one model's firmware on another; Redump's newer page recommends redumper.)
+3. Wait a minute, then unplug an external drive and plug it in again, or restart the PC for an internal one.
+4. redumper prints `OmniDrive 1.0.4` when it rips with the drive.
 
 ### A modded Xbox
 
