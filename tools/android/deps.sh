@@ -39,6 +39,12 @@ if ! grep -q 'bool KHR_shader_draw_parameters;' "$V/vkd3d_private.h"; then
     sed -i -e '/^    VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME,/d' \
         -e 's/^    VK_EXTENSION(KHR_SHADER_FLOAT_CONTROLS,/    VK_EXTENSION(KHR_SHADER_DRAW_PARAMETERS, KHR_shader_draw_parameters),\n&/' "$V/device.c"
 fi
+# Qualcomm's driver writes over memory it has freed in vkCmdPushDescriptorSetKHR (Adreno 740, Vulkan 1.3.128: the
+# game's render targets and then its sound were damaged, and it crashed as it started): descriptor sets there instead
+if ! grep -q 'vendorID == 0x5143' "$V/device.c"; then
+    sed -i 's/^    if (device->use_vk_heaps && device->vk_info.KHR_push_descriptor)/    if (physical_device_info->properties2.properties.vendorID == 0x5143)\n        device->vk_info.KHR_push_descriptor = VK_FALSE;\n\n&/' "$V/device.c"
+    grep -q 'vendorID == 0x5143' "$V/device.c" || { echo "vkd3d's device.c is not as expected"; exit 1; }
+fi
 echo "vkd3d $VKD3D ready in $SRC"
 
 if [ "$(git -C SDL describe --tags 2>/dev/null)" != "$SDL_TAG" ]; then
