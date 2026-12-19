@@ -74,6 +74,7 @@ extern char** environ;
 #include "app/settings_file.h"
 #include "kernel/disc.h"
 #include "../common/crest.h"
+#include "../common/display_modes.h"
 #include "../common/keys.h"
 #include "../common/marks.h"
 #include "../common/settings_version.h"
@@ -2485,31 +2486,18 @@ struct Settings {
 
 // UI pieces
 
-struct Res {
-    uint32_t w, h;
-};
+using cv::Res;
 
 #ifndef _WIN32
 // Linux: the primary display's, from SDL
-std::vector<Res> Resolutions() {
-    std::vector<Res> list{{0, 0}};
+cv::DisplaySizes Resolutions() {
+    std::vector<Res> sizes;
     int n = 0;
     if (SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &n)) {
-        for (int i = 0; i < n; i++) {
-            uint32_t w = uint32_t(modes[i]->w), h = uint32_t(modes[i]->h);
-            if (w < 640 || h < 480) continue;
-            bool seen = false;
-            for (const Res& r : list) seen |= r.w == w && r.h == h;
-            if (!seen) list.push_back({w, h});
-        }
+        for (int i = 0; i < n; i++) sizes.push_back({uint32_t(modes[i]->w), uint32_t(modes[i]->h)});
         SDL_free(modes);
     }
-    // 1920x1200 for a 16:10 window (or a 16:10 screen streamed to) where the display has no such mode
-    bool seen = false;
-    for (const Res& r : list) seen |= r.w == 1920 && r.h == 1200;
-    if (!seen) list.push_back({1920, 1200});
-    std::sort(list.begin() + 1, list.end(), [](Res a, Res b) { return a.w != b.w ? a.w > b.w : a.h > b.h; });
-    return list;
+    return cv::SizesUpTo(sizes, {0, 0});
 }
 
 std::string ResName(Res r) {
@@ -2520,22 +2508,8 @@ std::string ResName(Res r) {
     return std::to_string(r.w) + "x" + std::to_string(r.h);
 }
 #else
-// the monitor's modes, and 1920x1200 for a 16:10 window (or a 16:10 screen streamed to) where it has no such mode
-std::vector<Res> Resolutions() {
-    std::vector<Res> list{{0, 0}};
-    DEVMODEW dm{};
-    dm.dmSize = sizeof(dm);
-    auto add = [&](uint32_t w, uint32_t h) {
-        bool seen = false;
-        for (const Res& r : list) seen |= r.w == w && r.h == h;
-        if (!seen) list.push_back({w, h});
-    };
-    for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &dm); i++)
-        if (dm.dmPelsWidth >= 640 && dm.dmPelsHeight >= 480) add(dm.dmPelsWidth, dm.dmPelsHeight);
-    add(1920, 1200);
-    std::sort(list.begin() + 1, list.end(), [](Res a, Res b) { return a.w != b.w ? a.w > b.w : a.h > b.h; });
-    return list;
-}
+// the primary monitor's, where the game opens
+cv::DisplaySizes Resolutions() { return cv::MonitorSizes(nullptr); }
 
 std::string ResName(Res r) {
     if (!r.w) {
@@ -3661,7 +3635,9 @@ public:
         g_activated = false;  // the window's first time in front, just looked at
         gpus_ = Gpus();
         auto_gpu_ = Automatic();
-        modes_ = Resolutions();
+        sizes_ = Resolutions();
+        // a size kept from a larger display: the desktop's instead (saved with the first frame, as any change)
+        if (!sizes_.Fits(settings_.width, settings_.height)) settings_.width = settings_.height = 0;
         LoadArt();
         // CV_NO_UPDATE_CHECK: tests that open the launcher again and again leave GitHub alone (its API answers 60
         // requests an hour from an address without an account)
@@ -4311,14 +4287,21 @@ private:
         BeginSetting(T("Resolution"), T("The output size. Fullscreen switches the monitor to it; borderless always fills the monitor."));
         {
             size_t cur = 0;
-            for (size_t i = 0; i < modes_.size(); i++)
-                if (modes_[i].w == settings_.width && modes_[i].h == settings_.height) cur = i;
+            for (size_t i = 0; i < sizes_.list.size(); i++)
+                if (sizes_.list[i].w == settings_.width && sizes_.list[i].h == settings_.height) cur = i;
             ImGui::SetNextItemWidth(-FLT_MIN);
-            if (ImGui::BeginCombo("##res", ResName(modes_[cur]).c_str())) {
-                for (size_t i = 0; i < modes_.size(); i++)
-                    if (ImGui::Selectable(ResName(modes_[i]).c_str(), i == cur)) {
-                        settings_.width = modes_[i].w;
-                        settings_.height = modes_[i].h;
+            if (ImGui::BeginCombo("##res", ResName(sizes_.list[cur]).c_str())) {
+                if (ImGui::IsWindowAppearing()) {  // read again as it opens: another display may be there now
+                    Res now = sizes_.list[cur];
+                    sizes_ = Resolutions();
+                    cur = 0;
+                    for (size_t i = 0; i < sizes_.list.size(); i++)
+                        if (sizes_.list[i].w == now.w && sizes_.list[i].h == now.h) cur = i;
+                }
+                for (size_t i = 0; i < sizes_.list.size(); i++)
+                    if (ImGui::Selectable(ResName(sizes_.list[i]).c_str(), i == cur)) {
+                        settings_.width = sizes_.list[i].w;
+                        settings_.height = sizes_.list[i].h;
                     }
                 ImGui::EndCombo();
             }
@@ -5287,7 +5270,7 @@ private:
 #endif
     Prepare prepare_;
     bool play_after_prepare_ = false;
-    std::vector<Res> modes_;
+    cv::DisplaySizes sizes_;  // the resolutions offered
     FrameGenDownload fg_download_;
     Updater updater_;
     std::string status_, saved_, shown_language_;
