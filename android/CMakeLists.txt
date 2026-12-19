@@ -67,7 +67,13 @@ function(cv_u32 file offset out)
     math(EXPR value "0x${hex}")
     set(${out} ${value} PARENT_SCOPE)
 endfunction()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CV_XBE})
 file(SHA1 ${CV_XBE} xbe_sha1)
+# as in the repository's CMakeLists.txt: the copies with a 16:9 patch in their code, which makes the world too thin
+if(xbe_sha1 MATCHES "^(4b6640f09a36519139d0b0098fc96e8d9d3f91bd|c6f58a5abd5d6eabc1a61039f6d341bfd1b8e6d0)$")
+    message(FATAL_ERROR "${CV_XBE} has a 16:9 patch in its code, which makes the picture too thin: use the unpatched "
+                        "default.xbe (often kept beside it as default.xbe.orig)")
+endif()
 cv_u32(${CV_XBE} 260 xbe_base)
 cv_u32(${CV_XBE} 280 xbe_cert)
 math(EXPR xbe_cert "${xbe_cert} - ${xbe_base}")
