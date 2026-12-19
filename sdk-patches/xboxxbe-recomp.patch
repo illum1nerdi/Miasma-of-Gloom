@@ -2846,7 +2846,7 @@ index c82ae36..42001bf 100644
 +// 50 to 150 (100 makes up for what the scanlines and the mask darken)
 +inline std::atomic<uint32_t> g_crt_signal{4};
 +inline std::atomic<bool> g_crt{false};
-+inline std::atomic<uint32_t> g_crt_bloom{30}, g_crt_curvature{30}, g_crt_mask{50}, g_crt_halation{20},
++inline std::atomic<uint32_t> g_crt_bloom{5}, g_crt_curvature{30}, g_crt_mask{50}, g_crt_halation{20},
 +    g_crt_brightness{100};
 +// black frame insertion: each frame of the game's 60 shown for half the screen's refreshes, black for the rest, for
 +// motion as sharp as a CRT's; on a screen at 120 Hz or above, switched to a multiple of 60 if it is at none, with vsync

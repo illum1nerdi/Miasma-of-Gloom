@@ -2226,7 +2226,7 @@ struct Settings {
     // which shows without the CRT too; the CRT on, and its parameters in percent
     uint32_t crt_signal = 4;
     bool crt = false;
-    uint32_t crt_bloom = 30, crt_curvature = 30, crt_mask = 50, crt_halation = 20, crt_brightness = 100;
+    uint32_t crt_bloom = 5, crt_curvature = 30, crt_mask = 50, crt_halation = 20, crt_brightness = 100;
     bool bfi = false;                   // black frame insertion (menu.cpp, the SDK's gpu::g_bfi)
     bool downsample = false;            // supersample and downsample to 480 lines (the SDK's gpu::g_downsample)
     uint32_t volume = 100;              // percent of the game's own mix: all of it, its music, its sound effects

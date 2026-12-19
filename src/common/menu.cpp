@@ -89,7 +89,7 @@ uint32_t g_rt_quality = 3;
 // curvature, shadow mask and halation 0 to 100 percent, its brightness 50 to 150 (100 made up for its darkening)
 uint32_t g_crt_signal = 4;
 bool g_crt = false;
-uint32_t g_crt_bloom = 30, g_crt_curvature = 30, g_crt_mask = 50, g_crt_halation = 20, g_crt_brightness = 100;
+uint32_t g_crt_bloom = 5, g_crt_curvature = 30, g_crt_mask = 50, g_crt_halation = 20, g_crt_brightness = 100;
 // black frame insertion, with the CRT or without it (gpu::g_bfi)
 bool g_bfi = false;
 // supersample and downsample: the frame shrunk to 480 lines (gpu::g_downsample)
@@ -1133,7 +1133,7 @@ void Defaults() {
     g_rt_lighting = 100;
     g_crt_signal = 4;
     g_crt = false;
-    g_crt_bloom = 30;
+    g_crt_bloom = 5;
     g_crt_curvature = 30;
     g_crt_mask = 50;
     g_crt_halation = 20;
