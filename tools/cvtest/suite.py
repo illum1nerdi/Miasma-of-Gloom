@@ -393,7 +393,7 @@ PATH_AREAS = {
     "tools/cvtest/scenarios/": "scenario", "tools/cvtest/routes/": "route",
     "tools/cvtest/SUITE.md": (), "tools/cvtest/TESTING.md": (), "README.md": (), "docs/": (), "LICENSE": (),
     ".gitignore": (), ".gitattributes": (), "ISO/": (), "tools/texpack/": (), "tools/movies/": (), "tools/scripts/": (),
-    "tools/release_map.py": (), "tools/run_test.ps1": (), "tools/shot_full.ps1": (),
+    "tools/release_map.py": (), "tools/rip_disc.ps1": (), "tools/run_test.ps1": (), "tools/shot_full.ps1": (),
 }
 # the SDK beside this repository (XboxXBE-Recomp): every render area and the boot
 SDK_AREAS = RENDER
