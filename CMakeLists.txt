@@ -45,6 +45,15 @@ endfunction()
 
 # target name = GAME_EXE in build.bat, xbe = GAME_XBE. A release (release.bat) is this build without Castlevania.dll:
 # the exe builds the game code from the player's own default.xbe on its first start, with the compiler folder.
+# A copy with the old 16:9 patch in its code is no release: its camera draws the world at 3/4 of its width for a TV to
+# stretch, and the port's own widescreen comes on top, so everything is thin in 4:3 and 16:9 alike. Its SHA-1s known
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/assets/default.xbe)
+    file(SHA1 ${CMAKE_CURRENT_SOURCE_DIR}/assets/default.xbe cv_xbe_sha1)
+    if(cv_xbe_sha1 MATCHES "^(4b6640f09a36519139d0b0098fc96e8d9d3f91bd|c6f58a5abd5d6eabc1a61039f6d341bfd1b8e6d0)$")
+        message(FATAL_ERROR "assets/default.xbe has a 16:9 patch in its code, which makes the picture too thin: use the "
+                            "unpatched default.xbe (often kept beside it as default.xbe.orig)")
+    endif()
+endif()
 cv_partitions(game.toml GAME_PARTITIONS)
 add_xbe_image(Castlevania default.xbe game.toml ${GAME_PARTITIONS} game)
 set(CV_RELEASES Castlevania)

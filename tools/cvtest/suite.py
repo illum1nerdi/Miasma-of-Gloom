@@ -369,6 +369,7 @@ PATH_AREAS = {
     "src/common/keys.h": ("input-keys-mouse", "launcher", "settings-menu"),
     "src/common/marks.h": ("settings-menu", "launcher", "runner"), "src/common/ps2_buttons.h": ("buttons",),
     "src/common/read_patch.h": ("translation", "map"), "src/common/release.h": RELEASE_TIER,
+    "src/common/display_modes.h": ("launcher", "settings-menu"),
     "src/common/settings_version.h": ("settings-file",),
     "src/common/words.h": ("launcher", "settings-menu", "language"),
     "src/game/camera.cpp": ("camera", "lockon"), "src/game/enemies.cpp": ("combat", "lockon", "runner"),
